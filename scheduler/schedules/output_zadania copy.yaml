@@ -1,0 +1,73 @@
+_node_type: root
+request_attributes:
+  uri: /olivia-1-4-zip-light-jacket.html
+inputs:
+- _node_type: input
+  name: any.customer_group_id.0
+  value: 0
+- _node_type: input
+  name: any.date.current
+  value: '2026-05-01'
+- _node_type: input
+  name: any.current_website_id
+  value: 1
+queries:
+- _node_type: query
+  _fingerprint: ed78d15967a0745a98f94d5133241c40b62dc62f33e77f3205b5829ec03d408d
+  index: 39
+  parent_indexes: []
+  has_children: false
+  _sql: !sql |-
+    SELECT `catalogrule_product_price`.`product_id`, `catalogrule_product_price`.`rule_price` FROM `catalogrule_product_price` WHERE (rule_date = '2026-05-01') AND (website_id = '1') AND (customer_group_id = 0) AND (product_id IN(1398))
+  sql_template: !sql |-
+    SELECT `catalogrule_product_price`.`product_id`, `catalogrule_product_price`.`rule_price` FROM `catalogrule_product_price` WHERE (rule_date = '%[input:any.date.current]') AND (website_id = '%[input:any.current_website_id]') AND (customer_group_id = %[input:any.customer_group_id.0]) AND (product_id IN (1398))
+  bind_template: {}
+  placeholders:
+  - _node_type: placeholder
+    placeholder: '%[input:any.customer_group_id.0]'
+    type: input
+    name: any.customer_group_id.0
+    _context_table: catalogrule_product_price
+    _context_column: customer_group_id
+    _value: 0
+    _parent_sql: !sql |-
+      SELECT customer_group_id FROM any
+  - _node_type: placeholder
+    placeholder: '%[input:any.date.current]'
+    type: input
+    name: any.date.current
+    _context_table: catalogrule_product_price
+    _context_column: rule_date
+    _value: '2026-05-01'
+    _parent_sql: !sql |-
+      SELECT date FROM any
+  - _node_type: placeholder
+    placeholder: '%[input:any.current_website_id]'
+    type: input
+    name: any.current_website_id
+    _context_table: catalogrule_product_price
+    _context_column: website_id
+    _value: 1
+    _parent_sql: !sql |-
+      SELECT website_id FROM any
+  _constants:
+  - _node_type: constant
+    _is_limit: false
+    _context_table: catalogrule_product_price
+    _context_column: product_id
+    _value: '1398'
+  all_tables:
+  - catalogrule_product_price
+  all_columns:
+  - product_id
+  - rule_price
+  result_type: fetchPairs
+  _result: {}
+  _rows_referenced_by_children: {}
+_max_height:
+  value: 0
+  indexes:
+  - 39
+_queries_periods: []
+queries_periods_templates: []
+_reverted_queries_periods: []

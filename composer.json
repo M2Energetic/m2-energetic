@@ -1,0 +1,22 @@
+{
+    "name": "pcode/m2-energetic",
+    "description": "PCODE Magento 2 Energetic",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": [
+        "proprietary"
+    ],
+    "require": {
+        "php": ">=8.1",
+        "magento/framework": "*",
+        "symfony/yaml": "*"
+    },
+    "autoload": {
+        "files": [
+            "src/registration.php"
+        ],
+        "psr-4": {
+            "PCODE\\M2Energetic\\": "src/"
+        }
+    }
+}

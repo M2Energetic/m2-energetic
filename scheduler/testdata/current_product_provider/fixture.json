@@ -1,0 +1,173 @@
+{
+  "table_prefix": "mage_",
+  "store_id": 1,
+  "product_id": 1234,
+  "catalog_product_entity": [
+    {
+      "entity_id": 1234,
+      "attribute_set_id": 4
+    }
+  ],
+  "eav_attribute": [
+    {
+      "entity_type_id": 3,
+      "attribute_code": "is_active",
+      "attribute_id": 42,
+      "backend_type": "int"
+    },
+    {
+      "entity_type_id": 3,
+      "attribute_code": "name",
+      "attribute_id": 41,
+      "backend_type": "varchar"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "price",
+      "attribute_id": 77,
+      "backend_type": "decimal"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "special_price",
+      "attribute_id": 78,
+      "backend_type": "decimal"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "manufacturer",
+      "attribute_id": 83,
+      "backend_type": "int"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "media_gallery",
+      "attribute_id": 90,
+      "backend_type": "varchar"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "status",
+      "attribute_id": 97,
+      "backend_type": "int"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "visibility",
+      "attribute_id": 99,
+      "backend_type": "int"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "name",
+      "attribute_id": 71,
+      "backend_type": "varchar"
+    },
+    {
+      "entity_type_id": 4,
+      "attribute_code": "sku",
+      "attribute_id": 73,
+      "backend_type": "static"
+    }
+  ],
+  "catalog_eav_attribute": [
+    {
+      "attribute_id": 77,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 78,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 83,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 90,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 97,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 99,
+      "used_in_product_listing": 0
+    },
+    {
+      "attribute_id": 71,
+      "used_in_product_listing": 1
+    },
+    {
+      "attribute_id": 73,
+      "used_in_product_listing": 1
+    }
+  ],
+  "eav_entity_attribute": [
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 77
+    },
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 78
+    },
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 83
+    },
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 90
+    },
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 97
+    },
+    {
+      "attribute_set_id": 4,
+      "attribute_id": 73
+    }
+  ],
+  "catalog_product_entity_int": [
+    {
+      "store_id": 0,
+      "attribute_id": 83,
+      "entity_id": 1234,
+      "value": 7
+    }
+  ],
+  "catalog_category_product": [
+    {
+      "product_id": 1234,
+      "category_id": 12
+    },
+    {
+      "product_id": 1234,
+      "category_id": 15
+    }
+  ],
+  "catalog_category_entity": [
+    {
+      "entity_id": 12,
+      "path": "1/2/12"
+    },
+    {
+      "entity_id": 15,
+      "path": "1/2/12/15"
+    }
+  ],
+  "store": [
+    {
+      "store_id": 1,
+      "group_id": 3
+    }
+  ],
+  "store_group": [
+    {
+      "group_id": 3,
+      "root_category_id": 2
+    }
+  ]
+}

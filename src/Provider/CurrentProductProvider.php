@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PCODE\M2Energetic\Provider;
+
+use Magento\Framework\App\ResourceConnection;
+
+class CurrentProductProvider
+{
+    const ENTITY_TYPE_ID_PRODUCT = 4;
+
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @var SystemEntitiesProvider
+     */
+    private $systemEntitiesProvider;
+
+    /**
+     * @var array|null
+     */
+    private $cache = null;
+
+    public function __construct(
+        ResourceConnection $resourceConnection,
+        SystemEntitiesProvider $systemEntitiesProvider
+    ) {
+        $this->resourceConnection = $resourceConnection;
+        $this->systemEntitiesProvider = $systemEntitiesProvider;
+    }
+
+    /**
+     * @param int $storeId
+     * @param int $productId
+     *
+     * @return array
+     */
+    public function provide($storeId, $productId)
+    {
+        if (null === $this->cache) {
+            $categoriesPaths = $this->getCategoriesPaths($storeId, $productId);
+            $this->cache = [
+                'entity_id' => $productId,
+                'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend($productId),
+                'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
+                    0,
+                    SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
+                    $productId
+                ),
+                'categories_ids' => array_keys($categoriesPaths),
+                'categories_paths' => $categoriesPaths,
+            ];
+        }
+
+        return $this->cache;
+    }
+
+    /**
+     * @param array $payload
+     * @param array $currentProductData
+     *
+     * @return array
+     */
+    public function updateTriggerPayload($payload, $currentProductData)
+    {
+        foreach ($currentProductData['attributes_ids_per_backend'] as $backendType => $attributesIds) {
+            $payload['any.attributes_ids.current_product_'.$backendType.'_attributes_ids'] = $attributesIds;
+        }
+        $payload['any.option_id.current_product_manufacturer_attribute_option_id'] =
+            $currentProductData['manufacturer_attribute_option_id'];
+        $payload['any.categories_ids.current_product_categories_ids'] =
+            $currentProductData['categories_ids'];
+        foreach (array_values($currentProductData['categories_paths']) as $i => $categoryPaths) {
+            $payload['any.categories_ids.current_product_category_'.$i.'_paths'] =
+                $categoryPaths;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param int $productId
+     *
+     * @return array
+     */
+    private function getAttributesIdsPerBackend($productId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT attribute_set_id
+                FROM {catalog_product_entity_table}
+                WHERE entity_id = {entity_id}
+SQL
+            ,
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            [
+                '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
+                '{entity_id}' => $productId,
+            ]
+        );
+        $attributeSetId = (int) $connection->fetchOne($sql);
+
+        $sql = strtr(
+            <<<SQL
+                SELECT
+                    ea.backend_type,
+                    GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
+                FROM {eav_entity_attribute_table} AS eea
+                JOIN {eav_attribute_table} AS ea
+                    ON ea.attribute_id = eea.attribute_id
+                WHERE eea.attribute_set_id = {attribute_set_id}
+                    AND ea.entity_type_id = {entity_type_id_product}
+                    AND ea.backend_type <> 'static'
+                GROUP BY ea.backend_type
+SQL
+            ,
+            [
+                '{eav_entity_attribute_table}' => $connection->getTableName('eav_entity_attribute'),
+                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
+                '{attribute_set_id}' => $attributeSetId,
+                '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
+            ]
+        );
+        $data = $connection->fetchAll($sql);
+        $result = [];
+        foreach ($data as $row) {
+            $result[$row['backend_type']] = array_filter(
+                explode(',', $row['attribute_ids'])
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param int $storeId
+     * @param string $attributeCode
+     * @param int $productId
+     *
+     * @return int
+     */
+    private function getProductAttributeOptionId($storeId, $attributeCode, $productId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $systemEntities = $this->systemEntitiesProvider->provide();
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT value
+                FROM {catalog_product_entity_int_table}
+                WHERE store_id = {store_id}
+                    AND attribute_id = {attribute_id}
+                    AND entity_id = {entity_id}
+SQL
+            ,
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            [
+                '{catalog_product_entity_int_table}' => $connection->getTableName('catalog_product_entity_int'),
+                '{store_id}' => $storeId,
+                '{attribute_id}' => $systemEntities['attributes']['product'][$attributeCode],
+                '{entity_id}' => $productId,
+            ]
+        );
+
+        return (int) $connection->fetchOne($sql);
+    }
+
+    /**
+     * @param int $storeId
+     * @param int $productId
+     *
+     * @return array
+     */
+    private function getCategoriesPaths($storeId, $productId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids
+                FROM {catalog_category_product_table}
+                WHERE product_id = {product_id}
+SQL
+            ,
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            [
+                '{catalog_category_product_table}' => $connection->getTableName('catalog_category_product'),
+                '{product_id}' => $productId,
+            ]
+        );
+
+        $categoryIds = array_filter(
+            explode(
+                ',',
+                $connection->fetchOne($sql)
+            )
+        );
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT entity_id, path
+                FROM {catalog_category_entity_table}
+                WHERE entity_id IN (?)
+SQL
+            ,
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            [
+                '{catalog_category_entity_table}' => $connection->getTableName('catalog_category_entity'),
+            ]
+        );
+        $sql = $connection->quoteInto(
+            $sql,
+            $categoryIds
+        );
+        $data = $connection->fetchAssoc($sql);
+
+        $rootCategoryId = $this->getStoreRootCategoryId($storeId);
+        $result = [];
+        foreach ($data as $categoryId => $row) {
+            $path = $row['path'];
+
+            $paths = explode('/', $path);
+
+            // remove from the front up to the root category (including)
+            while (reset($paths) != $rootCategoryId) {
+                array_shift($paths);
+            }
+            array_shift($paths);
+
+            $result[$categoryId] = $paths;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param int $storeId
+     *
+     * @return int
+     */
+    private function getStoreRootCategoryId($storeId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT sg.root_category_id
+                FROM {store_table} AS s
+                JOIN {store_group_table} AS sg
+                    ON sg.group_id = s.group_id
+                WHERE s.store_id = {store_id}
+SQL
+            ,
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            [
+                '{store_table}' => $connection->getTableName('store'),
+                '{store_group_table}' => $connection->getTableName('store_group'),
+                '{store_id}' => $storeId,
+            ]
+        );
+
+        return (int) $connection->fetchOne($sql);
+    }
+}

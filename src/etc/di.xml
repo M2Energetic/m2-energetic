@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- has to be declared in main scope -->
+    <preference for="Magento\Framework\App\ResourceConnection\ConnectionAdapterInterface" type="PCODE\M2Energetic\Model\ResourceModel\Type\Db\Pdo\Mysql"/>
+
+    <type name="PCODE\M2Energetic\Provider\CurrentCustomerProvider">
+        <arguments>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="PCODE\M2Energetic\Console\Command\ProfileProductUrlCommand">
+        <arguments>
+            <argument name="frontController" xsi:type="object">Magento\Framework\App\FrontControllerInterface\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Magento\Framework\Console\CommandList">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="profile_product_url" xsi:type="object">PCODE\M2Energetic\Console\Command\ProfileProductUrlCommand</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

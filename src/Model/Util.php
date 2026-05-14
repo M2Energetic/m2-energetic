@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PCODE\M2Energetic\Model;
+
+class Util
+{
+    /**
+     * @param object|string $classOrObject
+     * @param string $methodName
+     * @param string $argumentName
+     *
+     * @return bool
+     */
+    public function methodHasParameter(
+        $classOrObject,
+        $methodName,
+        $argumentName
+    ) {
+        if (!method_exists($classOrObject, $methodName)) {
+            return false;
+        }
+
+        $method = new \ReflectionMethod($classOrObject, $methodName);
+
+        foreach ($method->getParameters() as $parameter) {
+            if ($parameter->getName() === $argumentName) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

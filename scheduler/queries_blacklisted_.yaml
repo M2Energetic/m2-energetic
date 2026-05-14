@@ -1,0 +1,756 @@
+- index: 7
+  sql: SELECT `main_table`.*, `d`.`title` AS `default_title`, `st`.`title` AS `store_title`, COALESCE(st.title, d.title) AS `title` FROM `lizardmedia_product_attachment` AS `main_table` LEFT JOIN `lizardmedia_product_attachment_title` AS `d` ON d.attachment_id = main_table.id AND d.store_id = 0 LEFT JOIN `lizardmedia_product_attachment_title` AS `st` ON st.attachment_id = main_table.id AND st.store_id = 1 WHERE (`product_id` IN (''2467'')) ORDER BY sort_order ASC
+  bind: {}
+  alltables:
+    - lizardmedia_product_attachment
+    - lizardmedia_product_attachment_title
+  allcolumns:
+    - attachment_file
+    - title
+    - attachment_type
+    - default_title
+    - product_id
+    - entity_store_id
+    - id
+    - sort_order
+    - store_title
+    - attachment_url
+  resulttype: fetchAll
+  haschildren: false
+- index: 8
+  sql: SELECT `catalog_product_entity_tier_price`.`value_id` AS `price_id`, `catalog_product_entity_tier_price`.`website_id`, `catalog_product_entity_tier_price`.`all_groups`, `catalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `catalog_product_entity_tier_price`.`value` AS `price`, `catalog_product_entity_tier_price`.`qty` AS `price_qty`, `catalog_product_entity_tier_price`.`percentage_value`, `catalog_product_entity_tier_price`.`entity_id` AS `product_id` FROM `catalog_product_entity_tier_price` WHERE (website_id IN ('0', 1)) AND (entity_id = ''2467'') ORDER BY `qty` ASC
+  bind: {}
+  alltables:
+    - catalog_product_entity_tier_price
+  allcolumns:
+    - price
+    - website_id
+    - price_qty
+    - product_id
+    - all_groups
+    - price_id
+    - percentage_value
+    - cust_group
+  resulttype: fetchAll
+  haschildren: false
+- index: 9
+  sql: SELECT `directory_currency_rate`.`rate` FROM `directory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to = :currency_to)
+  bind:
+    currency_from: PLN
+    currency_to: CZK
+  alltables:
+    - directory_currency_rate
+  allcolumns:
+    - rate
+  resulttype: fetchOne
+  haschildren: false
+- index: 10
+  sql: SELECT `directory_currency_rate`.`rate` FROM `directory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to = :currency_to)
+  bind:
+    currency_from: PLN
+    currency_to: EUR
+  alltables:
+    - directory_currency_rate
+  allcolumns:
+    - rate
+  resulttype: fetchOne
+  haschildren: false
+- index: 21
+  sql: SELECT `catalog_category_product_index_store1`.`product_id` FROM `catalog_category_product_index_store1` WHERE (product_id = '2467') AND (category_id = 0)
+  bind: {}
+  alltables:
+    - catalog_category_product_index_store1
+  allcolumns:
+    - product_id
+  resulttype: fetchOne
+  haschildren: false
+- index: 28
+  sql: SELECT `catalog_category_product_index_store1`.`product_id` FROM `catalog_category_product_index_store1` WHERE (product_id = '2467') AND (category_id = 0)
+  bind: {}
+  alltables:
+    - catalog_category_product_index_store1
+  allcolumns:
+    - product_id
+  resulttype: fetchOne
+  haschildren: false
+- index: 3
+  sql: SELECT `main_table`.*, `default_option_title`.`title` AS `default_title`, `store_option_title`.`title` AS `store_title`, IF(store_option_title.title IS NULL, default_option_title.title, store_option_title.title) AS `title`, `default_option_price`.`price` AS `default_price`, `default_option_price`.`price_type` AS `default_price_type`, `store_option_price`.`price` AS `store_price`, `store_option_price`.`price_type` AS `store_price_type`, IF(store_option_price.price IS NULL, default_option_price.price, store_option_price.price) AS `price`, IF(store_option_price.price_type IS NULL, default_option_price.price_type, store_option_price.price_type) AS `price_type` FROM `catalog_product_option` AS `main_table` INNER JOIN `catalog_product_entity` AS `cpe` ON cpe.entity_id = main_table.product_id INNER JOIN `catalog_product_option_title` AS `default_option_title` ON default_option_title.option_id = main_table.option_id LEFT JOIN `catalog_product_option_title` AS `store_option_title` ON store_option_title.option_id = main_table.option_id AND store_option_title.store_id = 1 LEFT JOIN `catalog_product_option_price` AS `default_option_price` ON default_option_price.option_id = main_table.option_id AND default_option_price.store_id = 0 LEFT JOIN `catalog_product_option_price` AS `store_option_price` ON store_option_price.option_id = main_table.option_id AND store_option_price.store_id = 1 WHERE (`cpe`.`entity_id` = ''2467'') AND (default_option_title.store_id = 0) ORDER BY sort_order ASC, title ASC
+  bind: {}
+  alltables:
+    - catalog_product_entity
+    - catalog_product_option
+    - catalog_product_option_price
+    - catalog_product_option_title
+  allcolumns:
+    - file_extension
+    - default_price_type
+    - default_price
+    - default_title
+    - product_id
+    - sku
+    - image_size_x
+    - store_price_type
+    - store_title
+    - image_size_y
+    - sort_order
+    - is_require
+    - store_price
+    - option_id
+    - price_type
+    - max_characters
+    - title
+    - type
+    - price
+  resulttype: fetchAll
+  haschildren: false
+- index: 40
+  sql: SELECT `catalogrule_product_price`.`product_id`, `catalogrule_product_price`.`rule_price` FROM `catalogrule_product_price` WHERE (rule_date = ''2026-05-01'') AND (website_id = '1') AND (customer_group_id = 0) AND (product_id IN ('2467'))
+  bind: {}
+  alltables:
+    - catalogrule_product_price
+  allcolumns:
+    - product_id
+    - rule_price
+  resulttype: fetchPairs
+  haschildren: false
+- index: 44
+  sql: SELECT `customer_group_excluded_website`.`website_id` FROM `customer_group_excluded_website` WHERE (customer_group_id = :customer_group_id)
+  bind:
+    customer_group_id: "1"
+  alltables:
+    - customer_group_excluded_website
+  allcolumns:
+    - website_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 25
+  sql: SELECT `catalog_category_product_index_store1`.`product_id` FROM `catalog_category_product_index_store1` WHERE (product_id = '2467') AND (category_id = 0)
+  bind: {}
+  alltables:
+    - catalog_category_product_index_store1
+  allcolumns:
+    - product_id
+  resulttype: fetchOne
+  haschildren: false
+- index: 52
+  sql: SELECT `captcha_log`.`count` FROM `captcha_log` WHERE (type = 1) AND (value = ''172.25.0.2'')
+  bind: {}
+  alltables:
+    - captcha_log
+  allcolumns:
+    - count
+  resulttype: fetchOne
+  haschildren: false
+- index: 54
+  sql: SELECT `main_table`.*, `stores`.`store_id` FROM `snowmenu_menu` AS `main_table` INNER JOIN `snowmenu_store` AS `stores` ON main_table.menu_id = stores.menu_id WHERE (CAST(`identifier` AS BINARY) = 'main-menu') AND (is_active = 1) AND (store_id = '1')
+  bind: {}
+  alltables:
+    - snowmenu_menu
+    - snowmenu_store
+  allcolumns:
+    - identifier
+    - css_class
+    - store_id
+    - is_active
+    - creation_time
+    - update_time
+    - title
+    - menu_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 53
+  sql: SELECT `captcha_log`.`count` FROM `captcha_log` WHERE (type = 1) AND (value = ''172.25.0.2'')
+  bind: {}
+  alltables:
+    - captcha_log
+  allcolumns:
+    - count
+  resulttype: fetchOne
+  haschildren: false
+- index: 59
+  sql: SELECT `main_table`.*, `default_option_title`.`title` AS `default_title`, `store_option_title`.`title` AS `store_title`, IF(store_option_title.title IS NULL, default_option_title.title, store_option_title.title) AS `title`, `default_option_price`.`price` AS `default_price`, `default_option_price`.`price_type` AS `default_price_type`, `store_option_price`.`price` AS `store_price`, `store_option_price`.`price_type` AS `store_price_type`, IF(store_option_price.price IS NULL, default_option_price.price, store_option_price.price) AS `price`, IF(store_option_price.price_type IS NULL, default_option_price.price_type, store_option_price.price_type) AS `price_type` FROM `catalog_product_option` AS `main_table` INNER JOIN `catalog_product_entity` AS `cpe` ON cpe.entity_id = main_table.product_id INNER JOIN `catalog_product_option_title` AS `default_option_title` ON default_option_title.option_id = main_table.option_id LEFT JOIN `catalog_product_option_title` AS `store_option_title` ON store_option_title.option_id = main_table.option_id AND store_option_title.store_id = 1 LEFT JOIN `catalog_product_option_price` AS `default_option_price` ON default_option_price.option_id = main_table.option_id AND default_option_price.store_id = 0 LEFT JOIN `catalog_product_option_price` AS `store_option_price` ON store_option_price.option_id = main_table.option_id AND store_option_price.store_id = 1 WHERE (`cpe`.`entity_id` = ''2467'') AND (default_option_title.store_id = 0) ORDER BY sort_order ASC, title ASC
+  bind: {}
+  alltables:
+    - catalog_product_entity
+    - catalog_product_option
+    - catalog_product_option_price
+    - catalog_product_option_title
+  allcolumns:
+    - file_extension
+    - default_price_type
+    - default_price
+    - default_title
+    - product_id
+    - sku
+    - image_size_x
+    - store_price_type
+    - store_title
+    - image_size_y
+    - sort_order
+    - is_require
+    - store_price
+    - option_id
+    - price_type
+    - max_characters
+    - title
+    - type
+    - price
+  resulttype: fetchAll
+  haschildren: false
+- index: 63
+  sql: SELECT `main_table`.*, `d`.`title` AS `default_title`, `st`.`title` AS `store_title`, COALESCE(st.title, d.title) AS `title` FROM `lizardmedia_product_attachment` AS `main_table` LEFT JOIN `lizardmedia_product_attachment_title` AS `d` ON d.attachment_id = main_table.id AND d.store_id = 0 LEFT JOIN `lizardmedia_product_attachment_title` AS `st` ON st.attachment_id = main_table.id AND st.store_id = 1 WHERE (`product_id` IN (''2467'')) ORDER BY sort_order ASC
+  bind: {}
+  alltables:
+    - lizardmedia_product_attachment
+    - lizardmedia_product_attachment_title
+  allcolumns:
+    - attachment_file
+    - title
+    - attachment_type
+    - default_title
+    - product_id
+    - entity_store_id
+    - id
+    - sort_order
+    - store_title
+    - attachment_url
+  resulttype: fetchAll
+  haschildren: false
+- index: 64
+  sql: SELECT `catalog_product_entity_tier_price`.`value_id` AS `price_id`, `catalog_product_entity_tier_price`.`website_id`, `catalog_product_entity_tier_price`.`all_groups`, `catalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `catalog_product_entity_tier_price`.`value` AS `price`, `catalog_product_entity_tier_price`.`qty` AS `price_qty`, `catalog_product_entity_tier_price`.`percentage_value`, `catalog_product_entity_tier_price`.`entity_id` AS `product_id` FROM `catalog_product_entity_tier_price` WHERE (website_id IN ('0', 1)) AND (entity_id = ''2467'') ORDER BY `qty` ASC
+  bind: {}
+  alltables:
+    - catalog_product_entity_tier_price
+  allcolumns:
+    - price
+    - website_id
+    - price_qty
+    - product_id
+    - all_groups
+    - price_id
+    - percentage_value
+    - cust_group
+  resulttype: fetchAll
+  haschildren: false
+- index: 72
+  sql: SELECT `main_table`.*, `review_entity`.`entity_code` FROM `review_entity_summary` AS `main_table` LEFT JOIN `review_entity` ON main_table.entity_type = review_entity.entity_id WHERE (store_id = 1) AND (entity_pk_value = ''2467'') AND (entity_code = ''product'')
+  bind: {}
+  alltables:
+    - review_entity
+    - review_entity_summary
+  allcolumns:
+    - entity_code
+    - primary_id
+    - entity_pk_value
+    - reviews_count
+    - rating_summary
+    - entity_type
+    - store_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 89
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1427') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 92
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1434') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 93
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1805') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 118
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1434') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 115
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1427') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 119
+  sql: SELECT `main_table`.*, `tsv`.`value` FROM `eav_attribute_option` AS `main_table` LEFT JOIN `eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '1' WHERE (`main_table`.`attribute_id` = '1805') AND (`main_table`.`option_id` IN ('')) AND (tsv.store_id = '1') ORDER BY main_table.sort_order ASC, value ASC
+  bind: {}
+  alltables:
+    - eav_attribute_option
+    - eav_attribute_option_value
+  allcolumns:
+    - value
+    - attribute_id
+    - sort_order
+    - option_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 106
+  sql: SELECT `cms_block`.`block_id` FROM `cms_block` INNER JOIN `cms_block_store` AS `cbs` ON cms_block.block_id = cbs.block_id WHERE (`cms_block`.`identifier` = 'shipping_info') AND (is_active = 1) AND (cbs.store_id IN (1, '0')) ORDER BY `store_id` DESC LIMIT 1
+  bind: {}
+  alltables:
+    - cms_block
+    - cms_block_store
+  allcolumns:
+    - block_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 126
+  sql: SELECT `main_table`.*, `d`.`title` AS `default_title`, `st`.`title` AS `store_title`, COALESCE(st.title, d.title) AS `title` FROM `lizardmedia_product_attachment` AS `main_table` LEFT JOIN `lizardmedia_product_attachment_title` AS `d` ON d.attachment_id = main_table.id AND d.store_id = 0 LEFT JOIN `lizardmedia_product_attachment_title` AS `st` ON st.attachment_id = main_table.id AND st.store_id = 0 WHERE (`product_id` IN (''2467'')) ORDER BY sort_order ASC
+  bind: {}
+  alltables:
+    - lizardmedia_product_attachment
+    - lizardmedia_product_attachment_title
+  allcolumns:
+    - attachment_file
+    - title
+    - attachment_type
+    - default_title
+    - product_id
+    - entity_store_id
+    - id
+    - sort_order
+    - store_title
+    - attachment_url
+  resulttype: fetchAll
+  haschildren: false
+- index: 127
+  sql: SELECT `main_table`.*, COALESCE(attribute.title, default_value.title) AS title, COALESCE(attribute.description, default_value.description) AS description, COALESCE(attribute.is_active, default_value.is_active) AS is_active, COALESCE(attribute.sort_order, default_value.sort_order) AS sort_order, 1 AS store_id FROM `strix_manufacturer_attachment` AS `main_table` LEFT JOIN `strix_manufacturer_attachment_attribute` AS `attribute` ON main_table.attachment_id = attribute.attachment_id AND attribute.store_id = 1 LEFT JOIN `strix_manufacturer_attachment_attribute` AS `default_value` ON main_table.attachment_id = default_value.attachment_id AND default_value.store_id = 0 WHERE ((main_table.manufacturer_id = '4408')) AND ((COALESCE(attribute.is_active, default_value.is_active) = '1')) ORDER BY COALESCE(attribute.sort_order, default_value.sort_order) DESC
+  bind: {}
+  alltables:
+    - strix_manufacturer_attachment
+    - strix_manufacturer_attachment_attribute
+  allcolumns:
+    - file
+    - manufacturer_id
+    - title
+    - sort_order
+    - is_active
+    - description
+    - attachment_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 133
+  sql: SELECT `e`.*, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `stock_status_index`.`stock_status` AS `is_salable`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position` FROM `catalog_product_entity` AS `e` INNER JOIN `catalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = 0 AND price_index.website_id = '1' INNER JOIN `catalog_category_product_index_store1` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = 1 AND cat_index.visibility IN ('2', '4') AND cat_index.category_id = 2 LEFT JOIN `cataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `catalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = 1 LEFT JOIN `catalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '1' INNER JOIN `catalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (links.product_id IN ('2467')) AND (`e`.`entity_id` <> ''2467'') ORDER BY `position` ASC
+  bind: {}
+  alltables:
+    - catalog_category_product_index_store1
+    - catalog_product_entity
+    - catalog_product_index_price
+    - catalog_product_link
+    - catalog_product_link_attribute_int
+    - cataloginventory_stock_status
+  allcolumns:
+    - sku
+    - price
+    - minimal_price
+    - max_price
+    - updated_at
+    - final_price
+    - attribute_set_id
+    - required_options
+    - link_id
+    - tax_class_id
+    - has_options
+    - is_salable
+    - min_price
+    - cat_index_position
+    - entity_id
+    - position
+    - type_id
+    - _linked_to_product_id
+    - tier_price
+    - created_at
+  resulttype: fetchAll
+  haschildren: true
+- index: 137
+  sql: SELECT `e`.*, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `stock_status_index`.`stock_status` AS `is_salable`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position`, IF(at_status.value_id > 0, at_status.value, at_status_default.value) AS `status`, IF(at_visibility.value_id > 0, at_visibility.value, at_visibility_default.value) AS `visibility`, IF(at_is_archival.value_id > 0, at_is_archival.value, at_is_archival_default.value) AS `is_archival` FROM `catalog_product_entity` AS `e` INNER JOIN `catalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = 0 AND price_index.website_id = '1' INNER JOIN `catalog_category_product_index_store1` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = 1 AND cat_index.visibility IN ('2', '4') AND cat_index.category_id = 2 LEFT JOIN `cataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `catalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = 1 LEFT JOIN `catalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '1' INNER JOIN `catalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id INNER JOIN `catalog_product_entity_int` AS `at_status_default` ON (`at_status_default`.`entity_id` = `e`.`entity_id`) AND (`at_status_default`.`attribute_id` = ''97'') AND `at_status_default`.`store_id` = 0 LEFT JOIN `catalog_product_entity_int` AS `at_status` ON (`at_status`.`entity_id` = `e`.`entity_id`) AND (`at_status`.`attribute_id` = ''97'') AND (`at_status`.`store_id` = 1) INNER JOIN `catalog_product_entity_int` AS `at_visibility_default` ON (`at_visibility_default`.`entity_id` = `e`.`entity_id`) AND (`at_visibility_default`.`attribute_id` = ''99'') AND `at_visibility_default`.`store_id` = 0 LEFT JOIN `catalog_product_entity_int` AS `at_visibility` ON (`at_visibility`.`entity_id` = `e`.`entity_id`) AND (`at_visibility`.`attribute_id` = ''99'') AND (`at_visibility`.`store_id` = 1) LEFT JOIN `catalog_product_entity_int` AS `at_is_archival_default` ON (`at_is_archival_default`.`entity_id` = `e`.`entity_id`) AND (`at_is_archival_default`.`attribute_id` = '1794') AND `at_is_archival_default`.`store_id` = 0 LEFT JOIN `catalog_product_entity_int` AS `at_is_archival` ON (`at_is_archival`.`entity_id` = `e`.`entity_id`) AND (`at_is_archival`.`attribute_id` = '1794') AND (`at_is_archival`.`store_id` = 1) WHERE (links.product_id IN ('2467')) AND (`e`.`entity_id` <> ''2467'') AND (IF(at_status.value_id > 0, at_status.value, at_status_default.value) = '1') AND (IF(at_visibility.value_id > 0, at_visibility.value, at_visibility_default.value) IN ('2', '4')) AND ((IF(at_is_archival.value_id > 0, at_is_archival.value, at_is_archival_default.value) IS NULL) OR (IF(at_is_archival.value_id > 0, at_is_archival.value, at_is_archival_default.value) = 0)) ORDER BY `position` ASC
+  bind: {}
+  alltables:
+    - catalog_category_product_index_store1
+    - catalog_product_entity
+    - catalog_product_entity_int
+    - catalog_product_index_price
+    - catalog_product_link
+    - catalog_product_link_attribute_int
+    - cataloginventory_stock_status
+  allcolumns:
+    - sku
+    - price
+    - minimal_price
+    - max_price
+    - updated_at
+    - final_price
+    - attribute_set_id
+    - is_archival
+    - required_options
+    - link_id
+    - tax_class_id
+    - has_options
+    - visibility
+    - is_salable
+    - status
+    - min_price
+    - cat_index_position
+    - entity_id
+    - position
+    - type_id
+    - _linked_to_product_id
+    - tier_price
+    - created_at
+  resulttype: fetchAll
+  haschildren: false
+- index: 204
+  sql: SELECT `url_rewrite`.*, `relation`.* FROM `url_rewrite` LEFT JOIN `catalog_url_rewrite_product_category` AS `relation` ON url_rewrite.url_rewrite_id = relation.url_rewrite_id WHERE (url_rewrite.entity_type IN (''product'')) AND (url_rewrite.entity_id IN (NULL)) AND (url_rewrite.store_id IN (1)) AND (url_rewrite.is_autogenerated IN (1)) AND (relation.category_id IS NULL)
+  bind: {}
+  alltables:
+    - catalog_url_rewrite_product_category
+    - url_rewrite
+  allcolumns:
+    - store_id
+    - url_rewrite_id
+    - is_autogenerated
+    - request_path
+    - entity_id
+    - description
+    - metadata
+    - redirect_type
+    - entity_type
+    - target_path
+  resulttype: fetchAll
+  haschildren: false
+- index: 131
+  sql: SELECT `main_table`.*, GROUP_CONCAT(DISTINCT (stores.store_id)) AS `store_id`, GROUP_CONCAT(DISTINCT (layout_handles.layout_id)) AS `layout_handles`, `layout_handles`.`input_type`, `layout_handles`.`is_required` FROM `gdpr_agreement` AS `main_table` LEFT JOIN `gdpr_agreement_store` AS `stores` ON main_table.id = stores.agreement_id LEFT JOIN `gdpr_agreement_layout_handle` AS `layout_handles` ON main_table.id = layout_handles.agreement_id WHERE (main_table.is_deleted = 0) AND (stores.store_id = 1) AND (is_active = 1) AND (layout_id = 14) GROUP BY `main_table`.`id`, `main_table`.`id` ORDER BY `sort_order` ASC
+  bind: {}
+  alltables:
+    - gdpr_agreement
+    - gdpr_agreement_layout_handle
+    - gdpr_agreement_store
+  allcolumns:
+    - created_at
+    - is_active
+    - version
+    - is_newsletter_subscribe
+    - code
+    - name
+    - is_persistent
+    - id
+    - is_negated
+    - is_html
+    - is_deleted
+    - content
+    - additional_content
+    - layout_handles
+    - is_always_displayed
+    - is_required
+    - store_id
+    - sort_order
+    - input_text
+    - input_type
+    - updated_at
+    - parent_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 206
+  sql: SELECT `url_rewrite`.*, `relation`.* FROM `url_rewrite` LEFT JOIN `catalog_url_rewrite_product_category` AS `relation` ON url_rewrite.url_rewrite_id = relation.url_rewrite_id WHERE (url_rewrite.entity_type IN (''product'')) AND (url_rewrite.entity_id IN (NULL)) AND (url_rewrite.store_id IN (1)) AND (url_rewrite.is_autogenerated IN (1)) AND (relation.category_id IS NULL)
+  bind: {}
+  alltables:
+    - catalog_url_rewrite_product_category
+    - url_rewrite
+  allcolumns:
+    - store_id
+    - url_rewrite_id
+    - is_autogenerated
+    - request_path
+    - entity_id
+    - description
+    - metadata
+    - redirect_type
+    - entity_type
+    - target_path
+  resulttype: fetchAll
+  haschildren: false
+- index: 214
+  sql: SELECT `main_table`.*, `review_entity`.`entity_code` FROM `review_entity_summary` AS `main_table` LEFT JOIN `review_entity` ON main_table.entity_type = review_entity.entity_id WHERE (store_id = 1) AND (entity_pk_value = ''2467'') AND (entity_code = ''product'')
+  bind: {}
+  alltables:
+    - review_entity
+    - review_entity_summary
+  allcolumns:
+    - entity_code
+    - primary_id
+    - entity_pk_value
+    - reviews_count
+    - rating_summary
+    - entity_type
+    - store_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 223
+  sql: SELECT `cms_block`.`block_id` FROM `cms_block` INNER JOIN `cms_block_store` AS `cbs` ON cms_block.block_id = cbs.block_id WHERE (`cms_block`.`identifier` = 'reviews-rating-captain') AND (is_active = 1) AND (cbs.store_id IN (1, '0')) ORDER BY `store_id` DESC LIMIT 1
+  bind: {}
+  alltables:
+    - cms_block
+    - cms_block_store
+  allcolumns:
+    - block_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 224
+  sql: SELECT `main_table`.*, `stores`.`store_id` FROM `snowmenu_menu` AS `main_table` INNER JOIN `snowmenu_store` AS `stores` ON main_table.menu_id = stores.menu_id WHERE (CAST(`identifier` AS BINARY) = 'footer-menu') AND (is_active = 1) AND (store_id = '1')
+  bind: {}
+  alltables:
+    - snowmenu_menu
+    - snowmenu_store
+  allcolumns:
+    - identifier
+    - css_class
+    - store_id
+    - is_active
+    - creation_time
+    - update_time
+    - title
+    - menu_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 226
+  sql: SELECT `cms_block`.`block_id` FROM `cms_block` INNER JOIN `cms_block_store` AS `cbs` ON cms_block.block_id = cbs.block_id WHERE (`cms_block`.`identifier` = 'awards-logo-footer') AND (is_active = 1) AND (cbs.store_id IN (1, '0')) ORDER BY `store_id` DESC LIMIT 1
+  bind: {}
+  alltables:
+    - cms_block
+    - cms_block_store
+  allcolumns:
+    - block_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 234
+  sql: SELECT `catalogrule_product_price`.`product_id`, `catalogrule_product_price`.`rule_price` FROM `catalogrule_product_price` WHERE (rule_date = ''2026-05-01'') AND (website_id = '1') AND (customer_group_id = 0) AND (product_id IN ('2467'))
+  bind: {}
+  alltables:
+    - catalogrule_product_price
+  allcolumns:
+    - product_id
+    - rule_price
+  resulttype: fetchPairs
+  haschildren: false
+- index: 157
+  sql: SELECT `e`.`entity_id` FROM `catalog_product_super_link` AS `l` INNER JOIN `catalog_product_entity` AS `e` ON e.entity_id = l.parent_id WHERE (l.product_id IN (10965))
+  bind: {}
+  alltables:
+    - catalog_product_entity
+    - catalog_product_super_link
+  allcolumns:
+    - entity_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 158
+  sql: SELECT DISTINCT `e`.`entity_id` AS `parent_product_id` FROM `catalog_product_bundle_selection` INNER JOIN `catalog_product_entity` AS `e` ON e.entity_id = catalog_product_bundle_selection.parent_product_id WHERE (catalog_product_bundle_selection.product_id IN (10965))
+  bind: {}
+  alltables:
+    - catalog_product_bundle_selection
+    - catalog_product_entity
+  allcolumns:
+    - parent_product_id
+  resulttype: fetchCol
+  haschildren: false
+- index: 159
+  sql: SELECT `catalog_product_link`.`product_id`, `catalog_product_link`.`linked_product_id` FROM `catalog_product_link` WHERE (linked_product_id IN ('10965')) AND (link_type_id = 3)
+  bind: {}
+  alltables:
+    - catalog_product_link
+  allcolumns:
+    - linked_product_id
+    - product_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 215
+  sql: SELECT `main_table`.*, `miap`.* FROM `mgz_lookbook_profile` AS `main_table` LEFT JOIN `mgz_lookbook_profile_product` AS `miap` ON main_table.profile_id = miap.profile_id WHERE (miap.sku = ''539141'') GROUP BY `main_table`.`profile_id` LIMIT 5
+  bind: {}
+  alltables:
+    - mgz_lookbook_profile
+    - mgz_lookbook_profile_product
+  allcolumns:
+    - marker
+    - update_time
+    - creation_time
+    - meta_title
+    - is_active
+    - identifier
+    - profile_id
+    - custom_layout_update_xml
+    - description
+    - meta_keywords
+    - meta_description
+    - title
+    - image
+    - conditions_serialized
+    - layout_type
+    - page_layout
+  resulttype: fetchAll
+  haschildren: false
+- index: 74
+  sql: SELECT DISTINCT `main_table`.* FROM `amasty_faq_question` AS `main_table` LEFT JOIN `amasty_faq_question_product` ON main_table.question_id = amasty_faq_question_product.question_id LEFT JOIN `amasty_faq_question_product_category` ON main_table.question_id = amasty_faq_question_product_category.question_id LEFT JOIN `amasty_faq_question_customer_groups` ON main_table.question_id = amasty_faq_question_customer_groups.question_id LEFT JOIN `amasty_faq_question_store` ON main_table.question_id = amasty_faq_question_store.question_id WHERE (amasty_faq_question_product.product_id IN ('2467') OR amasty_faq_question_product_category.category_id IN ('130')) AND (`main_table`.`status` = '1') AND (`main_table`.`visibility` = '1') AND (((amasty_faq_question_customer_groups.customer_group_id = '0')) OR amasty_faq_question_customer_groups.customer_group_id IS NULL) AND (amasty_faq_question_store.store_id IN ('0', 1)) GROUP BY `main_table`.`question_id` ORDER BY position ASC, avg_rating DESC LIMIT 15
+  bind: {}
+  alltables:
+    - amasty_faq_question
+    - amasty_faq_question_customer_groups
+    - amasty_faq_question_product
+    - amasty_faq_question_product_category
+    - amasty_faq_question_store
+  allcolumns:
+    - visit_count
+    - meta_description
+    - url_key
+    - name
+    - title
+    - short_answer
+    - updated_at
+    - avg_rating
+    - visibility
+    - total_rating
+    - status
+    - meta_title
+    - negative_rating
+    - canonical_url
+    - is_show_full_answer
+    - exclude_sitemap
+    - meta_robots
+    - email
+    - created_at
+    - answer
+    - asked_from_store
+    - nofollow
+    - position
+    - positive_rating
+    - question_id
+    - avg_total
+    - noindex
+  resulttype: fetchAll
+  haschildren: false
+- index: 130
+  sql: SELECT DISTINCT `main_table`.* FROM `amasty_faq_question` AS `main_table` LEFT JOIN `amasty_faq_question_product` ON main_table.question_id = amasty_faq_question_product.question_id LEFT JOIN `amasty_faq_question_product_category` ON main_table.question_id = amasty_faq_question_product_category.question_id LEFT JOIN `amasty_faq_question_customer_groups` ON main_table.question_id = amasty_faq_question_customer_groups.question_id LEFT JOIN `amasty_faq_question_store` ON main_table.question_id = amasty_faq_question_store.question_id WHERE (amasty_faq_question_product.product_id IN ('2467') OR amasty_faq_question_product_category.category_id IN ('130')) AND (`main_table`.`status` = '1') AND (`main_table`.`visibility` = '1') AND (((amasty_faq_question_customer_groups.customer_group_id = '0')) OR amasty_faq_question_customer_groups.customer_group_id IS NULL) AND (amasty_faq_question_store.store_id IN ('0', 1)) GROUP BY `main_table`.`question_id` ORDER BY position ASC, avg_rating DESC LIMIT 15
+  bind: {}
+  alltables:
+    - amasty_faq_question
+    - amasty_faq_question_customer_groups
+    - amasty_faq_question_product
+    - amasty_faq_question_product_category
+    - amasty_faq_question_store
+  allcolumns:
+    - visit_count
+    - meta_description
+    - url_key
+    - name
+    - title
+    - short_answer
+    - updated_at
+    - avg_rating
+    - visibility
+    - total_rating
+    - status
+    - meta_title
+    - negative_rating
+    - canonical_url
+    - is_show_full_answer
+    - exclude_sitemap
+    - meta_robots
+    - email
+    - created_at
+    - answer
+    - asked_from_store
+    - nofollow
+    - position
+    - positive_rating
+    - question_id
+    - avg_total
+    - noindex
+  resulttype: fetchAll
+  haschildren: false
+- index: 69
+  sql: SELECT `main_table`.* FROM `amasty_banners_lite_banner_data` AS `main_table` WHERE (`salesrule_id` IN ('8'))
+  bind: {}
+  alltables:
+    - amasty_banners_lite_banner_data
+  allcolumns:
+    - banner_image
+    - banner_link
+    - entity_id
+    - banner_alt
+    - banner_hover_text
+    - banner_type
+    - salesrule_id
+  resulttype: fetchAll
+  haschildren: false
+- index: 233
+  sql: SELECT `main_table`.*, GROUP_CONCAT(DISTINCT (stores.store_id)) AS `store_id`, GROUP_CONCAT(DISTINCT (layout_handles.layout_id)) AS `layout_handles`, `layout_handles`.`input_type`, `layout_handles`.`is_required` FROM `gdpr_agreement` AS `main_table` LEFT JOIN `gdpr_agreement_store` AS `stores` ON main_table.id = stores.agreement_id LEFT JOIN `gdpr_agreement_layout_handle` AS `layout_handles` ON main_table.id = layout_handles.agreement_id WHERE (main_table.is_deleted = 0) AND (stores.store_id = 1) AND (is_active = 1) AND (layout_id = 8) GROUP BY `main_table`.`id`, `main_table`.`id` ORDER BY `sort_order` ASC
+  bind: {}
+  alltables:
+    - gdpr_agreement
+    - gdpr_agreement_layout_handle
+    - gdpr_agreement_store
+  allcolumns:
+    - created_at
+    - is_active
+    - version
+    - is_newsletter_subscribe
+    - code
+    - name
+    - is_persistent
+    - id
+    - is_negated
+    - is_html
+    - is_deleted
+    - content
+    - additional_content
+    - layout_handles
+    - is_always_displayed
+    - is_required
+    - store_id
+    - sort_order
+    - input_text
+    - input_type
+    - updated_at
+    - parent_id
+  resulttype: fetchAll
+  haschildren: false

@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PCODE\M2Energetic\Provider;
+
+use Magento\Framework\App\ResourceConnection;
+
+class DBSchemaProvider
+{
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
+    public function __construct(
+        ResourceConnection $resourceConnection
+    ) {
+        $this->resourceConnection = $resourceConnection;
+    }
+
+    /**
+     * Fetches the database schema from MySQL and returns it as an array.
+     *
+     * @return array
+     */
+    public function getTablesColumns(): array
+    {
+        $result = [];
+
+        $connection = $this->resourceConnection->getConnection();
+
+        $tables = $connection->fetchCol('SHOW TABLES');
+        foreach ($tables as $table) {
+            $columns = $connection->fetchCol(
+                'SHOW COLUMNS FROM ' . $connection->quoteIdentifier($table)
+            );
+
+            $result[$table] = $columns;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array
+     */
+    public function getForeignKeys(): array
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $tables = $connection->fetchCol('SHOW TABLES');
+
+        $relations = [];
+        $pattern = '/CONSTRAINT `[^`]+` FOREIGN KEY \(`([^`]+)`\) '
+            . 'REFERENCES `([^`]+)` \(`([^`]+)`\)/';
+
+        foreach ($tables as $table) {
+            $sql = 'SHOW CREATE TABLE ' . $connection->quoteIdentifier($table);
+            $row = $connection->fetchRow($sql);
+            if (!$row) {
+                continue;
+            }
+
+            $values = array_values($row);
+            $createStmt = $values[1] ?? '';
+            if ($createStmt === '') {
+                continue;
+            }
+
+            $matches = [];
+            if (preg_match_all($pattern, $createStmt, $matches, PREG_SET_ORDER)) {
+                foreach ($matches as $match) {
+                    $col = $match[1];
+                    $refTable = $match[2];
+                    $refCol = $match[3];
+
+                    $relations[] = [$table, $col, $refTable, $refCol];
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($relations as [$table, $col, $refTable, $refCol]) {
+            $result["{$table}.{$col}"] = [$refTable, $refCol];
+        }
+
+        return $result;
+    }
+}

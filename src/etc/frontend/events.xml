@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="controller_action_predispatch">
+        <observer name="PCODE_M2Energetic::set_request_attributes_on_predispatch" instance="PCODE\M2Energetic\Observer\SetRequestAttributesOnPredispatch"/>
+    </event>
+    <event name="controller_front_send_response_before">
+        <observer name="PCODE_M2Energetic::dump_collected_data_before_send_response" instance="PCODE\M2Energetic\Observer\DumpCollectedDataBeforeSendResponse"/>
+        <observer name="PCODE_M2Energetic::dump_stats_before_send_response" instance="PCODE\M2Energetic\Observer\DumpStatsBeforeSendResponse"/>
+    </event>
+</config>
