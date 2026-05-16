@@ -170,6 +170,7 @@ class Trigger
             // TODO: duplicate and use in scheduler, remove from here
             $isColdRequest = $this->isColdRequestProvider->provide($productId);
 
+            // TODO: cache energeticConfigProvider->getConfig() in redis?
             // these take 76ms on older versions of \Magento\Framework\App\DeploymentConfig
             $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
             $mysqlConnectionConfig = $connectionsConfig['mysql'];

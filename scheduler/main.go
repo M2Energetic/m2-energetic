@@ -50,7 +50,7 @@ const CONTEXT_DEADLINE = 2 * time.Minute
 const LOG_PRINT = false
 const DEBUG_TRACE = false
 const DEBUG_EXIT_AFTER_PIPELINE = false
-const DEBUG_EXIT_AFTER_TIME = 0 * time.Second // 20 * time.Second // set 0 to disable
+const DEBUG_EXIT_AFTER_TIME = 0 * time.Second // set 0 to disable
 const DEBUG_SKIP_SAVE_PART_CACHE = false
 const DEBUG_OUTPUT_QUERIES_YAMLS = false
 
