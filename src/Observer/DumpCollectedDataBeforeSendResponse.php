@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
-// use Magento\Framework\App\CacheInterface;
+// use Magento\Framework\App\CacheInterface; // TODO: remove
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
-// use PCODE\M2Energetic\Api\CacheMetadataInterface;
+// use PCODE\M2Energetic\Api\CacheMetadataInterface; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\DBSchemaProvider;
+use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use Symfony\Component\Yaml\Yaml;
 
 class DumpCollectedDataBeforeSendResponse implements ObserverInterface
@@ -40,6 +42,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
      */
     private $util;
 
+    // TODO: remove
     // /**
     //  * @var CacheInterface
     //  */
@@ -50,13 +53,13 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         ConfigProvider $configProvider,
         DBSchemaProvider $dbSchemaProvider,
         Util $util
-        // CacheInterface $cache
+        // CacheInterface $cache // TODO: remove
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
         $this->dbSchemaProvider = $dbSchemaProvider;
         $this->util = $util;
-        // $this->cache = $cache;
+        // $this->cache = $cache; // TODO: remove
     }
 
     /**
@@ -88,6 +91,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             ->energeticRegistry
             ->get(RegistryMetadataInterface::COLLECTED_QUERIES) ?? [];
 
+        // TODO: remove
         // $this->cache->clean(
         //     // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
         //     [CacheMetadataInterface::CACHE_TAG.'_'.strtoupper($requestAttributes['session_id'])]
@@ -97,9 +101,9 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        $systemEntities = $this
-            ->energeticRegistry
-            ->get(RegistryMetadataInterface::SYSTEM_ENTITIES) ?? null;
+        // systemEntitiesProvider is used only during collect or logging, hence ObjectManager usage
+        $systemEntitiesProvider = ObjectManager::getInstance()->get(SystemEntitiesProvider::class);
+        $systemEntities = $systemEntitiesProvider->provide();
 
         $collectedQueriesYaml = [];
         foreach ($collectedQueries as $index => $query) {

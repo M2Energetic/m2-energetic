@@ -6,15 +6,16 @@ namespace PCODE\M2Energetic\Model;
 
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\State as AppState;
 use PCODE\M2Energetic\Model\LightSQLParser;
-use PCODE\M2Energetic\Model\Logger\Query as QueryLogger;
-use PCODE\M2Energetic\Model\Logger\TriggerTime as TriggerTimeLogger;
+use PCODE\M2Energetic\Model\Logger\QueryLogger;
+use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
-use PCODE\M2Energetic\Provider\SqlResultFromCacheProvider;
+use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
 
 trait DependenciesTrait
 {
@@ -34,6 +35,11 @@ trait DependenciesTrait
     private $cache = null;
 
     /**
+     * @var RequestInterface|null
+     */
+    private $request = null;
+
+    /**
      * @var Registry|null
      */
     private $registry = null;
@@ -49,9 +55,9 @@ trait DependenciesTrait
     private $sqlCacheIdProvider = null;
 
     /**
-     * @var SqlResultFromCacheProvider|null
+     * @var SqlResultFromRedisProvider|null
      */
-    private $sqlResultFromCacheProvider = null;
+    private $sqlResultFromRedisProvider = null;
 
     /**
      * @var QueryLogger|null
@@ -117,6 +123,16 @@ trait DependenciesTrait
         return $this->cache;
     }
 
+    private function getRequest()
+    {
+        if (null === $this->request) {
+            $this->request = ObjectManager::getInstance()
+                ->get(RequestInterface::class);
+        }
+
+        return $this->request;
+    }
+
     /**
      * @return Registry
      */
@@ -156,16 +172,16 @@ trait DependenciesTrait
     }
 
     /**
-     * @return SqlResultFromCacheProvider
+     * @return SqlResultFromRedisProvider
      */
-    private function getSqlResultFromCacheProvider()
+    private function getSqlResultFromRedisProvider()
     {
-        if (null === $this->sqlResultFromCacheProvider) {
-            $this->sqlResultFromCacheProvider = ObjectManager::getInstance()
-                ->get(SqlResultFromCacheProvider::class);
+        if (null === $this->sqlResultFromRedisProvider) {
+            $this->sqlResultFromRedisProvider = ObjectManager::getInstance()
+                ->get(SqlResultFromRedisProvider::class);
         }
 
-        return $this->sqlResultFromCacheProvider;
+        return $this->sqlResultFromRedisProvider;
     }
 
     /**

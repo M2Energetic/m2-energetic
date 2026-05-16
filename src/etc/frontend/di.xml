@@ -3,7 +3,4 @@
     <type name="Magento\Framework\View\Layout">
         <plugin name="PCODE_M2Energetic::render_non_cached_html_block" type="PCODE\M2Energetic\Plugin\RenderNonCachedHtmlBlockPlugin"/>
     </type>
-    <type name="Magento\Framework\Session\SessionManager">
-        <plugin name="PCODE_M2Energetic::trigger" type="PCODE\M2Energetic\Plugin\TriggerPlugin"/>
-    </type>
 </config>

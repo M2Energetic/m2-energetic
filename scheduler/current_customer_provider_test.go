@@ -164,49 +164,68 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 			"database": 2
 		},
 		"cookie_header": "PHPSESSID=abc1234567890def",
-		"any.current_store_id": 1
+		"product_id": 1234,
+		"store_id": 1
 	}`
 
-	scheduleName, overrides, mysqlConnection, tablePrefix, redisConnection, redisCachePrefix, sessionConnection, err := parsePayload(payload)
+	parsedPayload, err := parsePayload(payload)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if scheduleName != "output_rzonca" {
-		t.Fatalf("unexpected schedule name: %q", scheduleName)
+	if parsedPayload.ScheduleName != "output_rzonca" {
+		t.Fatalf("unexpected schedule name: %q", parsedPayload.ScheduleName)
 	}
-	if mysqlConnection != "magento:magento@tcp(db:3306)/magento" {
-		t.Fatalf("unexpected mysql connection: %q", mysqlConnection)
+	if parsedPayload.MySQLConnection != "magento:magento@tcp(db:3306)/magento" {
+		t.Fatalf("unexpected mysql connection: %q", parsedPayload.MySQLConnection)
 	}
-	if tablePrefix != "mage_" {
-		t.Fatalf("unexpected table prefix: %q", tablePrefix)
+	if parsedPayload.TablePrefix != "mage_" {
+		t.Fatalf("unexpected table prefix: %q", parsedPayload.TablePrefix)
 	}
-	if redisConnection.Addr != "redis:6379" || redisConnection.Password != "cachepass" || redisConnection.Database != 0 {
-		t.Fatalf("unexpected redis connection: %+v", redisConnection)
+	if parsedPayload.RedisConnection.Addr != "redis:6379" || parsedPayload.RedisConnection.Password != "cachepass" || parsedPayload.RedisConnection.Database != 0 {
+		t.Fatalf("unexpected redis connection: %+v", parsedPayload.RedisConnection)
 	}
-	if redisCachePrefix != "69l_" {
-		t.Fatalf("unexpected redis cache prefix: %q", redisCachePrefix)
+	if parsedPayload.RedisCachePrefix != "69l_" {
+		t.Fatalf("unexpected redis cache prefix: %q", parsedPayload.RedisCachePrefix)
 	}
-	if sessionConnection == nil {
+	if parsedPayload.SessionConnection == nil {
 		t.Fatal("expected session connection")
 	}
-	if sessionConnection.SaveHandler != "redis" || sessionConnection.Addr != "redis:6379" || sessionConnection.Password != "sessionpass" || sessionConnection.Database != 2 {
-		t.Fatalf("unexpected session connection: %+v", sessionConnection)
+	if parsedPayload.SessionConnection.SaveHandler != "redis" || parsedPayload.SessionConnection.Addr != "redis:6379" || parsedPayload.SessionConnection.Password != "sessionpass" || parsedPayload.SessionConnection.Database != 2 {
+		t.Fatalf("unexpected session connection: %+v", parsedPayload.SessionConnection)
 	}
-	if sessionConnection.CookieHeader != "PHPSESSID=abc1234567890def" {
-		t.Fatalf("unexpected cookie header: %q", sessionConnection.CookieHeader)
+	if parsedPayload.SessionConnection.CookieHeader != "PHPSESSID=abc1234567890def" {
+		t.Fatalf("unexpected cookie header: %q", parsedPayload.SessionConnection.CookieHeader)
 	}
-	if _, ok := overrides["php_session_config"]; ok {
+	if _, ok := parsedPayload.Overrides["php_session_config"]; ok {
 		t.Fatal("php_session_config should not remain in overrides")
 	}
-	if _, ok := overrides["cookie_header"]; ok {
+	if _, ok := parsedPayload.Overrides["cookie_header"]; ok {
 		t.Fatal("cookie_header should not remain in overrides")
 	}
-	if _, ok := overrides["table_prefix"]; ok {
+	if _, ok := parsedPayload.Overrides["table_prefix"]; ok {
 		t.Fatal("table_prefix should not remain in overrides")
 	}
-	if overrides["any.current_store_id"] != float64(1) {
-		t.Fatalf("unexpected override value: %#v", overrides["any.current_store_id"])
+	if _, ok := parsedPayload.Overrides["product_id"]; ok {
+		t.Fatal("product_id should not remain in overrides")
+	}
+	if _, ok := parsedPayload.Overrides["store_id"]; ok {
+		t.Fatal("store_id should not remain in overrides")
+	}
+	if _, ok := parsedPayload.Overrides["any.current_store_id"]; ok {
+		t.Fatal("any.current_store_id should be added later by applyCurrentStoreOverrides")
+	}
+	if parsedPayload.ProductID == nil || *parsedPayload.ProductID != int64(1234) {
+		t.Fatalf("unexpected current product id value: %#v", parsedPayload.ProductID)
+	}
+	if parsedPayload.StoreID == nil || *parsedPayload.StoreID != int64(1) {
+		t.Fatalf("unexpected current store id value: %#v", parsedPayload.StoreID)
+	}
+	if err := applyCurrentStoreOverrides(parsedPayload.Overrides, parsedPayload.StoreID); err != nil {
+		t.Fatalf("unexpected current store override error: %v", err)
+	}
+	if parsedPayload.Overrides["any.current_store_id"] != int64(1) {
+		t.Fatalf("unexpected current store override value: %#v", parsedPayload.Overrides["any.current_store_id"])
 	}
 }
 
@@ -226,21 +245,21 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 		"CookieHeader": "frontend=abc1234567890def"
 	}`
 
-	_, _, _, _, redisConnection, _, sessionConnection, err := parsePayload(payload)
+	parsedPayload, err := parsePayload(payload)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if redisConnection.Database != 0 {
-		t.Fatalf("unexpected redis database: %d", redisConnection.Database)
+	if parsedPayload.RedisConnection.Database != 0 {
+		t.Fatalf("unexpected redis database: %d", parsedPayload.RedisConnection.Database)
 	}
-	if sessionConnection == nil {
+	if parsedPayload.SessionConnection == nil {
 		t.Fatal("expected session connection")
 	}
-	if sessionConnection.SaveHandler != "files" || sessionConnection.SavePath != "/var/www/html/var/session" {
-		t.Fatalf("unexpected session connection: %+v", sessionConnection)
+	if parsedPayload.SessionConnection.SaveHandler != "files" || parsedPayload.SessionConnection.SavePath != "/var/www/html/var/session" {
+		t.Fatalf("unexpected session connection: %+v", parsedPayload.SessionConnection)
 	}
-	if sessionConnection.CookieHeader != "frontend=abc1234567890def" {
-		t.Fatalf("unexpected cookie header: %q", sessionConnection.CookieHeader)
+	if parsedPayload.SessionConnection.CookieHeader != "frontend=abc1234567890def" {
+		t.Fatalf("unexpected cookie header: %q", parsedPayload.SessionConnection.CookieHeader)
 	}
 }
 

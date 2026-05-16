@@ -69,7 +69,7 @@ func (provider *SystemEntitiesProvider) Provide(ctx context.Context) (SystemEnti
 	rows, err := provider.DB.QueryContext(
 		ctx,
 		fmt.Sprintf(
-			"SELECT entity_type_id, attribute_code, attribute_id FROM %s WHERE entity_type_id IN (?, ?) AND attribute_code IN (%s)",
+			"SELECT entity_type_id, attribute_code, attribute_id FROM %s WHERE entity_type_id IN (?, ?) AND attribute_code IN (%s) -- initiator: M2Energetic scheduler",
 			eavAttributeTable,
 			sqlPlaceholders(len(attributeCodes)),
 		),
@@ -159,7 +159,7 @@ func (provider *SystemEntitiesProvider) getUsedInProductListingAttributesIDsPerB
 	rows, err := provider.DB.QueryContext(
 		ctx,
 		fmt.Sprintf(
-			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS ea JOIN %s AS cea ON cea.attribute_id = ea.attribute_id WHERE %s GROUP BY ea.backend_type",
+			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS ea JOIN %s AS cea ON cea.attribute_id = ea.attribute_id WHERE %s GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			eavAttributeTable,
 			catalogEavAttributeTable,
 			sqlAndConditions(whereParts),

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\Util;
 
 class SystemEntitiesProvider
 {
@@ -29,14 +32,28 @@ class SystemEntitiesProvider
     private $resourceConnection;
 
     /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var Util
+     */
+    private $energeticUtil;
+
+    /**
      * @var array|null
      */
     private $cache = null;
 
     public function __construct(
-        ResourceConnection $resourceConnection
+        ResourceConnection $resourceConnection,
+        Registry $energeticRegistry,
+        Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticUtil = $energeticUtil;
     }
 
     /**
@@ -45,64 +62,75 @@ class SystemEntitiesProvider
     public function provide()
     {
         if (null === $this->cache) {
-            $connection = $this->resourceConnection->getConnection();
+            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
+            try {
+                $connection = $this->resourceConnection->getConnection();
 
-            $sql = strtr(
-                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-                <<<SQL
-                    SELECT entity_type_id, attribute_code, attribute_id
-                    FROM {eav_attribute_table}
-                    WHERE entity_type_id IN ({entity_type_ids}) AND attribute_code IN (?)
+                $sql = strtr(
+                    // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+                    <<<SQL
+                        SELECT
+                            entity_type_id,
+                            attribute_code,
+                            attribute_id
+                        FROM {eav_attribute_table}
+                        WHERE entity_type_id IN ({entity_type_ids}) AND attribute_code IN (?)
 SQL
-                ,
-                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-                [
-                    '{entity_type_ids}' => implode(
-                        ', ',
-                        [self::ENTITY_TYPE_ID_CATEGORY, self::ENTITY_TYPE_ID_PRODUCT]
-                    ),
-                    '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                ]
-            );
-            $sql = $connection->quoteInto(
-                $sql,
-                array_merge(
-                    self::CATEGORY_ATTRIBUTE_CODES,
-                    self::PRODUCT_ATTRIBUTE_CODES
-                )
-            );
-            $data = $connection->fetchAll($sql);
+                    // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+                    ,
+                    [
+                        '{entity_type_ids}' => implode(
+                            ', ',
+                            [self::ENTITY_TYPE_ID_CATEGORY, self::ENTITY_TYPE_ID_PRODUCT]
+                        ),
+                        '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
+                    ]
+                );
+                $sql = $connection->quoteInto(
+                    $sql,
+                    array_merge(
+                        self::CATEGORY_ATTRIBUTE_CODES,
+                        self::PRODUCT_ATTRIBUTE_CODES
+                    )
+                );
+                $data = $connection->fetchAll(
+                    $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+                );
 
-            $productData = [];
-            $categoryData = [];
-            foreach ($data as $row) {
-                $entityTypeId = (int) $row['entity_type_id'];
-                $attributeCode = $row['attribute_code'];
-                $attributeId = (int) $row['attribute_id'];
+                $productData = [];
+                $categoryData = [];
+                foreach ($data as $row) {
+                    $entityTypeId = (int) $row['entity_type_id'];
+                    $attributeCode = $row['attribute_code'];
+                    $attributeId = (int) $row['attribute_id'];
 
-                if ($entityTypeId === self::ENTITY_TYPE_ID_CATEGORY) {
-                    $categoryData[$attributeCode] = $attributeId;
-                } elseif ($entityTypeId === self::ENTITY_TYPE_ID_PRODUCT) {
-                    $productData[$attributeCode] = $attributeId;
+                    if ($entityTypeId === self::ENTITY_TYPE_ID_CATEGORY) {
+                        $categoryData[$attributeCode] = $attributeId;
+                    } elseif ($entityTypeId === self::ENTITY_TYPE_ID_PRODUCT) {
+                        $productData[$attributeCode] = $attributeId;
+                    }
                 }
-            }
 
-            $this->cache = [
-                'attributes' => [
-                    'product' => $productData,
-                    'category' => $categoryData,
-                    'used_in_product_listing_attributes_ids_per_backend'
-                    => $this->getUsedInProductListingAttributesIdsPerBackend(),
-                    // add entry with excluded price attribute, as per line
-                    // "removeAttributeToSelect('price')"
-                    // in \Magento\Catalog\Model\ResourceModel\Product\Collection::_productLimitationPrice()
-                    'used_in_product_listing_decimal_attributes_without_price_ids'
-                    => $this->getUsedInProductListingAttributesIdsPerBackend(
-                        self::BACKEND_TYPE_DECIMAL,
-                        self::PRODUCT_ATTRIBUTE_CODE_PRICE
-                    ),
-                ],
-            ];
+                $this->cache = [
+                    'attributes' => [
+                        'product' => $productData,
+                        'category' => $categoryData,
+                        'used_in_product_listing_attributes_ids_per_backend'
+                        => $this->getUsedInProductListingAttributesIdsPerBackend(),
+                        // add entry with excluded price attribute, as per line
+                        // "removeAttributeToSelect('price')"
+                        // in \Magento\Catalog\Model\ResourceModel\Product\Collection::_productLimitationPrice()
+                        'used_in_product_listing_decimal_attributes_without_price_ids'
+                        => $this->getUsedInProductListingAttributesIdsPerBackend(
+                            self::BACKEND_TYPE_DECIMAL,
+                            self::PRODUCT_ATTRIBUTE_CODE_PRICE
+                        ),
+                    ],
+                ];
+
+            } finally {
+                $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
+            }
         }
 
         return $this->cache;
@@ -135,8 +163,8 @@ SQL
                 {exclude_clause}
                 GROUP BY ea.backend_type
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
                 '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
@@ -144,7 +172,9 @@ SQL
                 '{exclude_clause}' => $excludeAttributeCode ? "AND ea.attribute_code <> '$excludeAttributeCode'" : '',
             ]
         );
-        $data = $connection->fetchAll($sql);
+        $data = $connection->fetchAll(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+        );
         $result = [];
         foreach ($data as $row) {
             $result[$row['backend_type']] = array_filter(

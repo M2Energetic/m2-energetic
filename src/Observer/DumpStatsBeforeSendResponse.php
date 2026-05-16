@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Logger\Stats as StatsLogger;
+use PCODE\M2Energetic\Model\Logger\StatsLogger;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
@@ -26,19 +27,12 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
      */
     private $energeticConfigProvider;
 
-    /**
-     * @var StatsLogger
-     */
-    private $statsLogger;
-
     public function __construct(
         Registry $registry,
-        ConfigProvider $configProvider,
-        StatsLogger $statsLogger
+        ConfigProvider $configProvider
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
-        $this->statsLogger = $statsLogger;
     }
 
     /**
@@ -66,7 +60,9 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        $this->statsLogger->log();
+        // StatsLogger is used only during logging, hence ObjectManager usage
+        $statsLogger = ObjectManager::getInstance()->get(StatsLogger::class);
+        $statsLogger->log();
     }
 
     /**

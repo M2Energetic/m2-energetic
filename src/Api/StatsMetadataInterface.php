@@ -16,4 +16,5 @@ interface StatsMetadataInterface
     const LOAD_RESULT_FROM_CACHE_EMPTY_COUNT = 'load_result_from_cache_empty_count';
     const TRIGGER_PREPARE = 'trigger_prepare';
     const CACHE_REQUEST_RATIO = 'cache_request_ratio';
+    const IS_SCHEDULER_OFF = 'is_scheduler_off';
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Locale\Resolver as LocaleResolver;
@@ -16,7 +17,6 @@ use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
 class SetRequestAttributesOnPredispatch implements ObserverInterface
 {
@@ -53,31 +53,13 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
      */
     private $sessionIdProvider;
 
-    /**
-     * @var SystemEntitiesProvider
-     */
-    private $systemEntitiesProvider;
-
-    /**
-     * @var CurrentProductProvider
-     */
-    private $currentProductProvider;
-
-    /**
-     * @var CurrentCustomerProvider
-     */
-    private $currentCustomerProvider;
-
     public function __construct(
         Registry $registry,
         ConfigProvider $configProvider,
         StoreManagerInterface $storeManager,
         LocaleResolver $localeResolver,
         IsColdRequestProvider $isColdRequestProvider,
-        SessionIdProvider $sessionIdProvider,
-        SystemEntitiesProvider $systemEntitiesProvider,
-        CurrentProductProvider $currentProductProvider,
-        CurrentCustomerProvider $currentCustomerProvider
+        SessionIdProvider $sessionIdProvider
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
@@ -85,9 +67,6 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $this->localeResolver = $localeResolver;
         $this->isColdRequestProvider = $isColdRequestProvider;
         $this->sessionIdProvider = $sessionIdProvider;
-        $this->systemEntitiesProvider = $systemEntitiesProvider;
-        $this->currentProductProvider = $currentProductProvider;
-        $this->currentCustomerProvider = $currentCustomerProvider;
     }
 
     public function execute(Observer $observer)
@@ -150,20 +129,16 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     ) {
         $params = $request->getParams();
 
-        $systemEntities = $this->systemEntitiesProvider->provide();
-        $this->energeticRegistry->set(
-            RegistryMetadataInterface::SYSTEM_ENTITIES,
-            $systemEntities
-        );
-
         $productId = $params['id'];
         $storeId = (int) $this->storeManager->getStore()->getId();
-        $currentProductData = $this->currentProductProvider->provide(
-            $storeId,
-            $productId
-        );
 
-        $currentCustomerData = $this->currentCustomerProvider->provide();
+        // CurrentProductProvider is used only during collect or logging, hence ObjectManager usage
+        $currentProductProvider = ObjectManager::getInstance()->get(CurrentProductProvider::class);
+        $currentProductData = $currentProductProvider->provide($storeId, $productId);
+
+        // CurrentCustomerProvider is used only during collect, hence ObjectManager usage
+        $currentCustomerProvider = ObjectManager::getInstance()->get(CurrentCustomerProvider::class);
+        $currentCustomerData = $currentCustomerProvider->provide();
 
         $requestAttributes = [
             'session_id' => $this->sessionIdProvider->provide(),

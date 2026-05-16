@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\Util;
 
 class CurrentProductProvider
 {
@@ -21,16 +24,30 @@ class CurrentProductProvider
     private $systemEntitiesProvider;
 
     /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var Util
+     */
+    private $energeticUtil;
+
+    /**
      * @var array|null
      */
     private $cache = null;
 
     public function __construct(
         ResourceConnection $resourceConnection,
-        SystemEntitiesProvider $systemEntitiesProvider
+        SystemEntitiesProvider $systemEntitiesProvider,
+        Registry $energeticRegistry,
+        Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
         $this->systemEntitiesProvider = $systemEntitiesProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticUtil = $energeticUtil;
     }
 
     /**
@@ -42,44 +59,27 @@ class CurrentProductProvider
     public function provide($storeId, $productId)
     {
         if (null === $this->cache) {
-            $categoriesPaths = $this->getCategoriesPaths($storeId, $productId);
-            $this->cache = [
-                'entity_id' => $productId,
-                'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend($productId),
-                'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
-                    0,
-                    SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
-                    $productId
-                ),
-                'categories_ids' => array_keys($categoriesPaths),
-                'categories_paths' => $categoriesPaths,
-            ];
+            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
+            try {
+                $categoriesPaths = $this->getCategoriesPaths($storeId, $productId);
+                $this->cache = [
+                    'entity_id' => $productId,
+                    'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend($productId),
+                    'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
+                        0,
+                        SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
+                        $productId
+                    ),
+                    'categories_ids' => array_keys($categoriesPaths),
+                    'categories_paths' => $categoriesPaths,
+                ];
+
+            } finally {
+                $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
+            }
         }
 
         return $this->cache;
-    }
-
-    /**
-     * @param array $payload
-     * @param array $currentProductData
-     *
-     * @return array
-     */
-    public function updateTriggerPayload($payload, $currentProductData)
-    {
-        foreach ($currentProductData['attributes_ids_per_backend'] as $backendType => $attributesIds) {
-            $payload['any.attributes_ids.current_product_'.$backendType.'_attributes_ids'] = $attributesIds;
-        }
-        $payload['any.option_id.current_product_manufacturer_attribute_option_id'] =
-            $currentProductData['manufacturer_attribute_option_id'];
-        $payload['any.categories_ids.current_product_categories_ids'] =
-            $currentProductData['categories_ids'];
-        foreach (array_values($currentProductData['categories_paths']) as $i => $categoryPaths) {
-            $payload['any.categories_ids.current_product_category_'.$i.'_paths'] =
-                $categoryPaths;
-        }
-
-        return $payload;
     }
 
     /**
@@ -98,16 +98,19 @@ class CurrentProductProvider
                 FROM {catalog_product_entity_table}
                 WHERE entity_id = {entity_id}
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
                 '{entity_id}' => $productId,
             ]
         );
-        $attributeSetId = (int) $connection->fetchOne($sql);
+        $attributeSetId = (int) $connection->fetchOne(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
 
         $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
             <<<SQL
                 SELECT
                     ea.backend_type,
@@ -120,6 +123,7 @@ SQL
                     AND ea.backend_type <> 'static'
                 GROUP BY ea.backend_type
 SQL
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
                 '{eav_entity_attribute_table}' => $connection->getTableName('eav_entity_attribute'),
@@ -128,7 +132,9 @@ SQL
                 '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
             ]
         );
-        $data = $connection->fetchAll($sql);
+        $data = $connection->fetchAll(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
         $result = [];
         foreach ($data as $row) {
             $result[$row['backend_type']] = array_filter(
@@ -160,8 +166,8 @@ SQL
                     AND attribute_id = {attribute_id}
                     AND entity_id = {entity_id}
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{catalog_product_entity_int_table}' => $connection->getTableName('catalog_product_entity_int'),
                 '{store_id}' => $storeId,
@@ -170,7 +176,9 @@ SQL
             ]
         );
 
-        return (int) $connection->fetchOne($sql);
+        return (int) $connection->fetchOne(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
     }
 
     /**
@@ -190,8 +198,8 @@ SQL
                 FROM {catalog_category_product_table}
                 WHERE product_id = {product_id}
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{catalog_category_product_table}' => $connection->getTableName('catalog_category_product'),
                 '{product_id}' => $productId,
@@ -201,19 +209,23 @@ SQL
         $categoryIds = array_filter(
             explode(
                 ',',
-                $connection->fetchOne($sql)
+                $connection->fetchOne(
+                    $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+                )
             )
         );
 
         $sql = strtr(
             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
             <<<SQL
-                SELECT entity_id, path
+                SELECT
+                    entity_id,
+                    path
                 FROM {catalog_category_entity_table}
                 WHERE entity_id IN (?)
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{catalog_category_entity_table}' => $connection->getTableName('catalog_category_entity'),
             ]
@@ -222,7 +234,9 @@ SQL
             $sql,
             $categoryIds
         );
-        $data = $connection->fetchAssoc($sql);
+        $data = $connection->fetchAssoc(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
 
         $rootCategoryId = $this->getStoreRootCategoryId($storeId);
         $result = [];
@@ -261,8 +275,8 @@ SQL
                     ON sg.group_id = s.group_id
                 WHERE s.store_id = {store_id}
 SQL
-            ,
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
             [
                 '{store_table}' => $connection->getTableName('store'),
                 '{store_group_table}' => $connection->getTableName('store_group'),
@@ -270,6 +284,8 @@ SQL
             ]
         );
 
-        return (int) $connection->fetchOne($sql);
+        return (int) $connection->fetchOne(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
     }
 }

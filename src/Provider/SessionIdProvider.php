@@ -7,7 +7,7 @@ namespace PCODE\M2Energetic\Provider;
 class SessionIdProvider
 {
     /**
-     * Genrate session ID as 16 random chars from 0-9a-f
+     * Generate session ID (16 random chars from [0-9a-f] range)
      *
      * @return string
      */

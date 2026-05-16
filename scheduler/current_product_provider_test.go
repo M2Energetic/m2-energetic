@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql/driver"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -115,6 +116,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 
 func TestCurrentProductDataToOverrides(t *testing.T) {
 	data := CurrentProductData{
+		EntityID: 1234,
 		AttributesIDsPerBackend: map[string][]string{
 			"decimal": {"77", "78"},
 			"int":     {"83", "97"},
@@ -129,6 +131,7 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 
 	overrides := data.ToOverrides()
 	expected := map[string]interface{}{
+		"any.entity_id.current_product":                                  int64(1234),
 		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
 		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
 		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
@@ -147,6 +150,48 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 	for key, expectedValue := range expected {
 		if !reflect.DeepEqual(payload[key], expectedValue) {
 			t.Fatalf("unexpected payload value for %s: expected %#v, got %#v", key, expectedValue, payload[key])
+		}
+	}
+}
+
+func TestApplyCurrentProductOverrides(t *testing.T) {
+	fixturePath := filepath.Join("testdata", "current_product_provider", "fixture.json")
+	fixture := loadCurrentProductProviderFixture(t, fixturePath)
+
+	db, state := openQuerySequenceTestDB(t, currentProductFixtureQueries(fixture))
+	defer db.Close()
+
+	overrides := Overrides{
+		"existing": "value",
+	}
+
+	if err := applyCurrentStoreOverrides(overrides, &fixture.StoreID); err != nil {
+		t.Fatalf("unexpected current store override error: %v", err)
+	}
+
+	if err := applyCurrentProductOverrides(context.Background(), db, overrides, &fixture.ProductID, fixture.TablePrefix); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	state.assertConsumed(t)
+
+	if overrides["existing"] != "value" {
+		t.Fatalf("expected existing override to be preserved, got %#v", overrides["existing"])
+	}
+
+	expected := map[string]interface{}{
+		"any.current_store_id":                                           int64(1),
+		"any.entity_id.current_product":                                  int64(1234),
+		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
+		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
+		"any.attributes_ids.current_product_varchar_attributes_ids":      []string{"90"},
+		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
+		"any.categories_ids.current_product_categories_ids":              []int64{12, 15},
+		"any.categories_ids.current_product_category_0_paths":            []string{"12"},
+		"any.categories_ids.current_product_category_1_paths":            []string{"12", "15"},
+	}
+	for key, expectedValue := range expected {
+		if !reflect.DeepEqual(overrides[key], expectedValue) {
+			t.Fatalf("unexpected override value for %s: expected %#v, got %#v", key, expectedValue, overrides[key])
 		}
 	}
 }

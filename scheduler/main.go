@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"runtime/trace"
+
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,70 +26,35 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const CONCURRENCY = 5
+const CONCURRENCY = 4
 const MAX_EXECUTION_TIME = 5 * time.Second
+
 const REDIS_CACHE_TAG = "m2nrgtc"
 const REDIS_CACHE_LIFETIME_SEC = 100
-const REDIS_CACHE_STORE_ALL_DATA = true // TODO: remove this const (make this default behaviour) + clean code
-const REDIS_CACHE_STORE_ALL_DATA_NO_MORE_DATA_KEY = "__no_more_data__"
-const REDIS_CACHE_STORE_PARTIAL_DATA = true
-const REDIS_CACHE_STORE_PARTIAL_DATA_WAIT_TIME_MS = 10
-const ALL_DATA_KEY_SUFFIX = "_all_data"
-const ALL_DATA_VERSION_KEY_SUFFIX = "_all_data_version"
-const UDP_BUFFER_SIZE = 65507
-const CACHED_FALSE = "__CACHED_FALSE__"
 
-var FilterScheduleQueriesIndexes = []int{
-	// 0,
-	// 1,
-	// 2,
-	// 3,
-	// 4,
-	// 5,
-	// 6,
-	// 7,
-	// 8,
-	// 9,
-	// 10,
-	// 11,
-	// 12,
-	// 13,
-	// 14,
-	// 15,
-	// 16,
-	// 17,
-	// 18,
-	// 19,
-	// 20,
-	// 21,
-	// 22,
-	// 23,
-	// 24,
-	// 25,
-	// 26,
-	// 27,
-	// 28,
-	// 29,
-	// 30,
-	// 31,
-	// 32,
-	// 33,
-	// 34,
-	// 35,
-	// 36,
-	// 37,
-	// 38,
-	// 39,
-	// 40,
-	// 41,
-	// 42,
-	// //
-	// 43,
-	// 44,
-	// 45,
-	// 46,
-	// 47,
-}
+const PART_DATA_KEY_SUFFIX = "part_data"
+const PART_DATA_VERSION_KEY_SUFFIX = "part_data_version"
+const NO_MORE_DATA_KEY = "__no_more_data__"
+
+// setting this too high may cause 'is_scheduler_off'
+// detection to be too sensitive
+const PART_CACHE_SAVE_INTERVAL = 20 * time.Millisecond
+
+const UDP_BUFFER_SIZE = 65507
+const MYSQL_MAX_OPEN_CONNS = 10
+const MYSQL_MAX_IDLE_CONNS = 1
+const MYSQL_CONN_MAX_IDLE_TIME = 5 * time.Second
+const CACHED_FALSE = "__CACHED_FALSE__"
+const CONTEXT_DEADLINE = 2 * time.Minute
+
+const LOG_PRINT = false
+const DEBUG_TRACE = false
+const DEBUG_EXIT_AFTER_PIPELINE = false
+const DEBUG_EXIT_AFTER_TIME = 0 * time.Second // 20 * time.Second // set 0 to disable
+const DEBUG_SKIP_SAVE_PART_CACHE = false
+const DEBUG_OUTPUT_QUERIES_YAMLS = false
+
+var FilterScheduleQueriesIndexes = []int{}
 
 type Schedule struct {
 	Inputs                  []ScheduleInput         `yaml:"inputs"`
@@ -157,6 +124,88 @@ type SessionConnectionConfig struct {
 	CookieHeader string
 }
 
+type ParsedPayload struct {
+	ScheduleName      string
+	Overrides         Overrides
+	MySQLConnection   string
+	TablePrefix       string
+	RedisConnection   *RedisConnectionConfig
+	RedisCachePrefix  string
+	SessionConnection *SessionConnectionConfig
+	StoreID           *int64
+	ProductID         *int64
+}
+
+type MySQLPoolRegistry struct {
+	mu              sync.Mutex
+	pools           map[string]*sql.DB
+	maxOpenConns    int
+	maxIdleConns    int
+	connMaxIdleTime time.Duration
+}
+
+func newMySQLPoolRegistry(maxOpenConns int, maxIdleConns int, ConnMaxIdleTime time.Duration) *MySQLPoolRegistry {
+	return &MySQLPoolRegistry{
+		pools:           map[string]*sql.DB{},
+		maxOpenConns:    maxOpenConns,
+		maxIdleConns:    maxIdleConns,
+		connMaxIdleTime: ConnMaxIdleTime,
+	}
+}
+
+func (r *MySQLPoolRegistry) Get(dsn string) (*sql.DB, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if db, ok := r.pools[dsn]; ok {
+		return db, nil
+	}
+
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(r.maxOpenConns)
+	db.SetMaxIdleConns(r.maxIdleConns)
+	db.SetConnMaxIdleTime(r.connMaxIdleTime)
+
+	r.pools[dsn] = db
+	return db, nil
+}
+
+func (r *MySQLPoolRegistry) CloseAll() {
+	r.mu.Lock()
+	pools := make([]*sql.DB, 0, len(r.pools))
+	for dsn, db := range r.pools {
+		pools = append(pools, db)
+		delete(r.pools, dsn)
+	}
+	r.mu.Unlock()
+
+	for _, db := range pools {
+		if err := db.Close(); err != nil && LOG_PRINT {
+			log.Printf("failed to close shared MySQL connection pool: %v", err)
+		}
+	}
+}
+
+func logMySQLPoolStats(clientAddr string, db *sql.DB) {
+	stats := db.Stats()
+	log.Printf(
+		"mysql pool stats for %s: open=%d in_use=%d idle=%d wait_count=%d wait_duration=%s max_open=%d max_idle_closed=%d max_idle_time_closed=%d max_lifetime_closed=%d",
+		clientAddr,
+		stats.OpenConnections,
+		stats.InUse,
+		stats.Idle,
+		stats.WaitCount,
+		stats.WaitDuration,
+		stats.MaxOpenConnections,
+		stats.MaxIdleClosed,
+		stats.MaxIdleTimeClosed,
+		stats.MaxLifetimeClosed,
+	)
+}
+
 type CacheIdParts struct {
 	SessionId string
 	CacheId   string
@@ -202,16 +251,11 @@ type Dependant struct {
 }
 
 type PipelineBlueprint struct {
-	Queries                              []*QueryData
-	Dependants                           []Dependant
-	GlobalInputs                         map[string]interface{}
-	RedisCachePrefix                     string
-	RedisCacheTag                        string
-	RedisCacheLifetimeSec                int
-	RedisCacheStoreAllData               bool
-	RedisCacheStorePartialData           bool
-	RedisCacheStorePartialDataWaitTimeMs int
-	BaseLastQueryIndex                   int
+	Queries            []*QueryData
+	Dependants         []Dependant
+	GlobalInputs       map[string]interface{}
+	RedisCachePrefix   string
+	BaseLastQueryIndex int
 }
 
 type QueryOutput struct {
@@ -516,15 +560,10 @@ func applyBindValues(sql string, bind map[string]interface{}) string {
 }
 
 func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[string]interface{}, []string, error) {
-	// debug
-	// log.Printf("Running query: %s\n", query)
-	log.Printf("Running query: %d\n", index)
-	// debug
-
-	// debug
-	// stats := db.Stats()
-	// log.Printf("DB Stats: %+v\n", stats)
-	// debug
+	if LOG_PRINT {
+		// log.Printf("Running query: %s\n", query)
+		log.Printf("Running query: %d\n", index)
+	}
 
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
@@ -537,8 +576,11 @@ func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[
 		return nil, nil, err
 	}
 
-	log.Printf("Done query: %d\n", index)
+	if LOG_PRINT {
+		log.Printf("Done query: %d\n", index)
+	}
 
+	// TODO: check if we still have problems with weee_min_price / remove
 	// debug START
 	// pos := strings.Index(query, "weee_min_price")
 	// if pos != -1 {
@@ -560,6 +602,7 @@ func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[
 		}
 		rowMap := map[string]interface{}{}
 
+		// TODO: check if we still have problems with weee_min_price / remove
 		// debug START
 		// pos := strings.Index(query, "weee_min_price")
 		// if pos != -1 {
@@ -689,65 +732,31 @@ func parseIntString(value string) (int64, bool) {
 	return parsed, true
 }
 
-func saveMagentoCache(ctx context.Context, redisClient *redis.Client, prefix, cacheId string, tags []string, lifetimeSec int, value interface{}) error {
+func saveRedisCacheValue(ctx context.Context, redisClient *redis.Client, key string, lifetimeSec int, value interface{}) error {
 	normalized := normalizeCacheValue(value)
 
+	// TODO: check if json.Marshal() would be faster
 	// serialized, err := json.Marshal(normalized)
 	serialized, err := phpserialize.Marshal(normalized, nil)
 	if err != nil {
 		return err
 	}
 
-	keyHash := "zc:k:" + prefix + cacheId
-	keyTags := "zc:tags"
-
-	log.Printf("Saving cache at %s\n", keyHash)
-	// log.Printf("Saving cache value %s\n", serialized)
-
-	now := time.Now().Unix()
-	for i := range tags {
-		tags[i] = prefix + tags[i]
+	if LOG_PRINT {
+		log.Printf("Saving redis cache at %s\n", key)
 	}
-	tagsStr := strings.Join(tags, ",")
 
-	fields := map[string]string{
-		"d": string(serialized),
-		"t": tagsStr,
-		"m": fmt.Sprintf("%d", now),
-		"i": "0",
+	expiration := time.Duration(0)
+	if lifetimeSec > 0 {
+		expiration = time.Duration(lifetimeSec) * time.Second
 	}
-	if err := redisClient.HSet(ctx, keyHash, fields).Err(); err != nil {
+	if err := redisClient.Set(ctx, key, string(serialized), expiration).Err(); err != nil {
 		return err
 	}
 
-	if lifetimeSec > 0 {
-		if err := redisClient.Expire(ctx, keyHash, time.Duration(lifetimeSec)*time.Second).Err(); err != nil {
-			return err
-		}
+	if LOG_PRINT {
+		log.Printf("Saved redis cache at %s\n", key)
 	}
-
-	if len(tags) > 0 {
-		if err := redisClient.SAdd(ctx, keyTags, sliceToInterface(tags)...).Err(); err != nil {
-			return err
-		}
-		if lifetimeSec > 0 {
-			if err := redisClient.Expire(ctx, keyTags, time.Duration(lifetimeSec)*time.Second).Err(); err != nil {
-				return err
-			}
-		}
-		for _, tag := range tags {
-			if err := redisClient.SAdd(ctx, "zc:ti:"+tag, prefix+cacheId).Err(); err != nil {
-				return err
-			}
-			if lifetimeSec > 0 {
-				if err := redisClient.Expire(ctx, "zc:ti:"+tag, time.Duration(lifetimeSec)*time.Second).Err(); err != nil {
-					return err
-				}
-			}
-		}
-	}
-
-	log.Printf("Saved cache at %s\n", keyHash)
 
 	return nil
 }
@@ -829,17 +838,23 @@ func buildCacheID(queryData *QueryData, sessionId string) (string, CacheIdParts,
 		return "", CacheIdParts{}, err
 	}
 
+	// TODO: add xxh3 hashing (with fallback to md5 on PHP < 8.1)
+	// @see https://php.watch/versions/8.1/xxHash
+	// @see https://github.com/zeebo/xxh3
 	hash := md5.Sum([]byte(sessionId + cacheId + string(bindJSON)))
 	resultCacheId := strings.ToUpper(fmt.Sprintf("%x", hash))
 
 	return resultCacheId, CacheIdParts{SessionId: sessionId, CacheId: cacheId, BindJson: string(bindJSON)}, nil
 }
 
-func buildCacheEntry(queryData *QueryData, sessionId string, result []map[string]interface{}) ([]string, interface{}, error) {
-	tags := []string{strings.ToUpper(sessionId)}
-	for _, table := range queryData.AllTables {
-		tags = append(tags, strings.ToUpper(table))
-	}
+// TODO: tags (used tables) calculation may be better handled by php side
+// func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) ([]string, interface{}, error) {
+func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (interface{}, error) {
+	// TODO: tags (used tables) calculation may be better handled by php side
+	// tags := []string{strings.ToUpper(sessionId)}
+	// for _, table := range queryData.AllTables {
+	// 	tags = append(tags, strings.ToUpper(table))
+	// }
 
 	cacheValue := interface{}(result)
 	switch queryData.ResultType {
@@ -874,7 +889,9 @@ func buildCacheEntry(queryData *QueryData, sessionId string, result []map[string
 		}
 	}
 
-	return tags, cacheValue, nil
+	// TODO: tags (used tables) calculation may be better handled by php side
+	// return tags, cacheValue, nil
+	return cacheValue, nil
 }
 
 // func isIntegerString(value string) bool {
@@ -882,14 +899,6 @@ func buildCacheEntry(queryData *QueryData, sessionId string, result []map[string
 
 // 	return integerStringRegex.MatchString(value)
 // }
-
-func sliceToInterface[T any](in []T) []interface{} {
-	out := make([]interface{}, len(in))
-	for i, v := range in {
-		out[i] = v
-	}
-	return out
-}
 
 func normalizeCacheValue(v interface{}) interface{} {
 	switch val := v.(type) {
@@ -959,31 +968,40 @@ func normalizeCacheValue(v interface{}) interface{} {
 // 	}
 // }
 
-func saveMagentoAggregatedCache(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, bufferedRedisCache map[string]interface{}) error {
-	sessionId := blueprint.GlobalInputs["session_id"].(string)
+func savePartCache(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, partData map[string]interface{}, partNum int) error {
+	if DEBUG_SKIP_SAVE_PART_CACHE {
+		return nil
+	}
 
-	return saveMagentoCache(
+	return saveRedisCacheValue(
 		ctx,
 		redisClient,
-		blueprint.RedisCachePrefix+strings.ToUpper(blueprint.RedisCacheTag)+"_",
-		strings.ToUpper(sessionId+ALL_DATA_KEY_SUFFIX),
-		[]string{},
-		blueprint.RedisCacheLifetimeSec,
-		bufferedRedisCache,
+		buildRedisCacheKey(blueprint, PART_DATA_KEY_SUFFIX, strconv.Itoa(partNum)),
+		REDIS_CACHE_LIFETIME_SEC,
+		partData,
 	)
 }
 
-func saveMagentoAggregatedCacheVersion(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, version int) error {
-	sessionId := blueprint.GlobalInputs["session_id"].(string)
-
-	return saveMagentoCache(
+func savePartCacheVersion(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, version int) error {
+	return saveRedisCacheValue(
 		ctx,
 		redisClient,
-		blueprint.RedisCachePrefix+strings.ToUpper(blueprint.RedisCacheTag)+"_",
-		strings.ToUpper(sessionId+ALL_DATA_VERSION_KEY_SUFFIX),
-		[]string{},
-		blueprint.RedisCacheLifetimeSec,
+		buildRedisCacheKey(blueprint, PART_DATA_VERSION_KEY_SUFFIX),
+		REDIS_CACHE_LIFETIME_SEC,
 		version,
+	)
+}
+
+func buildRedisCacheKey(blueprint PipelineBlueprint, suffixes ...string) string {
+	sessionId := blueprint.GlobalInputs["session_id"].(string)
+
+	return blueprint.RedisCachePrefix + strings.ToUpper(
+		fmt.Sprintf(
+			"%s_%s_%s",
+			REDIS_CACHE_TAG,
+			sessionId,
+			strings.Join(suffixes, "_"),
+		),
 	)
 }
 
@@ -1044,6 +1062,10 @@ func fileHash(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
+	// TODO: add xxh3 hashing (with fallback to md5 on PHP < 8.1)
+	// @see https://php.watch/versions/8.1/xxHash
+	// @see https://github.com/zeebo/xxh3
 	hash := md5.Sum(data)
 	return fmt.Sprintf("%x", hash[:]), nil
 }
@@ -1080,36 +1102,6 @@ func buildBlueprint(schedule Schedule, overrides Overrides, redisCachePrefix str
 		filteredOverrides[k] = v
 	}
 
-	// if rawValue, ok := filteredOverrides["RedisCacheStoreAllData"]; ok {
-	// 	value, err := boolOverrideValue(rawValue, "RedisCacheStoreAllData")
-	// 	if err != nil {
-	// 		return PipelineBlueprint{}, err
-	// 	}
-	// 	REDIS_CACHE_STORE_ALL_DATA = value
-	// 	delete(filteredOverrides, "RedisCacheStoreAllData")
-	// }
-
-	// if rawValue, ok := filteredOverrides["RedisCacheStorePartialData"]; ok {
-	// 	value, err := boolOverrideValue(rawValue, "RedisCacheStorePartialData")
-	// 	if err != nil {
-	// 		return PipelineBlueprint{}, err
-	// 	}
-	// 	REDIS_CACHE_STORE_PARTIAL_DATA = value
-	// 	delete(filteredOverrides, "RedisCacheStorePartialData")
-	// }
-
-	// if rawValue, ok := filteredOverrides["RedisCacheStorePartialDataWaitTime"]; ok {
-	// 	value, err := intOverrideValue(rawValue, "RedisCacheStorePartialDataWaitTime")
-	// 	if err != nil {
-	// 		return PipelineBlueprint{}, err
-	// 	}
-	// 	if value < 0 {
-	// 		return PipelineBlueprint{}, fmt.Errorf("RedisCacheStorePartialDataWaitTime must be >= 0")
-	// 	}
-	// 	REDIS_CACHE_STORE_PARTIAL_DATA_WAIT_TIME_MS = value
-	// 	delete(filteredOverrides, "RedisCacheStorePartialDataWaitTime")
-	// }
-
 	globalInputs := map[string]interface{}{}
 	for _, input := range schedule.Inputs {
 		globalInputs[input.Name] = input.Value
@@ -1117,6 +1109,8 @@ func buildBlueprint(schedule Schedule, overrides Overrides, redisCachePrefix str
 	for k, v := range filteredOverrides {
 		globalInputs[k] = v
 	}
+
+	// TODO: see if we can optimize out some static parts of this build process
 
 	globalQueries := []*QueryData{}
 	globalDependants := []Dependant{}
@@ -1162,7 +1156,13 @@ func buildBlueprint(schedule Schedule, overrides Overrides, redisCachePrefix str
 
 		parentQueriesIndexes := scheduleQueryData.ParentIndexes
 		if len(parentQueriesIndexes) == 0 {
-			builder, err := newSQLBuilder(scheduleQueryData.SQLTemplate, scheduleQueryData.BindTemplate, scheduleQueryData.Placeholders, globalInputs, globalResults)
+			builder, err := newSQLBuilder(
+				scheduleQueryData.SQLTemplate,
+				scheduleQueryData.BindTemplate,
+				scheduleQueryData.Placeholders,
+				globalInputs,
+				globalResults,
+			)
 			if err != nil {
 				return PipelineBlueprint{}, fmt.Errorf("sql builder error for query %d: %w", queryIndex, err)
 			}
@@ -1288,16 +1288,11 @@ func buildBlueprint(schedule Schedule, overrides Overrides, redisCachePrefix str
 	}
 
 	blueprint := PipelineBlueprint{
-		Queries:                              globalQueries,
-		Dependants:                           globalDependants,
-		GlobalInputs:                         globalInputs,
-		RedisCachePrefix:                     redisCachePrefix,
-		RedisCacheTag:                        REDIS_CACHE_TAG,
-		RedisCacheLifetimeSec:                REDIS_CACHE_LIFETIME_SEC,
-		RedisCacheStoreAllData:               REDIS_CACHE_STORE_ALL_DATA,
-		RedisCacheStorePartialData:           REDIS_CACHE_STORE_PARTIAL_DATA,
-		RedisCacheStorePartialDataWaitTimeMs: REDIS_CACHE_STORE_PARTIAL_DATA_WAIT_TIME_MS,
-		BaseLastQueryIndex:                   globalLastQueryIndex,
+		Queries:            globalQueries,
+		Dependants:         globalDependants,
+		GlobalInputs:       globalInputs,
+		RedisCachePrefix:   redisCachePrefix,
+		BaseLastQueryIndex: globalLastQueryIndex,
 	}
 
 	return blueprint, nil
@@ -1320,7 +1315,9 @@ func loadSchedule(schedulePath string) (Schedule, error) {
 func watchScheduleFile(ctx context.Context, schedulePath string, reload func() error) {
 	currentHash, err := fileHash(schedulePath)
 	if err != nil {
-		log.Printf("schedule watch disabled for %s: %v", schedulePath, err)
+		if LOG_PRINT {
+			log.Printf("schedule watch disabled for %s: %v", schedulePath, err)
+		}
 		return
 	}
 
@@ -1334,19 +1331,27 @@ func watchScheduleFile(ctx context.Context, schedulePath string, reload func() e
 		case <-ticker.C:
 			newHash, err := fileHash(schedulePath)
 			if err != nil {
-				log.Printf("schedule watch error: %v", err)
+				if LOG_PRINT {
+					log.Printf("schedule watch error: %v", err)
+				}
 				continue
 			}
 			if newHash == currentHash {
 				continue
 			}
-			log.Printf("schedule change detected, re-reading %s", schedulePath)
+			if LOG_PRINT {
+				log.Printf("schedule change detected, re-reading %s", schedulePath)
+			}
 			if err := reload(); err != nil {
-				log.Printf("failed to reload schedule: %v", err)
+				if LOG_PRINT {
+					log.Printf("failed to reload schedule: %v", err)
+				}
 				continue
 			}
 			currentHash = newHash
-			log.Printf("reloaded schedule from %s", schedulePath)
+			if LOG_PRINT {
+				log.Printf("reloaded schedule from %s", schedulePath)
+			}
 		}
 	}
 }
@@ -1394,16 +1399,28 @@ func payloadIntValue(values map[string]interface{}, key, label string, required 
 		return 0, nil
 	}
 
+	value, err := payloadInt64Value(raw, label)
+	if err != nil {
+		return 0, err
+	}
+
+	return int(value), nil
+}
+
+func payloadInt64Value(raw interface{}, label string) (int64, error) {
 	switch value := raw.(type) {
 	case float64:
-		if value != float64(int(value)) {
+		parsed := int64(value)
+		if value != float64(parsed) {
 			return 0, fmt.Errorf("%s must be an integer", label)
 		}
-		return int(value), nil
+		return parsed, nil
 	case int:
+		return int64(value), nil
+	case int64:
 		return value, nil
 	case string:
-		parsed, err := strconv.Atoi(strings.TrimSpace(value))
+		parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 		if err != nil {
 			return 0, fmt.Errorf("%s must be an integer", label)
 		}
@@ -1432,134 +1449,136 @@ func payloadCookieHeader(raw map[string]interface{}) (string, error) {
 	return "", nil
 }
 
-func parsePayload(payload string) (string, Overrides, string, string, *RedisConnectionConfig, string, *SessionConnectionConfig, error) {
+func parsePayload(payload string) (ParsedPayload, error) {
+	result := ParsedPayload{}
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("payload required")
+		return result, fmt.Errorf("payload required")
 	}
 
 	var raw map[string]interface{}
 	if err := json.Unmarshal([]byte(payload), &raw); err != nil {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("invalid override JSON: %w", err)
+		return result, fmt.Errorf("invalid override JSON: %w", err)
 	}
 
 	scheduleNameRaw, ok := raw["schedule"]
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("schedule required in payload")
+		return result, fmt.Errorf("schedule required in payload")
 	}
 
 	scheduleName, ok := scheduleNameRaw.(string)
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("schedule must be a string")
+		return result, fmt.Errorf("schedule must be a string")
 	}
 
 	normalizedScheduleName := normalizeScheduleName(scheduleName)
 	if normalizedScheduleName == "" {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("schedule required in payload")
+		return result, fmt.Errorf("schedule required in payload")
 	}
+	result.ScheduleName = normalizedScheduleName
 
 	delete(raw, "schedule")
 
 	mysqlConnectionRaw, ok := raw["mysql_connection"]
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("mysql_connection required in payload")
+		return result, fmt.Errorf("mysql_connection required in payload")
 	}
 	mysqlConnection, ok := mysqlConnectionRaw.(string)
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("mysql_connection must be a string")
+		return result, fmt.Errorf("mysql_connection must be a string")
 	}
 	mysqlConnection = strings.TrimSpace(mysqlConnection)
 	if mysqlConnection == "" {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("mysql_connection must not be empty")
+		return result, fmt.Errorf("mysql_connection must not be empty")
 	}
+	result.MySQLConnection = mysqlConnection
 	delete(raw, "mysql_connection")
 
-	tablePrefix := ""
 	tablePrefixRaw, ok := raw["table_prefix"]
 	if ok {
 		tablePrefixValue, ok := tablePrefixRaw.(string)
 		if !ok {
-			return "", nil, "", "", nil, "", nil, fmt.Errorf("table_prefix must be a string")
+			return result, fmt.Errorf("table_prefix must be a string")
 		}
 
 		var err error
-		tablePrefix, err = normalizeMagentoTablePrefix(tablePrefixValue)
+		result.TablePrefix, err = normalizeMagentoTablePrefix(tablePrefixValue)
 		if err != nil {
-			return "", nil, "", "", nil, "", nil, err
+			return result, err
 		}
 		delete(raw, "table_prefix")
 	}
 
 	redisConnectionRaw, ok := raw["redis_connection"]
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("redis_connection required in payload")
+		return result, fmt.Errorf("redis_connection required in payload")
 	}
 	redisConnectionMap, ok := redisConnectionRaw.(map[string]interface{})
 	if !ok {
-		return "", nil, "", "", nil, "", nil, fmt.Errorf("redis_connection must be an object")
+		return result, fmt.Errorf("redis_connection must be an object")
 	}
 
 	addr, err := payloadStringValue(redisConnectionMap, "addr", "redis_connection.addr", true)
 	if err != nil {
-		return "", nil, "", "", nil, "", nil, err
+		return result, err
 	}
 	addr = strings.TrimSpace(addr)
 
 	password, err := payloadStringValue(redisConnectionMap, "password", "redis_connection.password", false)
 	if err != nil {
-		return "", nil, "", "", nil, "", nil, err
+		return result, err
 	}
 
 	database, err := payloadIntValue(redisConnectionMap, "database", "redis_connection.database", true)
 	if err != nil {
-		return "", nil, "", "", nil, "", nil, err
+		return result, err
 	}
 
 	redisCachePrefix, err := payloadStringValue(redisConnectionMap, "prefix", "redis_connection.prefix", true)
 	if err != nil {
-		return "", nil, "", "", nil, "", nil, err
+		return result, err
 	}
 
-	cacheRedisConnection := &RedisConnectionConfig{
+	result.RedisConnection = &RedisConnectionConfig{
 		Addr:     addr,
 		Password: password,
 		Database: database,
 	}
+	result.RedisCachePrefix = redisCachePrefix
 	delete(raw, "redis_connection")
 
 	cookieHeader, err := payloadCookieHeader(raw)
 	if err != nil {
-		return "", nil, "", "", nil, "", nil, err
+		return result, err
 	}
 
-	var sessionConnectionConfig *SessionConnectionConfig
 	phpSessionRaw, ok := raw["php_session_config"]
 	if ok {
 		phpSessionMap, ok := phpSessionRaw.(map[string]interface{})
 		if !ok {
-			return "", nil, "", "", nil, "", nil, fmt.Errorf("php_session_config must be an object")
+			return result, fmt.Errorf("php_session_config must be an object")
 		}
 
 		saveHandler, err := payloadStringValue(phpSessionMap, "save_handler", "php_session_config.save_handler", true)
 		if err != nil {
-			return "", nil, "", "", nil, "", nil, err
+			return result, err
 		}
 
 		switch saveHandler {
 		case "redis":
 			sessionAddr, err := payloadStringValue(phpSessionMap, "addr", "php_session_config.addr", true)
 			if err != nil {
-				return "", nil, "", "", nil, "", nil, err
+				return result, err
 			}
 			sessionPassword, err := payloadStringValue(phpSessionMap, "password", "php_session_config.password", false)
 			if err != nil {
-				return "", nil, "", "", nil, "", nil, err
+				return result, err
 			}
 			sessionDatabase, err := payloadIntValue(phpSessionMap, "database", "php_session_config.database", true)
 			if err != nil {
-				return "", nil, "", "", nil, "", nil, err
+				return result, err
 			}
-			sessionConnectionConfig = &SessionConnectionConfig{
+			result.SessionConnection = &SessionConnectionConfig{
 				SaveHandler:  "redis",
 				Addr:         strings.TrimSpace(sessionAddr),
 				Password:     sessionPassword,
@@ -1569,20 +1588,92 @@ func parsePayload(payload string) (string, Overrides, string, string, *RedisConn
 		case "files":
 			savePath, err := payloadStringValue(phpSessionMap, "save_path", "php_session_config.save_path", true)
 			if err != nil {
-				return "", nil, "", "", nil, "", nil, err
+				return result, err
 			}
-			sessionConnectionConfig = &SessionConnectionConfig{
+			result.SessionConnection = &SessionConnectionConfig{
 				SaveHandler:  "files",
 				SavePath:     strings.TrimSpace(savePath),
 				CookieHeader: cookieHeader,
 			}
 		default:
-			return "", nil, "", "", nil, "", nil, fmt.Errorf("unsupported php_session_config.save_handler %q", saveHandler)
+			return result, fmt.Errorf("unsupported php_session_config.save_handler %q", saveHandler)
 		}
 		delete(raw, "php_session_config")
 	}
 
-	return normalizedScheduleName, Overrides(raw), mysqlConnection, tablePrefix, cacheRedisConnection, redisCachePrefix, sessionConnectionConfig, nil
+	storeIDRaw, ok := raw["store_id"]
+	if ok {
+		parsedStoreID, err := payloadInt64Value(storeIDRaw, "store_id")
+		if err != nil {
+			return result, err
+		}
+		if parsedStoreID < 0 {
+			return result, fmt.Errorf("store_id must be greater than or equal to 0")
+		}
+		result.StoreID = &parsedStoreID
+		delete(raw, "store_id")
+	}
+
+	productIdRaw, ok := raw["product_id"]
+	if ok {
+		parsedProductID, err := payloadInt64Value(productIdRaw, "product_id")
+		if err != nil {
+			return result, err
+		}
+		if parsedProductID <= 0 {
+			return result, fmt.Errorf("product_id must be greater than 0")
+		}
+		result.ProductID = &parsedProductID
+		delete(raw, "product_id")
+	}
+
+	result.Overrides = Overrides(raw)
+	return result, nil
+}
+
+func applyCurrentStoreOverrides(overrides Overrides, storeID *int64) error {
+	if storeID == nil {
+		return nil
+	}
+	if *storeID < 0 {
+		return fmt.Errorf("store_id must be greater than or equal to 0")
+	}
+
+	overrides["any.current_store_id"] = *storeID
+	return nil
+}
+
+func applyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides Overrides, productID *int64, tablePrefix string) error {
+	if productID == nil {
+		return nil
+	}
+	if *productID <= 0 {
+		return fmt.Errorf("product_id must be greater than 0")
+	}
+
+	storeIDRaw, ok := overrides["any.current_store_id"]
+	if !ok {
+		return fmt.Errorf("any.current_store_id required for current product")
+	}
+	storeID, err := payloadInt64Value(storeIDRaw, "any.current_store_id")
+	if err != nil {
+		return err
+	}
+
+	provider := &CurrentProductProvider{
+		DB:          db,
+		TablePrefix: tablePrefix,
+	}
+	currentProductData, err := provider.Provide(ctx, storeID, *productID)
+	if err != nil {
+		return err
+	}
+
+	for key, value := range currentProductData.ToOverrides() {
+		overrides[key] = value
+	}
+
+	return nil
 }
 
 func applyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides Overrides, sessionConfig *SessionConnectionConfig, tablePrefix string) error {
@@ -1620,7 +1711,11 @@ func applyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides Ov
 
 	for key, value := range currentCustomerData.ToOverrides() {
 		if value == nil {
-			value = 0
+			if key == "any.current_customer_email" {
+				value = ""
+			} else {
+				value = 0
+			}
 		}
 		overrides[key] = value
 	}
@@ -1657,32 +1752,35 @@ func copyResultData(resultData QueryResult) QueryResult {
 }
 
 func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blueprint PipelineBlueprint) error {
+	runPipelineStartTime := time.Now()
+
 	globalResults := map[int][]map[string]interface{}{}
 	globalOutputQueries := []QueryOutput{}
 	globalBlacklistedQueriesIndexes := []int{}
 	globalBlacklistedQueriesData := []QueryData{}
 	globalLastQueryIndex := blueprint.BaseLastQueryIndex
 	totalQueriesCount := 0
-	bufferedRedisCache := map[string]interface{}{}
 	resultDataByCacheId := map[string]QueryResult{}
 
-	lastPartialRedisFlush := time.Now()
 	sessionId := blueprint.GlobalInputs["session_id"].(string)
-	aggregatedCacheVersion := 1
 
-	saveVersionedMagentoAggregatedCache := func() error {
-		if err := saveMagentoAggregatedCacheVersion(ctx, redisClient, blueprint, aggregatedCacheVersion); err != nil {
+	partCachePartNum := 1
+	partCachePartData := map[string]interface{}{}
+	lastPartCacheSaveTime := time.Now()
+
+	saveVersionedPartCache := func() error {
+		if err := savePartCache(ctx, redisClient, blueprint, partCachePartData, partCachePartNum); err != nil {
 			return err
 		}
-		aggregatedCacheVersion++
 
-		return saveMagentoAggregatedCache(ctx, redisClient, blueprint, bufferedRedisCache)
+		if err := savePartCacheVersion(ctx, redisClient, blueprint, partCachePartNum); err != nil {
+			return err
+		}
+		partCachePartNum++
+
+		partCachePartData = map[string]interface{}{}
+		return nil
 	}
-
-	start := time.Now()
-	// clonedQueries := clone.Clone(blueprint.Queries)
-	// clonedDependants := clone.Clone(blueprint.Dependants)
-	// log.Printf("cloned in %f seconds\n", time.Since(start).Seconds())
 
 	clonedQueries := blueprint.Queries
 	clonedDependants := blueprint.Dependants
@@ -1753,26 +1851,26 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 			queryData.CacheId = cacheId
 			queryData.CacheIdParts = cacheIdParts
 
-			if blueprint.RedisCacheStoreAllData {
-				// skip queries with existing cache ID in bufferedRedisCache
-				if _, ok := bufferedRedisCache[cacheId]; ok {
-					existingResultData := resultDataByCacheId[cacheId]
-					log.Printf("Skipping query %d because cache ID %s exists in bufferedRedisCache", queryData.Index, cacheId)
-					// existingQueryData := existingResultData.QueryData
-					// log.Printf("existing    query data: index %d, sql %s", existingQueryData.Index, existingQueryData.SQL)
-					// log.Printf("conflicting query data: index %d, sql %s", queryData.Index, queryData.SQL)
-
-					// make copy of existingResultData
-					newResultData := copyResultData(existingResultData)
-					// set correct index in copied result data
-					newResultData.QueryData.Index = queryData.Index
-					newResultData.IsSyntetic = true
-					// send new result data to resultsChan
-					resultsChan <- newResultData
-					inflight++
-
-					continue
+			// skip queries with existing cache ID in resultDataByCacheId
+			if _, ok := resultDataByCacheId[cacheId]; ok {
+				if LOG_PRINT {
+					log.Printf("Skipping query %d because cache ID %s exists in resultDataByCacheId", queryData.Index, cacheId)
 				}
+
+				existingResultData := resultDataByCacheId[cacheId]
+
+				// reuse existingResultData
+				newResultData := copyResultData(existingResultData)
+
+				// set correct index in copied result data
+				newResultData.QueryData.Index = queryData.Index
+				newResultData.IsSyntetic = true
+
+				// send new result data to resultsChan
+				resultsChan <- newResultData
+				inflight++
+
+				continue
 			}
 
 			tasksChan <- queryData
@@ -1781,7 +1879,7 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 	}
 
 	for len(clonedQueries) > 0 || inflight > 0 {
-		if time.Since(start) > MAX_EXECUTION_TIME || pipelineErr != nil {
+		if time.Since(runPipelineStartTime) > MAX_EXECUTION_TIME || pipelineErr != nil {
 			stopDispatch = true
 		}
 
@@ -1800,7 +1898,9 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 
 		queryData := resultData.QueryData
 		if queryData == nil {
-			log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
+			if LOG_PRINT {
+				log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
+			}
 			continue
 		}
 		// TODO: make setting for this
@@ -1809,72 +1909,73 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 		}
 
 		if pipelineErr != nil {
-			// log.Printf("while executing query %d pipeline error: %v", queryData.Index, pipelineErr)
-			log.Printf("pipeline error: %v", pipelineErr)
+			if LOG_PRINT {
+				log.Printf("pipeline error: %v", pipelineErr)
+			}
 			continue
 		}
 		if resultData.Err != nil {
-			log.Printf("while executing query %d: %v query was: %s", queryData.Index, resultData.Err, resultData.RealSQL)
+			if LOG_PRINT {
+				log.Printf("while executing query %d: %v query was: %s", queryData.Index, resultData.Err, resultData.RealSQL)
+			}
 			continue
 		}
 
 		result := resultData.Rows
 
 		cacheId := queryData.CacheId
-		cacheIdParts := queryData.CacheIdParts
 
 		var cacheValue interface{}
-		var tags []string
 
-		_, ok := bufferedRedisCache[cacheId]
-		if !blueprint.RedisCacheStoreAllData || !ok {
+		// TODO: tags (used tables) calculation may be better handled by php side
+		// var tags []string
+
+		_, ok := resultDataByCacheId[cacheId]
+		if !ok {
 			var err error
-			tags, cacheValue, err = buildCacheEntry(queryData, sessionId, result)
+
+			// TODO: tags (used tables) calculation may be better handled by php side
+			// tags, cacheValue, err = buildCacheEntry(queryData, result)
+			cacheValue, err = buildCacheEntry(queryData, result)
+
 			if err != nil {
 				pipelineErr = fmt.Errorf("failed to build cache entry: %w", err)
 				continue
 			}
 
-			var resultColumnValues *ResultColumnValues
-			if queryData.ResultType == "fetchAll" {
-				values := buildResultColumnValues(resultData.Columns, result)
-				resultColumnValues = &values
-			}
+			if DEBUG_OUTPUT_QUERIES_YAMLS {
+				var resultColumnValues *ResultColumnValues
+				if queryData.ResultType == "fetchAll" {
+					values := buildResultColumnValues(resultData.Columns, result)
+					resultColumnValues = &values
+				}
 
-			globalOutputQueries = append(globalOutputQueries, QueryOutput{
-				Index:              queryData.Index,
-				SQLTemplate:        queryData.SQLTemplate,
-				SQL:                queryData.SQL,
-				Bind:               queryData.Bind,
-				ResultType:         queryData.ResultType,
-				CacheId:            cacheId,
-				CacheIdParts:       cacheIdParts,
-				CacheValue:         cacheValue,
-				ResultColumnValues: resultColumnValues,
-			})
+				globalOutputQueries = append(globalOutputQueries, QueryOutput{
+					Index:              queryData.Index,
+					SQLTemplate:        queryData.SQLTemplate,
+					SQL:                queryData.SQL,
+					Bind:               queryData.Bind,
+					ResultType:         queryData.ResultType,
+					CacheId:            cacheId,
+					CacheIdParts:       queryData.CacheIdParts,
+					CacheValue:         cacheValue,
+					ResultColumnValues: resultColumnValues,
+				})
+			}
 		}
 
-		if blueprint.RedisCacheStoreAllData {
-			// only overwrite bufferedRedisCache if cacheId does not exist
-			if _, ok := bufferedRedisCache[cacheId]; !ok {
-				bufferedRedisCache[cacheId] = cacheValue
-				resultDataByCacheId[cacheId] = resultData
-			}
+		// only overwrite data if cacheId does not exist
+		if _, ok := resultDataByCacheId[cacheId]; !ok {
+			partCachePartData[cacheId] = cacheValue
+			resultDataByCacheId[cacheId] = resultData
+		}
 
-			if blueprint.RedisCacheStorePartialData &&
-				blueprint.RedisCacheStorePartialDataWaitTimeMs >= 0 &&
-				time.Since(lastPartialRedisFlush) >= time.Duration(blueprint.RedisCacheStorePartialDataWaitTimeMs)*time.Millisecond {
-				if err := saveVersionedMagentoAggregatedCache(); err != nil {
-					pipelineErr = fmt.Errorf("failed to save partial aggregated cache: %w", err)
-					continue
-				}
-				lastPartialRedisFlush = time.Now()
-			}
-		} else {
-			if err := saveMagentoCache(ctx, redisClient, blueprint.RedisCachePrefix+strings.ToUpper(blueprint.RedisCacheTag)+"_", cacheId, tags, blueprint.RedisCacheLifetimeSec, cacheValue); err != nil {
-				pipelineErr = fmt.Errorf("failed to save cache: %w", err)
+		if time.Since(lastPartCacheSaveTime) >= PART_CACHE_SAVE_INTERVAL {
+			if err := saveVersionedPartCache(); err != nil {
+				pipelineErr = fmt.Errorf("failed to save partial aggregated cache: %w", err)
 				continue
 			}
+			lastPartCacheSaveTime = time.Now()
 		}
 
 		if len(result) > 0 {
@@ -1886,7 +1987,9 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 			globalResults[queryData.Index] = result
 		} else {
 			globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
-			globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
+			if DEBUG_OUTPUT_QUERIES_YAMLS {
+				globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
+			}
 		}
 
 		for depIdx := 0; depIdx < len(clonedDependants); {
@@ -1908,7 +2011,13 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 
 				if len(dependantData.MissingIndexes) == 0 {
 					if !dependantData.IsPeriod {
-						sqlBuilder, err := newSQLBuilder(dependantData.SQLBuilderArgs.SQLTemplate, dependantData.SQLBuilderArgs.BindTemplate, dependantData.SQLBuilderArgs.Placeholders, blueprint.GlobalInputs, globalResults)
+						sqlBuilder, err := newSQLBuilder(
+							dependantData.SQLBuilderArgs.SQLTemplate,
+							dependantData.SQLBuilderArgs.BindTemplate,
+							dependantData.SQLBuilderArgs.Placeholders,
+							blueprint.GlobalInputs,
+							globalResults,
+						)
 						if err != nil {
 							// log.Printf("sql builder error for dependant %d: %v", dependantData.Index, err)
 							globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
@@ -2004,10 +2113,16 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 										newPlaceholder.Row = driverRowIdx
 									}
 									if containsInt(periodQueriesIndexes, newPlaceholder.Index) {
-										newPlaceholderIndexPosition := templateQueriesPositionByIndex[newPlaceholder.Index]
-										newPlaceholder.Index = globalLastQueryIndex - (workingOnQueryPosition - newPlaceholderIndexPosition)
+										newPlaceholderIndexPosition :=
+											templateQueriesPositionByIndex[newPlaceholder.Index]
+										newPlaceholder.Index =
+											globalLastQueryIndex -
+												(workingOnQueryPosition - newPlaceholderIndexPosition)
 									}
-									sqlBuilderArgPlaceholdersData = append(sqlBuilderArgPlaceholdersData, newPlaceholder)
+									sqlBuilderArgPlaceholdersData = append(
+										sqlBuilderArgPlaceholdersData,
+										newPlaceholder,
+									)
 								}
 
 								clonedDependants = append(clonedDependants, Dependant{
@@ -2044,9 +2159,9 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 	close(tasksChan)
 	wg.Wait()
 
-	if pipelineErr == nil && blueprint.RedisCacheStoreAllData {
-		bufferedRedisCache[REDIS_CACHE_STORE_ALL_DATA_NO_MORE_DATA_KEY] = true
-		if err := saveVersionedMagentoAggregatedCache(); err != nil {
+	if pipelineErr == nil {
+		partCachePartData[NO_MORE_DATA_KEY] = true
+		if err := saveVersionedPartCache(); err != nil {
 			pipelineErr = fmt.Errorf("failed to save aggregated cache: %w", err)
 		}
 	}
@@ -2055,33 +2170,61 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 		return pipelineErr
 	}
 
-	log.Printf("%f seconds\n", time.Since(start).Seconds())
+	// if LOG_PRINT {
+	log.Printf("%f seconds\n", time.Since(runPipelineStartTime).Seconds())
 	log.Printf("totalQueriesCount: %d\n", totalQueriesCount)
 	log.Printf("globalLastQueryIndex: %d\n", globalLastQueryIndex)
 	log.Printf("globalBlacklistedQueriesIndexes count: %d\n", len(uniqueInts(globalBlacklistedQueriesIndexes)))
+	// }
 
-	queriesYaml, err := yaml.Marshal(map[string]interface{}{"queries": globalOutputQueries})
-	if err != nil {
-		return fmt.Errorf("failed to marshal queries yaml: %w", err)
-	}
-	if err := os.WriteFile("queries.yaml", queriesYaml, 0o644); err != nil {
-		return fmt.Errorf("failed to write queries yaml: %w", err)
-	}
+	if DEBUG_OUTPUT_QUERIES_YAMLS {
+		queriesYaml, err := yaml.Marshal(map[string]interface{}{"queries": globalOutputQueries})
+		if err != nil {
+			return fmt.Errorf("failed to marshal queries yaml: %w", err)
+		}
+		if err := os.WriteFile("queries.yaml", queriesYaml, 0o644); err != nil {
+			return fmt.Errorf("failed to write queries yaml: %w", err)
+		}
 
-	blacklistedYaml, err := yaml.Marshal(globalBlacklistedQueriesData)
-	if err != nil {
-		return fmt.Errorf("failed to marshal blacklisted yaml: %w", err)
-	}
-	if err := os.WriteFile("queries_blacklisted.yaml", blacklistedYaml, 0o644); err != nil {
-		return fmt.Errorf("failed to write blacklisted yaml: %w", err)
+		blacklistedYaml, err := yaml.Marshal(globalBlacklistedQueriesData)
+		if err != nil {
+			return fmt.Errorf("failed to marshal blacklisted yaml: %w", err)
+		}
+		if err := os.WriteFile("queries_blacklisted.yaml", blacklistedYaml, 0o644); err != nil {
+			return fmt.Errorf("failed to write blacklisted yaml: %w", err)
+		}
 	}
 
 	return nil
 }
 
 func main() {
+	if DEBUG_TRACE {
+		f, err := os.Create("trace.out")
+		if err != nil {
+			log.Fatalf("failed to create trace file: %v", err)
+		}
+		if err := trace.Start(f); err != nil {
+			_ = f.Close()
+			log.Fatalf("failed to start trace: %v", err)
+		}
+		defer func() {
+			trace.Stop()
+			if err := f.Close(); err != nil && LOG_PRINT {
+				log.Printf("failed to close trace file: %v", err)
+			}
+		}()
+	}
+
 	ctx := context.Background()
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+
+	mysqlPools := newMySQLPoolRegistry(
+		MYSQL_MAX_OPEN_CONNS,
+		MYSQL_MAX_IDLE_CONNS,
+		MYSQL_CONN_MAX_IDLE_TIME,
+	)
+	defer mysqlPools.CloseAll()
 
 	// disable logging output
 	// log.SetOutput(io.Discard)
@@ -2139,7 +2282,9 @@ func main() {
 		return names
 	}
 
-	log.Printf("loaded schedules: %s", strings.Join(getAvailableSchedules(), ", "))
+	if LOG_PRINT {
+		log.Printf("loaded schedules: %s", strings.Join(getAvailableSchedules(), ", "))
+	}
 
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)
@@ -2151,7 +2296,9 @@ func main() {
 			case <-ticker.C:
 				discovered, err := discoverSchedules(scheduleDir)
 				if err != nil {
-					log.Printf("schedule rediscovery error: %v", err)
+					if LOG_PRINT {
+						log.Printf("schedule rediscovery error: %v", err)
+					}
 					continue
 				}
 				for name, path := range discovered {
@@ -2164,7 +2311,9 @@ func main() {
 
 					loaded, err := loadSchedule(path)
 					if err != nil {
-						log.Printf("failed to load new schedule %s from %s: %v", name, path, err)
+						if LOG_PRINT {
+							log.Printf("failed to load new schedule %s from %s: %v", name, path, err)
+						}
 						continue
 					}
 
@@ -2177,12 +2326,15 @@ func main() {
 						startScheduleWatch(name, path)
 					}
 					scheduleMu.Unlock()
-					log.Printf("discovered new schedule %s (available: %s)", name, strings.Join(getAvailableSchedules(), ", "))
+					if LOG_PRINT {
+						log.Printf("discovered new schedule %s (available: %s)", name, strings.Join(getAvailableSchedules(), ", "))
+					}
 				}
 			}
 		}
 	}()
 
+	// TODO: add configurable listening address/port
 	udpAddr := ":9444"
 	conn, err := net.ListenPacket("udp", udpAddr)
 	if err != nil {
@@ -2190,81 +2342,165 @@ func main() {
 	}
 	defer conn.Close()
 
-	log.Printf("listening for UDP triggers on %s", udpAddr)
+	if LOG_PRINT {
+		log.Printf("listening for UDP triggers on %s", udpAddr)
+	}
 	buffer := make([]byte, UDP_BUFFER_SIZE)
+
+	var debugChan chan string
+	if DEBUG_EXIT_AFTER_PIPELINE || DEBUG_EXIT_AFTER_TIME > 0 {
+		debugChan = make(chan string, 1)
+	}
+	if DEBUG_EXIT_AFTER_TIME > 0 {
+		go func() {
+			timer := time.NewTimer(DEBUG_EXIT_AFTER_TIME)
+			defer timer.Stop()
+
+			<-timer.C
+			select {
+			case debugChan <- fmt.Sprintf("time limit reached after %s", DEBUG_EXIT_AFTER_TIME):
+			default:
+			}
+			conn.Close()
+		}()
+	}
 
 	for {
 		n, clientAddr, err := conn.ReadFrom(buffer)
 		if err != nil {
-			log.Printf("failed to read udp packet: %v", err)
+			if debugChan != nil {
+				select {
+				case debugReason := <-debugChan:
+					if LOG_PRINT {
+						log.Printf("debug exit requested: %s", debugReason)
+					}
+					return
+				default:
+				}
+			}
+			if LOG_PRINT {
+				log.Printf("failed to read udp packet: %v", err)
+			}
 			continue
 		}
 
 		message := strings.TrimSpace(string(buffer[:n]))
-		log.Printf("received udp message from %s: %s", clientAddr.String(), message)
+		if LOG_PRINT {
+			log.Printf("received udp message from %s: %s", clientAddr.String(), message)
+		}
 
 		go func(addr net.Addr, payload string) {
-			runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			pipelineFinished := false
+			defer func() {
+				if !DEBUG_EXIT_AFTER_PIPELINE || !pipelineFinished {
+					return
+				}
+
+				select {
+				case debugChan <- fmt.Sprintf("pipeline finished for %s", addr.String()):
+				default:
+				}
+				conn.Close()
+			}()
+
+			runCtx, cancel := context.WithTimeout(ctx, CONTEXT_DEADLINE)
 			defer cancel()
 
-			scheduleName, overrides, mysqlConnection, tablePrefix, redisConnection, redisCachePrefix, sessionConnection, err := parsePayload(payload)
+			parsedPayload, err := parsePayload(payload)
 			if err != nil {
-				log.Printf("payload parse error for %s: %v", addr.String(), err)
+				if LOG_PRINT {
+					log.Printf("payload parse error for %s: %v", addr.String(), err)
+				}
 				return
 			}
 
 			scheduleMu.RLock()
-			schedule, ok := schedules[scheduleName]
+			schedule, ok := schedules[parsedPayload.ScheduleName]
 			scheduleMu.RUnlock()
 
 			if !ok {
-				log.Printf("unknown schedule %q requested by %s (available: %s)", scheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
+				if LOG_PRINT {
+					log.Printf("unknown schedule %q requested by %s (available: %s)", parsedPayload.ScheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
+				}
 				return
 			}
 
-			log.Printf("opening MySQL connection pool")
-			runDB, err := sql.Open("mysql", mysqlConnection)
+			if LOG_PRINT {
+				log.Printf("getting shared MySQL connection pool")
+			}
+			runDB, err := mysqlPools.Get(parsedPayload.MySQLConnection)
 			if err != nil {
-				log.Printf("failed to connect to mysql for %s using payload connection: %v", addr.String(), err)
+				if LOG_PRINT {
+					log.Printf("failed to get shared mysql pool for %s using payload connection: %v", addr.String(), err)
+				}
 				return
 			}
-			defer runDB.Close()
+			if LOG_PRINT {
+				defer logMySQLPoolStats(addr.String(), runDB)
+			}
 
-			if err := applyCurrentCustomerOverrides(runCtx, runDB, overrides, sessionConnection, tablePrefix); err != nil {
-				log.Printf("failed to resolve current customer for %s: %v", addr.String(), err)
+			if err := applyCurrentStoreOverrides(parsedPayload.Overrides, parsedPayload.StoreID); err != nil {
+				if LOG_PRINT {
+					log.Printf("failed to apply current store override for %s: %v", addr.String(), err)
+				}
 				return
 			}
 
-			start := time.Now()
-			runBlueprint, err := buildBlueprint(schedule, overrides, redisCachePrefix)
+			if err := applyCurrentProductOverrides(runCtx, runDB, parsedPayload.Overrides, parsedPayload.ProductID, parsedPayload.TablePrefix); err != nil {
+				if LOG_PRINT {
+					log.Printf("failed to resolve current product for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
+			if err := applyCurrentCustomerOverrides(runCtx, runDB, parsedPayload.Overrides, parsedPayload.SessionConnection, parsedPayload.TablePrefix); err != nil {
+				if LOG_PRINT {
+					log.Printf("failed to resolve current customer for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
+			buildBlueprintStartTime := time.Time{}
+			if LOG_PRINT {
+				buildBlueprintStartTime = time.Now()
+			}
+			runBlueprint, err := buildBlueprint(schedule, parsedPayload.Overrides, parsedPayload.RedisCachePrefix)
 			if err != nil {
-				log.Printf("failed to build blueprint with override for %s: %v", addr.String(), err)
+				if LOG_PRINT {
+					log.Printf("failed to build blueprint with override for %s: %v", addr.String(), err)
+				}
 				return
 			}
-			log.Printf(
-				"override blueprint built in %f seconds for %s, inputs overridden: %d, overrides: %v",
-				time.Since(start).Seconds(),
-				addr.String(),
-				len(overrides),
-				overrides,
-			)
-
-			// runDB.SetConnMaxLifetime(0)
-			// runDB.SetMaxIdleConns(100)
-			// runDB.SetMaxOpenConns(0)
+			if LOG_PRINT {
+				log.Printf(
+					"override blueprint built in %f seconds for %s, inputs overridden: %d, overrides: %v",
+					time.Since(buildBlueprintStartTime).Seconds(),
+					addr.String(),
+					len(parsedPayload.Overrides),
+					parsedPayload.Overrides,
+				)
+			}
 
 			runRedisClient := redis.NewClient(&redis.Options{
-				Addr:     redisConnection.Addr,
-				Password: redisConnection.Password,
-				DB:       redisConnection.Database,
+				Addr:     parsedPayload.RedisConnection.Addr,
+				Password: parsedPayload.RedisConnection.Password,
+				DB:       parsedPayload.RedisConnection.Database,
 			})
 			defer runRedisClient.Close()
 
 			if err := runPipeline(runCtx, runDB, runRedisClient, runBlueprint); err != nil {
-				log.Printf("pipeline error for %s: %v", addr.String(), err)
+				if LOG_PRINT {
+					log.Printf("pipeline error for %s: %v", addr.String(), err)
+				}
 				return
 			}
+			// if LOG_PRINT {
 			log.Printf("pipeline finished for %s", addr.String())
+			log.Printf("")
+			// }
+			if DEBUG_EXIT_AFTER_PIPELINE {
+				pipelineFinished = true
+			}
 		}(clientAddr, message)
 	}
 }

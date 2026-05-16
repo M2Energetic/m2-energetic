@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Model;
 
 use InvalidArgumentException;
+use Magento\Framework\App\ObjectManager;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
@@ -26,22 +27,15 @@ class QueryCollector
     private $energeticRegistry;
 
     /**
-     * @var BacktraceProvider
-     */
-    private $backtraceProvider;
-
-    /**
      * @var IsHtmlProvider
      */
     private $isHtmlProvider;
 
     public function __construct(
         Registry $registry,
-        BacktraceProvider $backtraceProvider,
         IsHtmlProvider $isHtmlProvider
     ) {
         $this->energeticRegistry = $registry;
-        $this->backtraceProvider = $backtraceProvider;
         $this->isHtmlProvider = $isHtmlProvider;
     }
 
@@ -64,6 +58,8 @@ class QueryCollector
         if (!($this->energeticRegistry->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES))) {
             return;
         }
+
+        // TODO: remove?
         // if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
         //     return;
         // }
@@ -126,6 +122,9 @@ class QueryCollector
             $result = substr($result, 0, self::MAX_RESULT_SIZE);
         }
 
+        // BacktraceProvider is used only during collect or logging, hence ObjectManager usage
+        $backtraceProvider = ObjectManager::getInstance()->get(BacktraceProvider::class);
+
         $data = [
             'html_block' => $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? null,
             'sql' => $sql,
@@ -134,7 +133,7 @@ class QueryCollector
             'result_type' => $resultType,
             'result_length' => $resultLength,
             'result' => $result,
-            'trace' => $this->backtraceProvider->provide(),
+            'trace' => $backtraceProvider->provide(),
         ];
 
         $collectedQueries[] = $data;

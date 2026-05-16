@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+// phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
+
+namespace PCODE\M2Energetic\Provider;
+
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Api\StatsMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use Zend_Db_Select;
+
+class SqlResultFromRedisProvider
+{
+    const NO_MORE_DATA_KEY = '__no_more_data__';
+    const PART_DATA_KEY_SUFFIX = 'part_data';
+    const PART_DATA_VERSION_KEY_SUFFIX = 'part_data_version';
+    const MAX_VERSION_EMPTY_LOAD_COUNT = 5; // TODO: make configurable
+
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var RedisDataProvider
+     */
+    private $redisDataProvider;
+
+    /**
+     * @var array|null
+     */
+    private $allData = null;
+
+    /**
+     * @var string|null
+     */
+    private $partDataVersion = null;
+
+    /**
+     * @var int
+     */
+    private $versionEmptyLoadCount = 0;
+
+    public function __construct(
+        Registry $registry,
+        RedisDataProvider $redisDataProvider
+    ) {
+        $this->energeticRegistry = $registry;
+        $this->redisDataProvider = $redisDataProvider;
+    }
+
+    /**
+     * @param string $cacheId
+     * @param string|Zend_Db_Select $sql
+     *
+     * @return mixed
+     */
+    public function provide($cacheId, $sql)
+    {
+        if (SqlCacheIdProvider::UNCACHEABLE_MARKER === $cacheId) {
+            return false;
+        }
+
+        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+
+        $mt = microtime(true);
+        try {
+            if (!$this->energeticRegistry->has(RegistryMetadataInterface::SESSION_ID)) {
+                return false;
+            }
+
+            $cacheId = strtoupper($cacheId);
+
+            // update all data by parts data from cache, if needed
+            if (null === $this->allData
+                || (
+                    !array_key_exists(self::NO_MORE_DATA_KEY, $this->allData)
+                    && !array_key_exists($cacheId, $this->allData)
+                )
+            ) {
+                // check if part data version has changed
+                // it should be faster, then directly loading part_data
+                $redisPartDataVersion = $this->redisDataProvider->provide(
+                    self::PART_DATA_VERSION_KEY_SUFFIX
+                );
+
+                if (false === $redisPartDataVersion) {
+                    $this->versionEmptyLoadCount++;
+                    if ($this->versionEmptyLoadCount > self::MAX_VERSION_EMPTY_LOAD_COUNT) {
+                        $this->energeticRegistry->set(
+                            RegistryMetadataInterface::IS_SCHEDULER_OFF,
+                            true
+                        );
+
+                        return false;
+                    }
+                }
+
+                if (false !== $redisPartDataVersion
+                    && $redisPartDataVersion > $this->partDataVersion
+                ) {
+                    // load all new parts data
+                    $partDataVersion = $this->partDataVersion ?? 1;
+                    $partsDatas = [];
+                    for ($i = $partDataVersion; $i <= $redisPartDataVersion; $i++) {
+                        $partData = $this->redisDataProvider->provide(
+                            self::PART_DATA_KEY_SUFFIX,
+                            $i
+                        );
+                        if (false === $partData) {
+                            break;
+                        }
+                        $partsDatas[] = $partData;
+                    }
+
+                    $this->allData = array_merge($this->allData ?? [], ...$partsDatas);
+
+                    if ($registryHasStats) {
+                        if (false !== $this->allData) {
+                            $this->energeticRegistry->set(
+                                RegistryMetadataInterface::CACHE_ALL_CACHE_IDS,
+                                array_flip(array_keys($this->allData))
+                            );
+                        }
+                    }
+
+                    $this->partDataVersion = $redisPartDataVersion;
+                }
+            }
+
+            if (null !== $this->allData
+                && array_key_exists($cacheId, $this->allData)
+            ) {
+                if ($registryHasStats) {
+                    $cacheSeenHitCacheIds = $this->energeticRegistry->get(
+                        RegistryMetadataInterface::CACHE_SEEN_HIT_CACHE_IDS
+                    ) ?? [];
+                    $cacheSeenHitCacheIds[] = $cacheId;
+                    $this->energeticRegistry->set(
+                        RegistryMetadataInterface::CACHE_SEEN_HIT_CACHE_IDS,
+                        $cacheSeenHitCacheIds
+                    );
+                }
+
+                return $this->allData[$cacheId];
+            }
+
+            return false;
+
+        } finally {
+            if ($registryHasStats) {
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::LOAD_RESULT_FROM_CACHE] += microtime(true) - $mt;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            }
+        }
+    }
+}

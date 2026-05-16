@@ -65,6 +65,8 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 
 func (data CurrentProductData) ToOverrides() map[string]interface{} {
 	overrides := map[string]interface{}{}
+	overrides["any.entity_id.current_product"] = data.EntityID
+
 	for backendType, attributesIDs := range data.AttributesIDsPerBackend {
 		overrides["any.attributes_ids.current_product_"+backendType+"_attributes_ids"] = attributesIDs
 	}
@@ -98,7 +100,10 @@ func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.C
 	var attributeSetID int64
 	err = provider.DB.QueryRowContext(
 		ctx,
-		fmt.Sprintf("SELECT attribute_set_id FROM %s WHERE entity_id = ?", catalogProductEntityTable),
+		fmt.Sprintf(
+			"SELECT attribute_set_id FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			catalogProductEntityTable,
+		),
 		productID,
 	).Scan(&attributeSetID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -119,7 +124,7 @@ func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.C
 	rows, err := provider.DB.QueryContext(
 		ctx,
 		fmt.Sprintf(
-			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS eea JOIN %s AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type",
+			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS eea JOIN %s AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			eavEntityAttributeTable,
 			eavAttributeTable,
 		),
@@ -178,7 +183,10 @@ func (provider *CurrentProductProvider) getProductAttributeOptionID(
 	var value sql.NullInt64
 	err = provider.DB.QueryRowContext(
 		ctx,
-		fmt.Sprintf("SELECT value FROM %s WHERE store_id = ? AND attribute_id = ? AND entity_id = ?", catalogProductEntityIntTable),
+		fmt.Sprintf(
+			"SELECT value FROM %s WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
+			catalogProductEntityIntTable,
+		),
 		storeID,
 		attributeID,
 		productID,
@@ -205,7 +213,10 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 	var categoryIDsRaw sql.NullString
 	err = provider.DB.QueryRowContext(
 		ctx,
-		fmt.Sprintf("SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM %s WHERE product_id = ?", catalogCategoryProductTable),
+		fmt.Sprintf(
+			"SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM %s WHERE product_id = ? -- initiator: M2Energetic scheduler",
+			catalogCategoryProductTable,
+		),
 		productID,
 	).Scan(&categoryIDsRaw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -231,7 +242,7 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 		rows, err := provider.DB.QueryContext(
 			ctx,
 			fmt.Sprintf(
-				"SELECT entity_id, path FROM %s WHERE entity_id IN (%s)",
+				"SELECT entity_id, path FROM %s WHERE entity_id IN (%s) -- initiator: M2Energetic scheduler",
 				catalogCategoryEntityTable,
 				sqlPlaceholders(len(categoryIDs)),
 			),
@@ -283,7 +294,7 @@ func (provider *CurrentProductProvider) getStoreRootCategoryID(ctx context.Conte
 	err = provider.DB.QueryRowContext(
 		ctx,
 		fmt.Sprintf(
-			"SELECT sg.root_category_id FROM %s AS s JOIN %s AS sg ON sg.group_id = s.group_id WHERE s.store_id = ?",
+			"SELECT sg.root_category_id FROM %s AS s JOIN %s AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
 			storeTable,
 			storeGroupTable,
 		),

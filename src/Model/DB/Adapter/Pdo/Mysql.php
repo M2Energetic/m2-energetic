@@ -14,8 +14,6 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\DependenciesTrait;
-use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
-// use Zend_Db_Expr;
 use Zend_Db_Select;
 
 /**
@@ -153,7 +151,12 @@ class Mysql extends CoreMysql
         $bind = [],
         $fetchMode = null
     ) {
-        if (!$this->getEnergeticConfigProvider()->getConfig(ConfigMetadataInterface::IS_ENABLED)) {
+        $energeticRegistry = $this->getEnergeticRegistry();
+
+        if (!$this->getEnergeticConfig(ConfigMetadataInterface::IS_ENABLED)
+            || !$energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
+            || $energeticRegistry->get(RegistryMetadataInterface::IS_SCHEDULER_OFF)
+        ) {
             return $this->fetchFromDbByResultType(
                 $resultType,
                 $sql,
@@ -183,7 +186,7 @@ class Mysql extends CoreMysql
         //     );
         // }
 
-        if ($this->getEnergeticRegistry()->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if ($energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
             $result = $this->fetchFromDbByResultType(
                 $resultType,
                 $sql,
@@ -202,47 +205,46 @@ class Mysql extends CoreMysql
             return $result;
         }
 
+        $registryHasStats = $energeticRegistry->has(RegistryMetadataInterface::STATS);
         $tt = null;
         $ttWasCached = null;
 
         if ($this->getEnergeticConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
-            if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::TRIGGER_TIME)) {
-                $tt = microtime(true) - $this->getEnergeticRegistry()->get(RegistryMetadataInterface::TRIGGER_TIME);
+            if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+                $tt = microtime(true)
+                    - $energeticRegistry->get(RegistryMetadataInterface::TRIGGER_TIME);
                 $ttWasCached = false;
             }
         }
 
         $mt = null;
-        if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::STATS)) {
+        if ($registryHasStats) {
             $mt = microtime(true);
         }
 
         [$cacheId, $cacheIdParts] = $this->getSqlCacheIdProvider()->provide(
             $sql,
-            $bind,
-            $this->getEnergeticConfig(ConfigMetadataInterface::IS_ENABLE_FFI)
-                ? SqlCacheIdProvider::MODE_ONLY_FFI
-                : SqlCacheIdProvider::MODE_ONLY_PHP
+            $bind
         );
-        $result = $this->getSqlResultFromCacheProvider()->provide($cacheId, $sql);
+        $result = $this->getSqlResultFromRedisProvider()->provide($cacheId, $sql);
         if (false !== $result) {
             if (self::CACHED_FALSE_MARKER === $result) {
                 $result = false;
             }
 
-            if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::STATS)) {
-                $stats = $this->getEnergeticRegistry()->get(RegistryMetadataInterface::STATS);
+            if ($registryHasStats) {
+                $stats = $energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::ENERGETIC] += microtime(true) - $mt;
                 $stats[StatsMetadataInterface::ENERGETIC_COUNT] += 1;
-                $this->getEnergeticRegistry()->set(RegistryMetadataInterface::STATS, $stats);
+                $energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
 
-            if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::SESSION_ID)) {
+            if ($energeticRegistry->has(RegistryMetadataInterface::SESSION_ID)) {
                 $this->getQueryLogger()->logCachedQuery($sql, $bind);
             }
 
             if ($this->getEnergeticConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
-                if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+                if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
                     $ttWasCached = true;
                 }
             }
@@ -257,7 +259,7 @@ class Mysql extends CoreMysql
             $this->getQueryLogger()->logUncachedQuery($sql, $bind);
         }
 
-        if ($this->getEnergeticRegistry()->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+        if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
             /** @var bool $ttWasCached */
             /** @var float $tt */
             $this->getTriggerTimeLogger()->log(

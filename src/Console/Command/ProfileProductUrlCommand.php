@@ -1,5 +1,8 @@
 <?php
+
 declare(strict_types=1);
+
+// phpcs:disable Magento2.Security.Superglobal.SuperglobalUsageWarning
 
 namespace PCODE\M2Energetic\Console\Command;
 
@@ -197,6 +200,7 @@ class ProfileProductUrlCommand extends Command
         $_SERVER['SERVER_ADDR'] = self::SERVER_IP;
 
         $this->setIsCollect();
+
         if (!$this->emulateCustomerLogin($customerId, $output)) {
             return 1;
         }

@@ -20,9 +20,6 @@ class SqlCacheIdProvider
         'weee_min_price',
     ];
 
-    const MODE_ONLY_FFI = 1;
-    const MODE_ONLY_PHP = 2;
-
     // only most common reserved words
     const SQL_RESERVED_WORDS = [
         'select',
@@ -58,29 +55,21 @@ class SqlCacheIdProvider
      */
     private $logger;
 
-    /**
-     * @var SqlCacheIdFfiProvider
-     */
-    private $sqlCacheIdFfiProvider;
-
     public function __construct(
         Registry $registry,
-        LoggerInterface $logger,
-        SqlCacheIdFfiProvider $sqlCacheIdFfiProvider
+        LoggerInterface $logger
     ) {
         $this->energeticRegistry = $registry;
         $this->logger = $logger;
-        $this->sqlCacheIdFfiProvider = $sqlCacheIdFfiProvider;
     }
 
     /**
      * @param string|Zend_Db_Select $select
      * @param array $bind
-     * @param int $mode
      *
      * @return array
      */
-    public function provide($select, $bind, $mode)
+    public function provide($select, $bind)
     {
         $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
 
@@ -103,17 +92,6 @@ class SqlCacheIdProvider
             }
 
             $sessionId = $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID);
-
-            if (self::MODE_ONLY_FFI === $mode) {
-                $ffiResult = $this->sqlCacheIdFfiProvider->provide($sessionId, $selectStr, $bind);
-                if (null !== $ffiResult) {
-                    return $ffiResult;
-                }
-
-                // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
-                throw new \Exception('FFI mode was requested but FFI failed');
-                // phpcs:enable Magento2.Exceptions.DirectThrow.FoundDirectThrow
-            }
 
             $cacheId = $selectStr;
 
@@ -161,7 +139,6 @@ class SqlCacheIdProvider
                             return $value !== '' && $value !== null;
                         }
                     );
-                    // if (count($inPartExploded) < 2 || is_numeric($inPartExploded[0])) { // TODO: remove me
                     if (count($inPartExploded) < 2) {
                         continue;
                     }
@@ -210,6 +187,8 @@ class SqlCacheIdProvider
             // md5() here is not for cryptographic use.
             // phpcs:disable Magento2.Security.InsecureFunction
             return [
+                // TODO add xxh3 hashing method (with fallback to md5 on PHP < 8.1)
+                // @see https://php.watch/versions/8.1/xxHash
                 md5($sessionId.$cacheId.$bindJson),
                 [
                     'session_id' => $sessionId,

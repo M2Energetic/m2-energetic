@@ -32,4 +32,17 @@ class Util
 
         return false;
     }
+
+    /**
+     * @param string $sql
+     * @param string $initiator
+     *
+     * @return string
+     */
+    public function normalizeEnergeticSql($sql, $initiator)
+    {
+        $sql = preg_replace('/\s+/', ' ', $sql);
+
+        return trim(sprintf('%s -- initiator: M2Energetic %s', $sql, $initiator));
+    }
 }

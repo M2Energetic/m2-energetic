@@ -47,14 +47,6 @@ type CurrentCustomerData struct {
 	CustomerEmail   *string
 }
 
-func (data CurrentCustomerData) ToOverrides() map[string]interface{} {
-	return map[string]interface{}{
-		"any.current_customer_id":       nullableInt64(data.CustomerID),
-		"any.current_customer_group_id": nullableInt64(data.CustomerGroupID),
-		"any.current_customer_email":    nullableString(data.CustomerEmail),
-	}
-}
-
 func (provider CurrentCustomerProvider) Provide(ctx context.Context, input CurrentCustomerProviderInput) (CurrentCustomerData, error) {
 	if provider.RedisClient == nil && strings.TrimSpace(provider.SessionDirectory) == "" {
 		return CurrentCustomerData{}, errors.New("redis client or session directory is required")
@@ -89,6 +81,14 @@ func (provider CurrentCustomerProvider) Provide(ctx context.Context, input Curre
 	}
 
 	return customerData, nil
+}
+
+func (data CurrentCustomerData) ToOverrides() map[string]interface{} {
+	return map[string]interface{}{
+		"any.current_customer_id":       nullableInt64(data.CustomerID),
+		"any.current_customer_group_id": nullableInt64(data.CustomerGroupID),
+		"any.current_customer_email":    nullableString(data.CustomerEmail),
+	}
 }
 
 func (provider CurrentCustomerProvider) readSessionData(ctx context.Context, sessionID string) ([]byte, bool, error) {
@@ -327,7 +327,13 @@ func customerDataFromDB(db *sql.DB, customerID int64, tablePrefix string) (dbCus
 
 	var groupID int64
 	var email sql.NullString
-	err = db.QueryRow(fmt.Sprintf("SELECT group_id, email FROM %s WHERE entity_id = ?", tableName), customerID).Scan(&groupID, &email)
+	err = db.QueryRow(
+		fmt.Sprintf(
+			"SELECT group_id, email FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			tableName,
+		),
+		customerID,
+	).Scan(&groupID, &email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dbCustomerData{}, false, nil
 	}

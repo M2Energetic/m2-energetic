@@ -12,13 +12,12 @@ use Magento\Store\Model\StoreResolver;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\Logger\Query as QueryLogger;
-use PCODE\M2Energetic\Model\Logger\TriggerTime as TriggerTimeLogger;
+use PCODE\M2Energetic\Model\Logger\QueryLogger;
+use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
+use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -52,16 +51,6 @@ class Trigger
     private $remoteAddress;
 
     /**
-     * @var SystemEntitiesProvider
-     */
-    private $systemEntitiesProvider;
-
-    /**
-     * @var CurrentProductProvider
-     */
-    private $currentProductProvider;
-
-    /**
      * @var Registry
      */
     private $energeticRegistry;
@@ -80,6 +69,11 @@ class Trigger
      * @var IsColdRequestProvider
      */
     private $isColdRequestProvider;
+
+    /**
+     * @var Util
+     */
+    private $energeticUtil;
 
     /**
      * @var QueryLogger
@@ -102,12 +96,11 @@ class Trigger
         StoreResolver $storeResolver,
         ResourceConnection $resourceConnection,
         RemoteAddress $remoteAddress,
-        SystemEntitiesProvider $systemEntitiesProvider,
-        CurrentProductProvider $currentProductProvider,
         Registry $registry,
         ConfigProvider $configProvider,
         SessionIdProvider $sessionIdProvider,
         IsColdRequestProvider $isColdRequestProvider,
+        Util $energeticUtil,
         QueryLogger $queryLogger,
         TriggerTimeLogger $triggerTimeLogger,
         LoggerInterface $logger
@@ -117,12 +110,11 @@ class Trigger
         $this->storeResolver = $storeResolver;
         $this->resourceConnection = $resourceConnection;
         $this->remoteAddress = $remoteAddress;
-        $this->systemEntitiesProvider = $systemEntitiesProvider;
-        $this->currentProductProvider = $currentProductProvider;
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
         $this->sessionIdProvider = $sessionIdProvider;
         $this->isColdRequestProvider = $isColdRequestProvider;
+        $this->energeticUtil = $energeticUtil;
         $this->queryLogger = $queryLogger;
         $this->triggerTimeLogger = $triggerTimeLogger;
         $this->logger = $logger;
@@ -158,35 +150,25 @@ class Trigger
 
         $mt = microtime(true);
         try {
-            // clear log files
-            // 2ms
-            $this->queryLogger->clearLogs();
-            // 2ms
-            $this->triggerTimeLogger->clearLogs();
-
             // remove any params from uri
             $uri = explode('?', $uri)[0];
 
-            // 0ms
             $storeId = (int) $this->storeResolver->getCurrentStoreId();
 
-            // 0ms
             $productId = $this->getProductId($storeId, $uri);
             if (!$productId) {
                 return;
             }
+            if (!$this->validateProductId($productId)) {
+                return;
+            }
 
-            // $this->initializeStats(); // TODO: remove me
-            // $energeticSessionId = $this->generateSessionId(); // TODO: remove me
+            // clear log files
+            $this->queryLogger->clearLogs();
+            $this->triggerTimeLogger->clearLogs();
 
-            // ~0ms
+            // TODO: duplicate and use in scheduler, remove from here
             $isColdRequest = $this->isColdRequestProvider->provide($productId);
-
-            // ~0ms
-            $currentProductData = $this->currentProductProvider->provide(
-                $storeId,
-                $productId
-            );
 
             // these take 76ms on older versions of \Magento\Framework\App\DeploymentConfig
             $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
@@ -215,12 +197,17 @@ class Trigger
                 $phpSessionPayloadConfig['save_path'] = $phpSessionConfig['save_path'];
             }
 
-            $energeticSessionId = $this->generateSessionId();
+            $energeticSessionId = $this->generateSessionId(
+                $storeId,
+                $productId,
+                $uri
+            );
 
             // 0.3ms
             $payload = [
                 'session_id' => $energeticSessionId,
-                'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX).($isColdRequest ? '_cold' : ''),
+                'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX)
+                .($isColdRequest ? '_cold' : ''),
                 'mysql_connection' => sprintf(
                     '%s:%s@tcp(%s:%s)/%s',
                     $mysqlConnectionConfig['username'],
@@ -242,40 +229,22 @@ class Trigger
                 ],
                 'php_session_config' => $phpSessionPayloadConfig,
                 'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''),
+                'product_id' => $productId,
+                'store_id' => $storeId,
 
                 // overrides
                 'any.date.current' => date('Y-m-d'),
                 'any.ip.client' => $this->remoteAddress->getRemoteAddress(),
-                'any.current_store_id' => (int) $storeId,
-                'any.entity_id.current_product' => $productId,
             ];
-
-            // foreach ($systemEntities['attributes']['product'] as $attributeCode => $attributeId) {
-            //     $payloadData['any.attribute_id.product_' . $attributeCode] = (int) $attributeId;
-            // }
-            $payload = $this->currentProductProvider->updateTriggerPayload(
-                $payload,
-                $currentProductData
-            );
 
             $this->sendPayload($payload);
 
-            $this->energeticRegistry->set(
-                RegistryMetadataInterface::TRIGGER_TIME,
-                microtime(true)
-            );
-
-            if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
+            if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
                 $this->energeticRegistry->set(
-                    RegistryMetadataInterface::SYSTEM_ENTITIES,
-                    $this->systemEntitiesProvider->provide()
-                );
-                $this->energeticRegistry->set(
-                    RegistryMetadataInterface::CURRENT_PRODUCT_DATA,
-                    $currentProductData
+                    RegistryMetadataInterface::TRIGGER_TIME,
+                    microtime(true)
                 );
             }
-
         } finally {
             $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
             $stats[StatsMetadataInterface::TRIGGER_PREPARE] += microtime(true) - $mt;
@@ -339,29 +308,76 @@ class Trigger
             }
         }
 
-        $connection = $this->resourceConnection->getConnection();
-
-        // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-        $sql = <<<SQL
-            SELECT *
-            FROM url_rewrite
-            WHERE store_id = :store_id
-                AND request_path = :uri
-SQL;
-        // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-        $row = $connection->fetchRow(
-            $sql,
-            [
-                ':store_id' => $storeId,
-                ':uri' => $uri,
-            ]
-        );
+        $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $sql = strtr(
+                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+                <<<SQL
+                    SELECT *
+                    FROM {url_rewrite_table}
+                    WHERE store_id = :store_id
+                        AND request_path = :uri
+SQL
+                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+                ,
+                [
+                    '{url_rewrite_table}' => $connection->getTableName('url_rewrite'),
+                ]
+            );
+            $row = $connection->fetchRow(
+                $this->energeticUtil->normalizeEnergeticSql($sql, 'Trigger'),
+                [
+                    ':store_id' => $storeId,
+                    ':uri' => $uri,
+                ]
+            );
+        } finally {
+            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
+        }
 
         if (!$row || 'product' !== $row['entity_type']) {
             return null;
         }
 
         return (int) $row['entity_id'];
+    }
+
+    /**
+     * @param int $productId
+     *
+     * @return bool
+     */
+    private function validateProductId($productId)
+    {
+        $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
+        try {
+            $connection = $this->resourceConnection->getConnection();
+
+            $sql = strtr(
+                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+                <<<SQL
+                    SELECT entity_id
+                    FROM {catalog_product_entity_table}
+                    WHERE entity_id = :product_id
+                    LIMIT 1
+SQL
+                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+                ,
+                [
+                    '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
+                ]
+            );
+
+            return (bool) $connection->fetchOne(
+                $this->energeticUtil->normalizeEnergeticSql($sql, 'Trigger'),
+                [
+                    ':product_id' => (int) $productId,
+                ]
+            );
+        } finally {
+            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
+        }
     }
 
     /**
@@ -386,12 +402,23 @@ SQL;
     }
 
     /**
+     * @param int $storeId
+     * @param int $productId
+     * @param string $uri
+     *
      * @return string
      */
-    private function generateSessionId()
-    {
+    private function generateSessionId(
+        $storeId,
+        $productId,
+        $uri
+    ) {
         $sessionId = $this->sessionIdProvider->provide();
         $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
+
+        $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, $storeId);
+        $this->energeticRegistry->set(RegistryMetadataInterface::PRODUCT_ID, $productId);
+        $this->energeticRegistry->set(RegistryMetadataInterface::URI, $uri);
 
         return $sessionId;
     }

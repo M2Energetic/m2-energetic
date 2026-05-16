@@ -83,7 +83,7 @@ class ConfigProvider
                 ConfigMetadataInterface::IS_LOG_STATS => $this->isLogStats(),
                 ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE => $this->isLogEnableBacktrace(),
                 ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => $this->getLogBacktraceDepth(),
-                ConfigMetadataInterface::IS_ENABLE_FFI => $this->isEnableFFI(),
+                ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
             ];
         }
 
@@ -108,7 +108,7 @@ class ConfigProvider
     {
         return [
             'mysql' => $this->getMysqlConnectionConfig(),
-            'redis' => $this->getRedisConnectionConfig(),
+            'redis' => $this->getRedisConnectionConfig('cache'),
         ];
     }
 
@@ -156,6 +156,7 @@ class ConfigProvider
         $result = $this->deploymentConfig->get(self::CACHE_ID_PREFIX_KEY);
 
         if (!$result) {
+            // this mirrors how Magento computes default prefix
             $configDirPath = $this
                 ->filesystem
                 ->getDirectoryRead(DirectoryList::CONFIG)->getAbsolutePath();
@@ -272,10 +273,10 @@ class ConfigProvider
     /**
      * @return bool
      */
-    private function isEnableFfi()
+    private function isLogPerSession()
     {
         return $this->deploymentConfig->get(
-            'energetic/enable_ffi',
+            'energetic/log/per_session',
             false
         );
     }
@@ -351,7 +352,7 @@ class ConfigProvider
      *
      * @return array
      */
-    private function getRedisConnectionConfig($type = 'cache')
+    private function getRedisConnectionConfig($type)
     {
         $key = 'cache' === $type ? self::CACHE_REDIS_HOST_KEY : self::SESSION_REDIS_HOST_KEY;
         $host = $this->deploymentConfig->get($key);
@@ -381,12 +382,13 @@ class ConfigProvider
         }
 
         $typePart = 'cache' === $type ? 'cache' : 'session';
+
         return [
             'host' => $this->deploymentConfig->get(
                 'energetic/'.$typePart.'_redis/host',
                 $host
             ),
-            'port' => $this->deploymentConfig->get(
+            'port' => (int) $this->deploymentConfig->get(
                 'energetic/'.$typePart.'_redis/port',
                 $port
             ),
