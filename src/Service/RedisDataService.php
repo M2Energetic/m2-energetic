@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace PCODE\M2Energetic\Service;
 
 use PCODE\M2Energetic\Api\CacheMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 
-class RedisDataProvider
+class RedisDataService
 {
     /**
      * @var Registry
@@ -29,20 +30,20 @@ class RedisDataProvider
 
     public function __construct(
         Registry $registry,
-        ConfigProvider $energeticConfigProvider
+        ConfigProvider $configProvider
     ) {
         $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->energeticConfigProvider = $configProvider;
     }
 
     /**
-     * @param string ...$suffixes
+     * @param string $keySuffix
      *
      * @return mixed
      */
-    public function provide(...$suffixes)
+    public function get($keySuffix)
     {
-        $key = $this->buildKey($suffixes);
+        $key = $this->buildKey($keySuffix);
         $data = $this->getRedis()->get($key);
 
         if ($this->energeticRegistry->has(RegistryMetadataInterface::STATS)) {
@@ -64,11 +65,34 @@ class RedisDataProvider
     }
 
     /**
-     * @param array $suffixes
+     * @param string $keySuffix
+     * @param mixed $data
+     *
+     * @return void
+     */
+    public function set($keySuffix, $data)
+    {
+        $key = $this->buildKey($keySuffix);
+        $this->getRedis()->set(
+            $key,
+            // phpcs:disable Magento2.Security.InsecureFunction.FoundWithAlternative
+            serialize($data)
+            // phpcs:enable Magento2.Security.InsecureFunction.FoundWithAlternative
+        );
+
+        if ($this->energeticRegistry->has(RegistryMetadataInterface::STATS)) {
+            $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+            $stats[StatsMetadataInterface::SAVE_RESULT_TO_CACHE_COUNT] += 1;
+            $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+        }
+    }
+
+    /**
+     * @param string $keySuffix
      *
      * @return string
      */
-    private function buildKey($suffixes)
+    private function buildKey($keySuffix)
     {
         $cacheIdPrefix = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX);
 
@@ -77,7 +101,7 @@ class RedisDataProvider
                 '%s_%s_%s',
                 CacheMetadataInterface::CACHE_TAG,
                 $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID),
-                implode('_', $suffixes)
+                $keySuffix
             )
         );
     }
@@ -90,19 +114,18 @@ class RedisDataProvider
         if (null === $this->redis) {
             $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
 
-            $host = $connectionsConfig['redis']['host'];
-            $port = $connectionsConfig['redis']['port'];
-            $database = $connectionsConfig['redis']['database'];
-            $password = $connectionsConfig['redis']['password'];
-
             $redis = new \Redis();
-            $redis->connect($host, $port);
+            $redis->connect(
+                $connectionsConfig['redis_internal']['host'],
+                $connectionsConfig['redis_internal']['port']
+            );
 
+            $password = $connectionsConfig['redis_internal']['password'];
             if ($password) {
                 $redis->auth($password);
             }
 
-            $redis->select($database);
+            $redis->select($connectionsConfig['redis_internal']['database']);
 
             $this->redis = $redis;
         }

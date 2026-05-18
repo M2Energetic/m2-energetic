@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
@@ -16,10 +18,13 @@ $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
 
 $resourceConnectionPath = $magentoRoot . '/vendor/magento/framework/App/ResourceConnection.php';
+$registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
+$registryPath = $moduleRoot . '/src/Model/Registry.php';
+$utilPath = $moduleRoot . '/src/Model/Util.php';
 $systemEntitiesProviderPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 $currentProductProviderPath = $moduleRoot . '/src/Provider/CurrentProductProvider.php';
 
-foreach ([$resourceConnectionPath, $systemEntitiesProviderPath, $currentProductProviderPath, $fixturePath] as $path) {
+foreach ([$resourceConnectionPath, $registryMetadataInterfacePath, $registryPath, $utilPath, $systemEntitiesProviderPath, $currentProductProviderPath, $fixturePath] as $path) {
     if (!is_file($path)) {
         fwrite(STDERR, "Required file not found: " . $path . "\n");
         exit(2);
@@ -34,6 +39,9 @@ if (is_file($resetAfterRequestInterfacePath)) {
 }
 
 require_once $resourceConnectionPath;
+require_once $registryMetadataInterfacePath;
+require_once $registryPath;
+require_once $utilPath;
 require_once $systemEntitiesProviderPath;
 require_once $currentProductProviderPath;
 
@@ -444,8 +452,10 @@ $resourceConnection = new CurrentProductFixtureResourceConnection(
     $connection,
     (string) ($fixture['table_prefix'] ?? '')
 );
-$systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection);
-$provider = new CurrentProductProvider($resourceConnection, $systemEntitiesProvider);
+$registry = new Registry();
+$util = new Util();
+$systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $util);
+$provider = new CurrentProductProvider($resourceConnection, $systemEntitiesProvider, $registry, $util);
 
 echo json_encode(
     $provider->provide((int) $fixture['store_id'], (int) $fixture['product_id']),

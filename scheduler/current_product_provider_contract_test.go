@@ -149,7 +149,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 	queries := []querySequenceTestQuery{
 		{
 			query: fmt.Sprintf(
-				"SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `%scatalog_category_product` WHERE product_id = ?",
+				"SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `%scatalog_category_product` WHERE product_id = ? -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 			),
 			args:    []driver.Value{fixture.ProductID},
@@ -168,7 +168,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 
 		queries = append(queries, querySequenceTestQuery{
 			query: fmt.Sprintf(
-				"SELECT entity_id, path FROM `%scatalog_category_entity` WHERE entity_id IN (%s)",
+				"SELECT entity_id, path FROM `%scatalog_category_entity` WHERE entity_id IN (%s) -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 				sqlPlaceholders(len(categoryIDs)),
 			),
@@ -182,7 +182,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 	queries = append(queries,
 		querySequenceTestQuery{
 			query: fmt.Sprintf(
-				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ?",
+				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 				fixture.TablePrefix,
 			),
@@ -192,7 +192,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 		},
 		querySequenceTestQuery{
 			query: fmt.Sprintf(
-				"SELECT attribute_set_id FROM `%scatalog_product_entity` WHERE entity_id = ?",
+				"SELECT attribute_set_id FROM `%scatalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 			),
 			args:    []driver.Value{fixture.ProductID},
@@ -201,7 +201,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 		},
 		querySequenceTestQuery{
 			query: fmt.Sprintf(
-				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_entity_attribute` AS eea JOIN `%seav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type",
+				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_entity_attribute` AS eea JOIN `%seav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 				fixture.TablePrefix,
 			),
@@ -216,7 +216,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []query
 	manufacturerAttributeID := currentProductFixtureProductAttributeID(fixture, systemProductAttributeCodeManufacturer)
 	queries = append(queries, querySequenceTestQuery{
 		query: fmt.Sprintf(
-			"SELECT value FROM `%scatalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ?",
+			"SELECT value FROM `%scatalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
 			fixture.TablePrefix,
 		),
 		args:    []driver.Value{int64(0), manufacturerAttributeID, fixture.ProductID},

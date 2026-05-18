@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
 if ($argc !== 4) {
@@ -15,9 +17,12 @@ $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
 
 $resourceConnectionPath = $magentoRoot . '/vendor/magento/framework/App/ResourceConnection.php';
+$registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
+$registryPath = $moduleRoot . '/src/Model/Registry.php';
+$utilPath = $moduleRoot . '/src/Model/Util.php';
 $providerPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 
-foreach ([$resourceConnectionPath, $providerPath, $fixturePath] as $path) {
+foreach ([$resourceConnectionPath, $registryMetadataInterfacePath, $registryPath, $utilPath, $providerPath, $fixturePath] as $path) {
     if (!is_file($path)) {
         fwrite(STDERR, "Required file not found: " . $path . "\n");
         exit(2);
@@ -32,6 +37,9 @@ if (is_file($resetAfterRequestInterfacePath)) {
 }
 
 require_once $resourceConnectionPath;
+require_once $registryMetadataInterfacePath;
+require_once $registryPath;
+require_once $utilPath;
 require_once $providerPath;
 
 $fixture = json_decode(
@@ -229,6 +237,8 @@ $resourceConnection = new SystemEntitiesFixtureResourceConnection(
     $connection,
     (string) ($fixture['table_prefix'] ?? '')
 );
-$provider = new SystemEntitiesProvider($resourceConnection);
+$registry = new Registry();
+$util = new Util();
+$provider = new SystemEntitiesProvider($resourceConnection, $registry, $util);
 
 echo json_encode($provider->provide(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;

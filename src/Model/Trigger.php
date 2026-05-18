@@ -4,41 +4,39 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Model;
 
-use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
-use Magento\Store\Model\StoreResolver;
+use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Model\StoreManagerInterface;
+// use Magento\Store\Model\StoreResolver; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\Logger\QueryLogger;
-use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
-use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
 use Psr\Log\LoggerInterface;
 
-/**
- * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
- */
 class Trigger
 {
-    /**
-     * @var DeploymentConfig
-     */
-    private $deploymentConfig;
+    use DeferredDependenciesTrait;
 
     /**
      * @var RequestInterface
      */
     private $request;
 
+    // TODO: remove
+    // /**
+    //  * @var StoreResolver
+    //  */
+    // private $storeResolver;
+
     /**
-     * @var StoreResolver
+     * @var StoreManagerInterface
      */
-    private $storeResolver;
+    private $storeManager;
 
     /**
      * @var ResourceConnection
@@ -51,20 +49,21 @@ class Trigger
     private $remoteAddress;
 
     /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
      * @var ConfigProvider
      */
     private $energeticConfigProvider;
+
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
 
     /**
      * @var SessionIdProvider
      */
     private $sessionIdProvider;
 
+    // TODO: duplicate and use in scheduler, remove from here
     /**
      * @var IsColdRequestProvider
      */
@@ -76,47 +75,35 @@ class Trigger
     private $energeticUtil;
 
     /**
-     * @var QueryLogger
-     */
-    private $queryLogger;
-
-    /**
-     * @var TriggerTimeLogger
-     */
-    private $triggerTimeLogger;
-
-    /**
      * @var LoggerInterface
      */
     private $logger;
 
     public function __construct(
-        DeploymentConfig $deploymentConfig,
         RequestInterface $request,
-        StoreResolver $storeResolver,
+        // StoreResolver $storeResolver, // TODO: remove
+        StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         RemoteAddress $remoteAddress,
-        Registry $registry,
         ConfigProvider $configProvider,
+        Registry $registry,
         SessionIdProvider $sessionIdProvider,
+        // TODO: duplicate and use in scheduler, remove from here
         IsColdRequestProvider $isColdRequestProvider,
-        Util $energeticUtil,
-        QueryLogger $queryLogger,
-        TriggerTimeLogger $triggerTimeLogger,
+        Util $util,
         LoggerInterface $logger
     ) {
-        $this->deploymentConfig = $deploymentConfig;
         $this->request = $request;
-        $this->storeResolver = $storeResolver;
+        // $this->storeResolver = $storeResolver; // TODO: remove
+        $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
         $this->remoteAddress = $remoteAddress;
-        $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $registry;
         $this->sessionIdProvider = $sessionIdProvider;
+        // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
-        $this->energeticUtil = $energeticUtil;
-        $this->queryLogger = $queryLogger;
-        $this->triggerTimeLogger = $triggerTimeLogger;
+        $this->energeticUtil = $util;
         $this->logger = $logger;
     }
 
@@ -125,37 +112,39 @@ class Trigger
      */
     public function execute()
     {
-        // sleep(1); return;
-
-        // 2ms
         if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
-            || $this->isCollect()
+            || $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
         ) {
             return;
         }
 
-        // 1ms
         $uri = $this->getUri();
         if (!$uri) {
             return;
         }
 
-        // 1ms
         if ($this->isBackendRequest($uri)) {
             return;
         }
 
-        // 0ms
-        $this->initializeStats();
+        $isLogStats = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS);
 
-        $mt = microtime(true);
+        $mt = null;
+        if ($isLogStats) {
+            $this->initializeStats();
+            $mt = microtime(true);
+        }
         try {
             // remove any params from uri
             $uri = explode('?', $uri)[0];
 
-            $storeId = (int) $this->storeResolver->getCurrentStoreId();
+            $store = $this->storeManager->getStore();
 
-            $productId = $this->getProductId($storeId, $uri);
+            $productId = $this->getProductId(
+                (int) $store->getId(),
+                $uri
+            );
+
             if (!$productId) {
                 return;
             }
@@ -163,81 +152,13 @@ class Trigger
                 return;
             }
 
-            // clear log files
-            $this->queryLogger->clearLogs();
-            $this->triggerTimeLogger->clearLogs();
+            $this->clearLogs();
 
-            // TODO: duplicate and use in scheduler, remove from here
-            $isColdRequest = $this->isColdRequestProvider->provide($productId);
-
-            // TODO: cache energeticConfigProvider->getConfig() in redis?
-            // these take 76ms on older versions of \Magento\Framework\App\DeploymentConfig
-            $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
-            $mysqlConnectionConfig = $connectionsConfig['mysql'];
-            $redisConnectionConfig = $connectionsConfig['redis'];
-
-            $phpSessionConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::PHP_SESSION_CONFIG);
-            $saveHandler = $phpSessionConfig['save_handler'];
-            $phpSessionPayloadConfig = [
-                'save_handler' => $saveHandler,
-            ];
-            if ('redis' === $saveHandler) {
-                $phpSessionPayloadConfig = array_merge(
-                    $phpSessionPayloadConfig,
-                    [
-                        'addr' => sprintf(
-                            '%s:%s',
-                            $phpSessionConfig['host'],
-                            $phpSessionConfig['port']
-                        ),
-                        'password' => $phpSessionConfig['password'],
-                        'database' => $phpSessionConfig['database'],
-                    ]
-                );
-            } else {
-                $phpSessionPayloadConfig['save_path'] = $phpSessionConfig['save_path'];
-            }
-
-            $energeticSessionId = $this->generateSessionId(
-                $storeId,
-                $productId,
-                $uri
+            $payload = $this->generatePayload(
+                $uri,
+                $store,
+                $productId
             );
-
-            // 0.3ms
-            $payload = [
-                'session_id' => $energeticSessionId,
-                'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX)
-                .($isColdRequest ? '_cold' : ''),
-                'mysql_connection' => sprintf(
-                    '%s:%s@tcp(%s:%s)/%s',
-                    $mysqlConnectionConfig['username'],
-                    $mysqlConnectionConfig['password'],
-                    $mysqlConnectionConfig['host'],
-                    $mysqlConnectionConfig['port'],
-                    $mysqlConnectionConfig['dbname']
-                ),
-                'table_prefix' => $mysqlConnectionConfig['table_prefix'],
-                'redis_connection' => [
-                    'addr' => sprintf(
-                        '%s:%s',
-                        $redisConnectionConfig['host'],
-                        $redisConnectionConfig['port']
-                    ),
-                    'password' => $redisConnectionConfig['password'],
-                    'database' => $redisConnectionConfig['database'],
-                    'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),
-                ],
-                'php_session_config' => $phpSessionPayloadConfig,
-                'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''),
-                'product_id' => $productId,
-                'store_id' => $storeId,
-
-                // overrides
-                'any.date.current' => date('Y-m-d'),
-                'any.ip.client' => $this->remoteAddress->getRemoteAddress(),
-            ];
-
             $this->sendPayload($payload);
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
@@ -246,19 +167,14 @@ class Trigger
                     microtime(true)
                 );
             }
-        } finally {
-            $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-            $stats[StatsMetadataInterface::TRIGGER_PREPARE] += microtime(true) - $mt;
-            $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
-        }
-    }
 
-    /**
-     * @return bool
-     */
-    private function isCollect()
-    {
-        return (bool) $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
+        } finally {
+            if ($isLogStats) {
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::TRIGGER_PREPARE] += microtime(true) - $mt;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            }
+        }
     }
 
     /**
@@ -285,7 +201,7 @@ class Trigger
      */
     private function isBackendRequest($uri)
     {
-        $backendFrontName = $this->deploymentConfig->get('backend/frontName');
+        $backendFrontName = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::BACKEND_FRONT_NAME);
         if ($backendFrontName.'/' === substr($uri, 0, strlen($backendFrontName) + 1)) {
             return true;
         }
@@ -384,6 +300,29 @@ SQL
     /**
      * @return void
      */
+    private function clearLogs()
+    {
+        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
+            && (
+                $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
+                || $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_CACHED_QUERIES)
+            )
+        ) {
+            // QueryLogger is used only during logging
+            $this->getQueryLogger()->clearLogs();
+        }
+
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)
+            && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
+        ) {
+            // TriggerTimeLogger is used only during logging
+            $this->getTriggerTimeLogger()->clearLogs();
+        }
+    }
+
+    /**
+     * @return void
+     */
     private function initializeStats()
     {
         $this->energeticRegistry->set(
@@ -397,6 +336,7 @@ SQL
                 StatsMetadataInterface::LOAD_RESULT_FROM_CACHE => 0,
                 StatsMetadataInterface::LOAD_RESULT_FROM_CACHE_COUNT => 0,
                 StatsMetadataInterface::LOAD_RESULT_FROM_CACHE_EMPTY_COUNT => 0,
+                StatsMetadataInterface::SAVE_RESULT_TO_CACHE_COUNT => 0,
                 StatsMetadataInterface::TRIGGER_PREPARE => 0,
             ]
         );
@@ -422,6 +362,93 @@ SQL
         $this->energeticRegistry->set(RegistryMetadataInterface::URI, $uri);
 
         return $sessionId;
+    }
+
+    /**
+     * @param string $uri
+     * @param StoreInterface $store
+     * @param int $productId
+     *
+     * @return array
+     */
+    private function generatePayload(
+        $uri,
+        $store,
+        $productId
+    ) {
+        // TODO: duplicate and use in scheduler, remove from here
+        $isColdRequest = $this->isColdRequestProvider->provide($productId);
+
+        // TODO: cache ->energeticConfigProvider->getConfig() in redis?
+        // these take 76ms on older versions of \Magento\Framework\App\DeploymentConfig
+        $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
+        $mysqlConnectionConfig = $connectionsConfig['mysql'];
+        $redisConnectionConfig = $connectionsConfig['redis'];
+
+        $phpSessionConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::PHP_SESSION_CONFIG);
+        $saveHandler = $phpSessionConfig['save_handler'];
+        $phpSessionPayloadConfig = [
+            'save_handler' => $saveHandler,
+        ];
+        if ('redis' === $saveHandler) {
+            $phpSessionPayloadConfig = array_merge(
+                $phpSessionPayloadConfig,
+                [
+                    'addr' => sprintf(
+                        '%s:%s',
+                        $phpSessionConfig['host'],
+                        $phpSessionConfig['port']
+                    ),
+                    'password' => $phpSessionConfig['password'],
+                    'database' => $phpSessionConfig['database'],
+                ]
+            );
+        } else {
+            $phpSessionPayloadConfig['save_path'] = $phpSessionConfig['save_path'];
+        }
+
+        $websiteId = (int) $store->getWebsiteId();
+        $storeId = (int) $store->getId();
+
+        $energeticSessionId = $this->generateSessionId(
+            $storeId,
+            $productId,
+            $uri
+        );
+
+        return [
+            'session_id' => $energeticSessionId,
+            'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX)
+            .($isColdRequest ? '_cold' : ''),
+            'mysql_connection' => sprintf(
+                '%s:%s@tcp(%s:%s)/%s',
+                $mysqlConnectionConfig['username'],
+                $mysqlConnectionConfig['password'],
+                $mysqlConnectionConfig['host'],
+                $mysqlConnectionConfig['port'],
+                $mysqlConnectionConfig['dbname']
+            ),
+            'table_prefix' => $mysqlConnectionConfig['table_prefix'],
+            'redis_connection' => [
+                'addr' => sprintf(
+                    '%s:%s',
+                    $redisConnectionConfig['host'],
+                    $redisConnectionConfig['port']
+                ),
+                'password' => $redisConnectionConfig['password'],
+                'database' => $redisConnectionConfig['database'],
+                'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),
+            ],
+            'php_session_config' => $phpSessionPayloadConfig,
+            'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''),
+            'website_id' => $websiteId,
+            'store_id' => $storeId,
+            'product_id' => $productId,
+
+            // overrides
+            'any.date.current' => date('Y-m-d'),
+            'any.ip.client' => $this->remoteAddress->getRemoteAddress(),
+        ];
     }
 
     /**

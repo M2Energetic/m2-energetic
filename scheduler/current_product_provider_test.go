@@ -11,7 +11,7 @@ import (
 func TestCurrentProductProviderProvide(t *testing.T) {
 	db, state := openQuerySequenceTestDB(t, []querySequenceTestQuery{
 		{
-			query:   "SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `mage_catalog_category_product` WHERE product_id = ?",
+			query:   "SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `mage_catalog_category_product` WHERE product_id = ? -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(1234)},
 			columns: []string{"category_ids"},
 			rows: [][]driver.Value{
@@ -19,7 +19,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query:   "SELECT entity_id, path FROM `mage_catalog_category_entity` WHERE entity_id IN (?, ?)",
+			query:   "SELECT entity_id, path FROM `mage_catalog_category_entity` WHERE entity_id IN (?, ?) -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{"12", "15"},
 			columns: []string{"entity_id", "path"},
 			rows: [][]driver.Value{
@@ -28,7 +28,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query:   "SELECT sg.root_category_id FROM `mage_store` AS s JOIN `mage_store_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ?",
+			query:   "SELECT sg.root_category_id FROM `mage_store` AS s JOIN `mage_store_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(1)},
 			columns: []string{"root_category_id"},
 			rows: [][]driver.Value{
@@ -36,7 +36,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query:   "SELECT attribute_set_id FROM `mage_catalog_product_entity` WHERE entity_id = ?",
+			query:   "SELECT attribute_set_id FROM `mage_catalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(1234)},
 			columns: []string{"attribute_set_id"},
 			rows: [][]driver.Value{
@@ -44,7 +44,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query:   "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type",
+			query:   "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(4), int64(systemEntityTypeIDProduct)},
 			columns: []string{"backend_type", "attribute_ids"},
 			rows: [][]driver.Value{
@@ -54,7 +54,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query:   "SELECT value FROM `mage_catalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ?",
+			query:   "SELECT value FROM `mage_catalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(0), int64(83), int64(1234)},
 			columns: []string{"value"},
 			rows: [][]driver.Value{

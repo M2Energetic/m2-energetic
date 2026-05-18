@@ -174,7 +174,7 @@ func systemEntitiesFixtureQueries(fixture systemEntitiesProviderFixture) []query
 	return []querySequenceTestQuery{
 		{
 			query: fmt.Sprintf(
-				"SELECT entity_type_id, attribute_code, attribute_id FROM `%seav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?)",
+				"SELECT entity_type_id, attribute_code, attribute_id FROM `%seav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 			),
 			args:    args,
@@ -183,7 +183,7 @@ func systemEntitiesFixtureQueries(fixture systemEntitiesProviderFixture) []query
 		},
 		{
 			query: fmt.Sprintf(
-				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type",
+				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 				fixture.TablePrefix,
 			),
@@ -193,7 +193,7 @@ func systemEntitiesFixtureQueries(fixture systemEntitiesProviderFixture) []query
 		},
 		{
 			query: fmt.Sprintf(
-				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type",
+				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 				fixture.TablePrefix,
 			),

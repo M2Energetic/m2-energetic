@@ -7,17 +7,16 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Model;
 
 use InvalidArgumentException;
-use Magento\Framework\App\ObjectManager;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\BacktraceProvider;
-use PCODE\M2Energetic\Provider\IsHtmlProvider;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use Zend_Db_Expr;
 use Zend_Db_Select;
 
 class QueryCollector
 {
+    use DeferredDependenciesTrait;
+
     const MAX_RESULT_SIZE = 1024 * 5000;
     const HTML_PLACEHOLDER = '__HTML__';
 
@@ -26,17 +25,10 @@ class QueryCollector
      */
     private $energeticRegistry;
 
-    /**
-     * @var IsHtmlProvider
-     */
-    private $isHtmlProvider;
-
     public function __construct(
-        Registry $registry,
-        IsHtmlProvider $isHtmlProvider
+        Registry $registry
     ) {
         $this->energeticRegistry = $registry;
-        $this->isHtmlProvider = $isHtmlProvider;
     }
 
     /**
@@ -60,7 +52,7 @@ class QueryCollector
         }
 
         // TODO: remove?
-        // if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        // if (!$this->getEnergeticRegistry()->get(RegistryMetadataInterface::IS_COLLECT)) {
         //     return;
         // }
 
@@ -122,18 +114,18 @@ class QueryCollector
             $result = substr($result, 0, self::MAX_RESULT_SIZE);
         }
 
-        // BacktraceProvider is used only during collect or logging, hence ObjectManager usage
-        $backtraceProvider = ObjectManager::getInstance()->get(BacktraceProvider::class);
-
         $data = [
-            'html_block' => $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? null,
+            'html_block' => $this->energeticRegistry->get(
+                RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK
+            ) ?? null,
             'sql' => $sql,
             'bind' => $bind,
             'fetch_mode' => $fetchMode,
             'result_type' => $resultType,
             'result_length' => $resultLength,
             'result' => $result,
-            'trace' => $backtraceProvider->provide(),
+            // BacktraceProvider is used only during collect or logging
+            'trace' => $this->getBacktraceProvider()->provide(),
         ];
 
         $collectedQueries[] = $data;
@@ -250,7 +242,8 @@ class QueryCollector
             return $value;
         }
 
-        if (!is_string($value) || !$this->isHtmlProvider->provide($value)) {
+        // IsHtmlProvider is used only during collect
+        if (!is_string($value) || !$this->getIsHtmlProvider()->provide($value)) {
             return $value;
         }
 

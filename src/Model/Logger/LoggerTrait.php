@@ -2,31 +2,37 @@
 
 declare(strict_types=1);
 
+// phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
+// phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
+
 namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
 trait LoggerTrait
 {
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
+    use DeferredDependenciesTrait;
 
     /**
      * @var ConfigProvider
      */
     private $energeticConfigProvider;
 
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider
+        ConfigProvider $configProvider,
+        Registry $energeticRegistry
     ) {
-        $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
     }
 
     /**
@@ -46,5 +52,19 @@ trait LoggerTrait
         );
 
         return str_replace('//', '/', $result);
+    }
+
+    /**
+     * @param string $logFileTemplate
+     *
+     * @return void
+     */
+    private function createLogDirectory($logFileTemplate)
+    {
+        $logFileName = $this->getLogFileName($logFileTemplate);
+        if (!file_exists(dirname($logFileName))) {
+            // create directory structure down to the log file
+            mkdir(dirname($logFileName), 0777, true);
+        }
     }
 }

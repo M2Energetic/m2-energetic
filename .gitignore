@@ -1,5 +1,6 @@
-/scheduler/schedules/
+/scheduler/schedules/*.yaml*
 /scheduler/myapp
 /scheduler/queries_blacklisted.yaml
 /scheduler/queries.yaml
 /scheduler/trace.out
+*.swp

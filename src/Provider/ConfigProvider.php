@@ -38,6 +38,9 @@ class ConfigProvider
     const TRIGGER_DEFAULT_PORT = 9444;
     const BACKTRACE_DEFAULT_DEPTH = 12;
 
+    // cache
+    const CONFIG_REDIS_KEY = 'config';
+
     /**
      * @var DeploymentConfig
      */
@@ -51,7 +54,12 @@ class ConfigProvider
     /**
      * @var array|null
      */
-    private $cacheConfig = null;
+    private $cachedConfig = null;
+
+    /**
+     * @var array|null
+     */
+    private $cachedDeploymentData = null;
 
     public function __construct(
         DeploymentConfig $deploymentConfig,
@@ -68,8 +76,8 @@ class ConfigProvider
      */
     public function getConfig($key)
     {
-        if (null === $this->cacheConfig) {
-            $this->cacheConfig = [
+        if (null === $this->cachedConfig) {
+            $this->cachedConfig = [
                 ConfigMetadataInterface::IS_ENABLED => $this->isEnabled(),
                 ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
                 ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
@@ -84,10 +92,11 @@ class ConfigProvider
                 ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE => $this->isLogEnableBacktrace(),
                 ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => $this->getLogBacktraceDepth(),
                 ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
+                ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
             ];
         }
 
-        return $this->cacheConfig[$key];
+        return $this->cachedConfig[$key];
     }
 
     /**
@@ -95,7 +104,7 @@ class ConfigProvider
      */
     private function isEnabled()
     {
-        return (bool) $this->deploymentConfig->get(
+        return (bool) $this->getFromDeploymentData(
             'energetic/enabled',
             true
         );
@@ -108,7 +117,8 @@ class ConfigProvider
     {
         return [
             'mysql' => $this->getMysqlConnectionConfig(),
-            'redis' => $this->getRedisConnectionConfig('cache'),
+            'redis' => $this->getRedisConnectionConfig('cache', false),
+            'redis_internal' => $this->getRedisConnectionConfig('cache', true),
         ];
     }
 
@@ -117,7 +127,7 @@ class ConfigProvider
      */
     private function getPhpSessionConfig()
     {
-        $saveHandler = $this->deploymentConfig->get(self::PHP_SESSION_SAVE_HANDLER_KEY);
+        $saveHandler = $this->getFromDeploymentData(self::PHP_SESSION_SAVE_HANDLER_KEY);
 
         $result = [
             'save_handler' => $saveHandler,
@@ -125,12 +135,12 @@ class ConfigProvider
         if ('redis' === $saveHandler) {
             $result = array_merge(
                 $result,
-                $this->getRedisConnectionConfig('session')
+                $this->getRedisConnectionConfig('session', false)
             );
         } elseif ('files' === $saveHandler) {
-            $savePath = $this->deploymentConfig->get(
+            $savePath = $this->getFromDeploymentData(
                 'energetic/session_files/save_path',
-                $this->deploymentConfig->get(self::PHP_SESSION_SAVE_PATH_KEY)
+                $this->getFromDeploymentData(self::PHP_SESSION_SAVE_PATH_KEY)
             );
             if (!$savePath) {
                 $savePath = $this
@@ -153,7 +163,7 @@ class ConfigProvider
      */
     private function getCacheIdPrefix()
     {
-        $result = $this->deploymentConfig->get(self::CACHE_ID_PREFIX_KEY);
+        $result = $this->getFromDeploymentData(self::CACHE_ID_PREFIX_KEY);
 
         if (!$result) {
             // this mirrors how Magento computes default prefix
@@ -179,7 +189,7 @@ class ConfigProvider
      */
     private function getSchedulePrefix()
     {
-        return $this->deploymentConfig->get('energetic/schedule_prefix');
+        return $this->getFromDeploymentData('energetic/schedule_prefix');
     }
 
     /**
@@ -187,7 +197,7 @@ class ConfigProvider
      */
     private function getTriggerHost()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/trigger/host',
             self::TRIGGER_DEFAULT_HOST
         );
@@ -198,7 +208,7 @@ class ConfigProvider
      */
     private function getTriggerPort()
     {
-        return (int) $this->deploymentConfig->get(
+        return (int) $this->getFromDeploymentData(
             'energetic/trigger/port',
             self::TRIGGER_DEFAULT_PORT
         );
@@ -209,7 +219,7 @@ class ConfigProvider
      */
     private function isLogUncachedQueries()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/uncached_queries',
             false
         );
@@ -220,7 +230,7 @@ class ConfigProvider
      */
     private function isLogCachedQueries()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/cached_queries',
             false
         );
@@ -231,7 +241,7 @@ class ConfigProvider
      */
     private function isLogTriggerTime()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/trigger_time',
             false
         );
@@ -242,7 +252,7 @@ class ConfigProvider
      */
     private function isLogStats()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/stats',
             false
         );
@@ -253,7 +263,7 @@ class ConfigProvider
      */
     private function isLogEnableBacktrace()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/enable_backtrace',
             false
         );
@@ -264,7 +274,7 @@ class ConfigProvider
      */
     private function getLogBacktraceDepth()
     {
-        return (int) $this->deploymentConfig->get(
+        return (int) $this->getFromDeploymentData(
             'energetic/log/backtrace_depth',
             self::BACKTRACE_DEFAULT_DEPTH
         );
@@ -275,10 +285,18 @@ class ConfigProvider
      */
     private function isLogPerSession()
     {
-        return $this->deploymentConfig->get(
+        return $this->getFromDeploymentData(
             'energetic/log/per_session',
             false
         );
+    }
+
+    /**
+     * @return string
+     */
+    private function getBackendFrontName()
+    {
+        return $this->getFromDeploymentData('backend/frontName');
     }
 
     /**
@@ -286,7 +304,7 @@ class ConfigProvider
      */
     private function getMysqlConnectionConfig()
     {
-        $host = $this->deploymentConfig->get(self::MYSQL_HOST_KEY);
+        $host = $this->getFromDeploymentData(self::MYSQL_HOST_KEY);
         if (null === $host) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.self::MYSQL_HOST_KEY.'" is not defined in env.php');
@@ -298,21 +316,21 @@ class ConfigProvider
             [$host, $port] = explode(':', $host);
         }
 
-        $username = $this->deploymentConfig->get(self::MYSQL_USERNAME_KEY);
+        $username = $this->getFromDeploymentData(self::MYSQL_USERNAME_KEY);
         if (null === $username) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.self::MYSQL_USERNAME_KEY.'" is not defined in env.php');
             // phpcs:enable Magento2.Exceptions.DirectThrow.FoundDirectThrow
         }
 
-        $password = $this->deploymentConfig->get(self::MYSQL_PASSWORD_KEY);
+        $password = $this->getFromDeploymentData(self::MYSQL_PASSWORD_KEY);
         if (null === $password) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.self::MYSQL_PASSWORD_KEY.'" is not defined in env.php');
             // phpcs:enable Magento2.Exceptions.DirectThrow.FoundDirectThrow
         }
 
-        $dbname = $this->deploymentConfig->get(self::MYSQL_DBNAME_KEY);
+        $dbname = $this->getFromDeploymentData(self::MYSQL_DBNAME_KEY);
         if (null === $dbname) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.self::MYSQL_DBNAME_KEY.'" is not defined in env.php');
@@ -320,27 +338,27 @@ class ConfigProvider
         }
 
         return [
-            'host' => $this->deploymentConfig->get(
+            'host' => $this->getFromDeploymentData(
                 'energetic/mysql/host',
                 $host
             ),
-            'port' => $this->deploymentConfig->get(
+            'port' => $this->getFromDeploymentData(
                 'energetic/mysql/port',
                 $port
             ),
-            'username' => $this->deploymentConfig->get(
+            'username' => $this->getFromDeploymentData(
                 'energetic/mysql/username',
                 $username
             ),
-            'password' => $this->deploymentConfig->get(
+            'password' => $this->getFromDeploymentData(
                 'energetic/mysql/password',
                 $password
             ),
-            'dbname' => $this->deploymentConfig->get(
+            'dbname' => $this->getFromDeploymentData(
                 'energetic/mysql/dbname',
                 $dbname
             ),
-            'table_prefix' => $this->deploymentConfig->get(
+            'table_prefix' => $this->getFromDeploymentData(
                 'db/table_prefix',
                 ''
             ),
@@ -349,13 +367,14 @@ class ConfigProvider
 
     /**
      * @param string $type
+     * @param bool $isInternal
      *
      * @return array
      */
-    private function getRedisConnectionConfig($type)
+    private function getRedisConnectionConfig($type, $isInternal)
     {
         $key = 'cache' === $type ? self::CACHE_REDIS_HOST_KEY : self::SESSION_REDIS_HOST_KEY;
-        $host = $this->deploymentConfig->get($key);
+        $host = $this->getFromDeploymentData($key);
         if (null === $host) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.$key.'" is not defined in env.php');
@@ -363,7 +382,7 @@ class ConfigProvider
         }
 
         $key = 'cache' === $type ? self::CACHE_REDIS_PORT_KEY : self::SESSION_REDIS_PORT_KEY;
-        $port = $this->deploymentConfig->get($key);
+        $port = $this->getFromDeploymentData($key);
         if (null === $port) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.$key.'" is not defined in env.php');
@@ -371,10 +390,10 @@ class ConfigProvider
         }
 
         $key = 'cache' === $type ? self::CACHE_REDIS_PASSWORD_KEY : self::SESSION_REDIS_PASSWORD_KEY;
-        $password = $this->deploymentConfig->get($key, '');
+        $password = $this->getFromDeploymentData($key, '');
 
         $key = 'cache' === $type ? self::CACHE_REDIS_DATABASE_KEY : self::SESSION_REDIS_DATABASE_KEY;
-        $database = $this->deploymentConfig->get($key);
+        $database = $this->getFromDeploymentData($key);
         if (null === $database) {
             // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
             throw new \Exception('"'.$key.'" is not defined in env.php');
@@ -383,23 +402,47 @@ class ConfigProvider
 
         $typePart = 'cache' === $type ? 'cache' : 'session';
 
+        if ($isInternal) {
+            return [
+                'host' => $host,
+                'port' => (int) $port,
+                'password' => $password,
+                'database' => (int) $database,
+            ];
+        }
+
         return [
-            'host' => $this->deploymentConfig->get(
+            'host' => $this->getFromDeploymentData(
                 'energetic/'.$typePart.'_redis/host',
                 $host
             ),
-            'port' => (int) $this->deploymentConfig->get(
+            'port' => (int) $this->getFromDeploymentData(
                 'energetic/'.$typePart.'_redis/port',
                 $port
             ),
-            'password' => $this->deploymentConfig->get(
+            'password' => $this->getFromDeploymentData(
                 'energetic/'.$typePart.'_redis/password',
                 $password
             ),
-            'database' => (int) $this->deploymentConfig->get(
+            'database' => (int) $this->getFromDeploymentData(
                 'energetic/'.$typePart.'_redis/database',
                 $database
             ),
         ];
+    }
+
+    /**
+     * @param string $key
+     * @param mixed $defaultValue
+     *
+     * @return mixed
+     */
+    private function getFromDeploymentData($key, $defaultValue = null)
+    {
+        if (null === $this->cachedDeploymentData) {
+            $this->cachedDeploymentData = $this->deploymentConfig->get();
+        }
+
+        return $this->cachedDeploymentData[$key] ?? $defaultValue;
     }
 }

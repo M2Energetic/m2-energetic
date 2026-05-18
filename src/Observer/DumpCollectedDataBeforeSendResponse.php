@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Observer;
 
 // use Magento\Framework\App\CacheInterface; // TODO: remove
-use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 // use PCODE\M2Energetic\Api\CacheMetadataInterface; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\DBSchemaProvider;
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use Symfony\Component\Yaml\Yaml;
 
 class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 {
+    use DeferredDependenciesTrait;
+
     const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
@@ -33,14 +33,9 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
     private $energeticConfigProvider;
 
     /**
-     * @var DBSchemaProvider
-     */
-    private $dbSchemaProvider;
-
-    /**
      * @var Util
      */
-    private $util;
+    private $energeticUtil;
 
     // TODO: remove
     // /**
@@ -51,14 +46,12 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
     public function __construct(
         Registry $registry,
         ConfigProvider $configProvider,
-        DBSchemaProvider $dbSchemaProvider,
-        Util $util
+        Util $energeticUtil
         // CacheInterface $cache // TODO: remove
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
-        $this->dbSchemaProvider = $dbSchemaProvider;
-        $this->util = $util;
+        $this->energeticUtil = $energeticUtil;
         // $this->cache = $cache; // TODO: remove
     }
 
@@ -101,31 +94,31 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        // systemEntitiesProvider is used only during collect or logging, hence ObjectManager usage
-        $systemEntitiesProvider = ObjectManager::getInstance()->get(SystemEntitiesProvider::class);
-        $systemEntities = $systemEntitiesProvider->provide();
-
         $collectedQueriesYaml = [];
         foreach ($collectedQueries as $index => $query) {
             $query['index'] = $index;
             $collectedQueriesYaml[] = $query;
         }
 
+        // DBSchemaProvider is used only during collect
+        $dbSchemaProvider = $this->getDBSchemaProvider();
+
         $yamlDumpArgs = [
             [
                 'request_attributes' => $requestAttributes,
-                'system_entities' => $systemEntities,
+                // SystemEntitiesProvider is used only during collect or logging
+                'system_entities' => $this->getSystemEntitiesProvider()->provide(),
                 'collected_queries' => $collectedQueriesYaml,
                 'db_schema' => [
-                    'tables_columns' => $this->dbSchemaProvider->getTablesColumns(),
-                    'foreign_keys' => $this->dbSchemaProvider->getForeignKeys(),
+                    'tables_columns' => $dbSchemaProvider->getTablesColumns(),
+                    'foreign_keys' => $dbSchemaProvider->getForeignKeys(),
                 ],
             ],
             90,
             4,
         ];
 
-        $yamlDumpHasFlagsParam = $this->util->methodHasParameter(
+        $yamlDumpHasFlagsParam = $this->energeticUtil->methodHasParameter(
             Yaml::class,
             'dump',
             'flags'

@@ -32,10 +32,21 @@ func TestCurrentCustomerDataFromSessionBytes(t *testing.T) {
 	}
 }
 
+func TestParsePHPSessionValuesAllowsTrailingWhitespace(t *testing.T) {
+	values, err := parsePHPSessionValues([]byte(`customer_cz|a:0:{}` + "\n\t\r "))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if _, ok := values["customer_cz"]; !ok {
+		t.Fatalf("expected customer_cz session namespace, got %#v", values)
+	}
+}
+
 func TestCurrentCustomerDataFromSessionBytesLoadsCustomerEmailFromDB(t *testing.T) {
 	db, _ := openQuerySequenceTestDB(t, []querySequenceTestQuery{
 		{
-			query:   "SELECT group_id, email FROM `mage_customer_entity` WHERE entity_id = ?",
+			query:   "SELECT group_id, email FROM `mage_customer_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 			args:    []driver.Value{int64(123)},
 			columns: []string{"group_id", "email"},
 			rows: [][]driver.Value{
@@ -148,7 +159,7 @@ func TestSessionIDFromCookieHeader(t *testing.T) {
 
 func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	payload := `{
-		"schedule": "output_rzonca.yaml",
+		"schedule": "output.yaml",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"table_prefix": "mage_",
 		"redis_connection": {
@@ -173,7 +184,7 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if parsedPayload.ScheduleName != "output_rzonca" {
+	if parsedPayload.ScheduleName != "output" {
 		t.Fatalf("unexpected schedule name: %q", parsedPayload.ScheduleName)
 	}
 	if parsedPayload.MySQLConnection != "magento:magento@tcp(db:3306)/magento" {
@@ -231,7 +242,7 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 
 func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	payload := `{
-		"schedule": "output_rzonca",
+		"schedule": "output",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"redis_connection": {
 			"addr": "redis:6379",

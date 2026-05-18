@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
-use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Logger\StatsLogger;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
 class DumpStatsBeforeSendResponse implements ObserverInterface
 {
+    use DeferredDependenciesTrait;
+
     const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
@@ -60,9 +61,10 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        // StatsLogger is used only during logging, hence ObjectManager usage
-        $statsLogger = ObjectManager::getInstance()->get(StatsLogger::class);
-        $statsLogger->log();
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS)) {
+            // StatsLogger is used only during logging
+            $this->getStatsLogger()->log();
+        }
     }
 
     /**

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+// TODO: duplicate and use in scheduler, remove from here
+
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\Cache\Frontend\Pool as CacheFrontendPool;

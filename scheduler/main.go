@@ -48,7 +48,7 @@ const CACHED_FALSE = "__CACHED_FALSE__"
 const CONTEXT_DEADLINE = 2 * time.Minute
 
 const LOG_PRINT = false
-const DEBUG_TRACE = false
+const DEBUG_TRACE = false // if enabled also set DEBUG_EXIT_AFTER_TIME to non-zero value to limit trace duration
 const DEBUG_EXIT_AFTER_PIPELINE = false
 const DEBUG_EXIT_AFTER_TIME = 0 * time.Second // set 0 to disable
 const DEBUG_SKIP_SAVE_PART_CACHE = false
@@ -132,6 +132,7 @@ type ParsedPayload struct {
 	RedisConnection   *RedisConnectionConfig
 	RedisCachePrefix  string
 	SessionConnection *SessionConnectionConfig
+	WebsiteID         *int64
 	StoreID           *int64
 	ProductID         *int64
 }
@@ -207,9 +208,9 @@ func logMySQLPoolStats(clientAddr string, db *sql.DB) {
 }
 
 type CacheIdParts struct {
-	SessionId string
-	CacheId   string
-	BindJson  string
+	SessionId string `yaml:"session_id" json:"session_id"`
+	CacheId   string `yaml:"cache_id" json:"cache_id"`
+	BindJson  string `yaml:"bind_json" json:"bind_json"`
 }
 
 type QueryData struct {
@@ -761,92 +762,6 @@ func saveRedisCacheValue(ctx context.Context, redisClient *redis.Client, key str
 	return nil
 }
 
-func buildCacheID(queryData *QueryData, sessionId string) (string, CacheIdParts, error) {
-	cacheId := strings.ToLower(queryData.SQL)
-	cacheId = regexp.MustCompile(`not\s+(.+?)\s+is\s+null`).ReplaceAllString(cacheId, `$1 is not null`)
-	cacheId = regexp.MustCompile(`\s+|'|\\`).ReplaceAllString(cacheId, "")
-
-	// replace duplicated IN parts
-	inParts := regexp.MustCompile(`in\((.*?)\)`)
-	matches := inParts.FindAllStringSubmatch(cacheId, -1)
-	for _, match := range matches {
-		if len(match) < 2 {
-			continue
-		}
-		inPart := match[1]
-
-		rawParts := strings.Split(inPart, ",")
-		filteredParts := make([]string, 0, len(rawParts))
-		for _, part := range rawParts {
-			trimmed := strings.TrimSpace(part)
-			if trimmed == "" {
-				continue
-			}
-			filteredParts = append(filteredParts, trimmed)
-		}
-
-		if len(filteredParts) < 2 {
-			continue
-		}
-		// if _, err := strconv.ParseFloat(filteredParts[0], 64); err == nil {
-		// 	continue
-		// }
-
-		// remove duplicates
-		seen := map[string]bool{}
-		dedup := make([]string, 0, len(filteredParts))
-		for _, part := range filteredParts {
-			if seen[part] {
-				continue
-			}
-			seen[part] = true
-			dedup = append(dedup, part)
-		}
-
-		// sort as strings
-		sort.Strings(dedup)
-
-		originalInExpr := match[0]
-		newInExpr := "in(" + strings.Join(dedup, ",") + ")"
-		cacheId = strings.ReplaceAll(cacheId, originalInExpr, newInExpr)
-	}
-
-	bindKeys := make([]string, 0, len(queryData.Bind))
-	for k := range queryData.Bind {
-		bindKeys = append(bindKeys, k)
-	}
-	sort.Strings(bindKeys)
-	cacheBind := make([]string, 0, len(bindKeys))
-	for _, k := range bindKeys {
-		cacheK := k
-		if strings.HasPrefix(k, ":") {
-			cacheK = k[1:]
-		}
-		bindValue := queryData.Bind[k]
-		// s, ok := bindValue.(string)
-		// if ok && isIntegerString(s) {
-		// 	// convert to int
-		// 	if i, err := strconv.Atoi(s); err == nil {
-		// 		bindValue = i
-		// 	}
-		// }
-		cacheBind = append(cacheBind, fmt.Sprintf("%s: %s", cacheK, bindValue))
-	}
-
-	bindJSON, err := json.Marshal(cacheBind)
-	if err != nil {
-		return "", CacheIdParts{}, err
-	}
-
-	// TODO: add xxh3 hashing (with fallback to md5 on PHP < 8.1)
-	// @see https://php.watch/versions/8.1/xxHash
-	// @see https://github.com/zeebo/xxh3
-	hash := md5.Sum([]byte(sessionId + cacheId + string(bindJSON)))
-	resultCacheId := strings.ToUpper(fmt.Sprintf("%x", hash))
-
-	return resultCacheId, CacheIdParts{SessionId: sessionId, CacheId: cacheId, BindJson: string(bindJSON)}, nil
-}
-
 // TODO: tags (used tables) calculation may be better handled by php side
 // func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) ([]string, interface{}, error) {
 func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (interface{}, error) {
@@ -894,6 +809,7 @@ func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (int
 	return cacheValue, nil
 }
 
+// TODO: remove
 // func isIntegerString(value string) bool {
 // 	var integerStringRegex = regexp.MustCompile(`^-?\d+$`)
 
@@ -931,6 +847,7 @@ func normalizeCacheValue(v interface{}) interface{} {
 	}
 }
 
+// TODO: remove
 // func boolOverrideValue(raw interface{}, key string) (bool, error) {
 // 	switch v := raw.(type) {
 // 	case bool:
@@ -946,6 +863,7 @@ func normalizeCacheValue(v interface{}) interface{} {
 // 	}
 // }
 
+// TODO: remove
 // func intOverrideValue(raw interface{}, key string) (int, error) {
 // 	switch v := raw.(type) {
 // 	case float64:
@@ -1601,6 +1519,19 @@ func parsePayload(payload string) (ParsedPayload, error) {
 		delete(raw, "php_session_config")
 	}
 
+	websiteIDRaw, ok := raw["website_id"]
+	if ok {
+		parsedWebsiteID, err := payloadInt64Value(websiteIDRaw, "website_id")
+		if err != nil {
+			return result, err
+		}
+		if parsedWebsiteID < 0 {
+			return result, fmt.Errorf("website_id must be greater than or equal to 0")
+		}
+		result.WebsiteID = &parsedWebsiteID
+		delete(raw, "website_id")
+	}
+
 	storeIDRaw, ok := raw["store_id"]
 	if ok {
 		parsedStoreID, err := payloadInt64Value(storeIDRaw, "store_id")
@@ -1629,6 +1560,18 @@ func parsePayload(payload string) (ParsedPayload, error) {
 
 	result.Overrides = Overrides(raw)
 	return result, nil
+}
+
+func applyCurrentWebsiteOverrides(overrides Overrides, websiteID *int64) error {
+	if websiteID == nil {
+		return nil
+	}
+	if *websiteID < 0 {
+		return fmt.Errorf("website_id must be greater than or equal to 0")
+	}
+
+	overrides["any.current_website_id"] = *websiteID
+	return nil
 }
 
 func applyCurrentStoreOverrides(overrides Overrides, storeID *int64) error {
@@ -1842,7 +1785,7 @@ func runPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 				continue
 			}
 
-			cacheId, cacheIdParts, err := buildCacheID(queryData, sessionId)
+			cacheId, cacheIdParts, err := buildCacheID(queryData, sessionId, false)
 			if err != nil {
 				pipelineErr = fmt.Errorf("failed to build cache ID: %w", err)
 				continue
@@ -2437,6 +2380,13 @@ func main() {
 			}
 			if LOG_PRINT {
 				defer logMySQLPoolStats(addr.String(), runDB)
+			}
+
+			if err := applyCurrentWebsiteOverrides(parsedPayload.Overrides, parsedPayload.WebsiteID); err != nil {
+				if LOG_PRINT {
+					log.Printf("failed to apply current website override for %s: %v", addr.String(), err)
+				}
+				return
 			}
 
 			if err := applyCurrentStoreOverrides(parsedPayload.Overrides, parsedPayload.StoreID); err != nil {

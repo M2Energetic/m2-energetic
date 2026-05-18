@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-// phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
 
 namespace PCODE\M2Energetic\Model\Logger;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use Zend_Db_Select;
 
@@ -34,11 +32,7 @@ class TriggerTimeLogger
         $cacheIdParts,
         $sql
     ) {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
-            return;
-        }
-
-        $this->createLogDirectory();
+        $this->createLogDirectory(self::LOG_FILE_TEMPLATE);
 
         $logRecord = sprintf(
             <<<EOT
@@ -73,26 +67,9 @@ EOT
      */
     public function clearLogs()
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)
-            || $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
-        ) {
-            return;
-        }
-
         $logFileName = $this->getLogFileName(self::LOG_FILE_TEMPLATE);
         if (file_exists($logFileName)) {
             file_put_contents($logFileName, '');
-        }
-    }
-
-    /**
-     * @return void
-     */
-    private function createLogDirectory()
-    {
-        $logFileName = $this->getLogFileName(self::LOG_FILE_TEMPLATE);
-        if (!file_exists(dirname($logFileName))) {
-            mkdir(dirname($logFileName));
         }
     }
 }

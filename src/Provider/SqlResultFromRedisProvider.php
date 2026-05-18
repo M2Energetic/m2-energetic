@@ -10,13 +10,14 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use PCODE\M2Energetic\Service\RedisDataService;
 use Zend_Db_Select;
 
 class SqlResultFromRedisProvider
 {
     const NO_MORE_DATA_KEY = '__no_more_data__';
-    const PART_DATA_KEY_SUFFIX = 'part_data';
-    const PART_DATA_VERSION_KEY_SUFFIX = 'part_data_version';
+    const PART_DATA_REDIS_KEY = 'part_data';
+    const PART_DATA_VERSION_REDIS_KEY = 'part_data_version';
     const MAX_VERSION_EMPTY_LOAD_COUNT = 5; // TODO: make configurable
 
     /**
@@ -25,9 +26,9 @@ class SqlResultFromRedisProvider
     private $energeticRegistry;
 
     /**
-     * @var RedisDataProvider
+     * @var RedisDataService
      */
-    private $redisDataProvider;
+    private $redisDataService;
 
     /**
      * @var array|null
@@ -46,10 +47,10 @@ class SqlResultFromRedisProvider
 
     public function __construct(
         Registry $registry,
-        RedisDataProvider $redisDataProvider
+        RedisDataService $redisDataService
     ) {
         $this->energeticRegistry = $registry;
-        $this->redisDataProvider = $redisDataProvider;
+        $this->redisDataService = $redisDataService;
     }
 
     /**
@@ -83,8 +84,8 @@ class SqlResultFromRedisProvider
             ) {
                 // check if part data version has changed
                 // it should be faster, then directly loading part_data
-                $redisPartDataVersion = $this->redisDataProvider->provide(
-                    self::PART_DATA_VERSION_KEY_SUFFIX
+                $redisPartDataVersion = $this->redisDataService->get(
+                    self::PART_DATA_VERSION_REDIS_KEY
                 );
 
                 if (false === $redisPartDataVersion) {
@@ -106,10 +107,12 @@ class SqlResultFromRedisProvider
                     $partDataVersion = $this->partDataVersion ?? 1;
                     $partsDatas = [];
                     for ($i = $partDataVersion; $i <= $redisPartDataVersion; $i++) {
-                        $partData = $this->redisDataProvider->provide(
-                            self::PART_DATA_KEY_SUFFIX,
+                        $key = sprintf(
+                            '%s_%s',
+                            self::PART_DATA_REDIS_KEY,
                             $i
                         );
+                        $partData = $this->redisDataService->get($key);
                         if (false === $partData) {
                             break;
                         }

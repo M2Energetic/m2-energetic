@@ -6,14 +6,25 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Model\DB\Adapter\Pdo;
 
+// use Magento\Framework\App\State as AppState;
 use Magento\Framework\DB\Adapter\Pdo\Mysql as CoreMysql;
+use Magento\Framework\DB\LoggerInterface;
+use Magento\Framework\DB\SelectFactory;
+use Magento\Framework\Serialize\SerializerInterface;
+use Magento\Framework\Stdlib\DateTime;
+use Magento\Framework\Stdlib\StringUtils;
 // use Magento\Framework\Exception\LocalizedException;
 // use PCODE\M2Energetic\Api\CacheMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\DependenciesTrait;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
+// use PCODE\M2Energetic\Model\LightSQLParser;
+use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
+use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
+use PCODE\M2Energetic\Provider\SqlCacheIdProvider as EnergeticSqlCacheIdProvider;
+use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider as EnergeticSqlResultFromRedisProvider;
 use Zend_Db_Select;
 
 /**
@@ -21,13 +32,71 @@ use Zend_Db_Select;
  */
 class Mysql extends CoreMysql
 {
-    use DependenciesTrait;
+    use DeferredDependenciesTrait;
 
     const AREA_FRONTEND = 'frontend';
 
     const CLEAN_CACHE_BY_TAG = 0;
 
     const CACHED_FALSE_MARKER = '__CACHED_FALSE__';
+
+    /**
+     * @var EnergeticConfigProvider
+     */
+    private $energeticConfigProvider;
+
+    /**
+     * @var EnergeticRegistry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var EnergeticSqlCacheIdProvider
+     */
+    private $sqlCacheIdProvider;
+
+    /**
+     * @var EnergeticSqlResultFromRedisProvider
+     */
+    private $sqlResultFromRedisProvider;
+
+    /**
+     * @param StringUtils $string
+     * @param DateTime $dateTime
+     * @param LoggerInterface $logger
+     * @param SelectFactory $selectFactory
+     * @param EnergeticConfigProvider $energeticConfigProvider
+     * @param EnergeticRegistry $energeticRegistry
+     * @param EnergeticSqlCacheIdProvider $energeticSqlCacheIdProvider
+     * @param EnergeticSqlResultFromRedisProvider $energeticSqlResultFromRedisProvider
+     * @param array $config
+     * @param SerializerInterface|null $serializer
+     */
+    public function __construct(
+        StringUtils $string,
+        DateTime $dateTime,
+        LoggerInterface $logger,
+        SelectFactory $selectFactory,
+        EnergeticConfigProvider $energeticConfigProvider,
+        EnergeticRegistry $energeticRegistry,
+        EnergeticSqlCacheIdProvider $energeticSqlCacheIdProvider,
+        EnergeticSqlResultFromRedisProvider $energeticSqlResultFromRedisProvider,
+        array $config = [],
+        ?SerializerInterface $serializer = null
+    ) {
+        parent::__construct(
+            $string,
+            $dateTime,
+            $logger,
+            $selectFactory,
+            $config,
+            $serializer
+        );
+        $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->sqlCacheIdProvider = $energeticSqlCacheIdProvider;
+        $this->sqlResultFromRedisProvider = $energeticSqlResultFromRedisProvider;
+    }
 
     /**
      * @param string|Zend_Db_Select $sql
@@ -151,11 +220,12 @@ class Mysql extends CoreMysql
         $bind = [],
         $fetchMode = null
     ) {
-        $energeticRegistry = $this->getEnergeticRegistry();
-
-        if (!$this->getEnergeticConfig(ConfigMetadataInterface::IS_ENABLED)
-            || !$energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
-            || $energeticRegistry->get(RegistryMetadataInterface::IS_SCHEDULER_OFF)
+        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
+            || !$this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
+            || (
+                $this->energeticRegistry->get(RegistryMetadataInterface::IS_SCHEDULER_OFF)
+                && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
+            )
         ) {
             return $this->fetchFromDbByResultType(
                 $resultType,
@@ -186,7 +256,7 @@ class Mysql extends CoreMysql
         //     );
         // }
 
-        if ($energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
             $result = $this->fetchFromDbByResultType(
                 $resultType,
                 $sql,
@@ -194,6 +264,7 @@ class Mysql extends CoreMysql
                 $fetchMode
             );
 
+            // QueryCollector is used only during collect
             $this->getQueryCollector()->execute(
                 $sql,
                 $bind,
@@ -205,14 +276,14 @@ class Mysql extends CoreMysql
             return $result;
         }
 
-        $registryHasStats = $energeticRegistry->has(RegistryMetadataInterface::STATS);
+        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
         $tt = null;
         $ttWasCached = null;
 
-        if ($this->getEnergeticConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
-            if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
+            if ($this->energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
                 $tt = microtime(true)
-                    - $energeticRegistry->get(RegistryMetadataInterface::TRIGGER_TIME);
+                    - $this->energeticRegistry->get(RegistryMetadataInterface::TRIGGER_TIME);
                 $ttWasCached = false;
             }
         }
@@ -222,29 +293,32 @@ class Mysql extends CoreMysql
             $mt = microtime(true);
         }
 
-        [$cacheId, $cacheIdParts] = $this->getSqlCacheIdProvider()->provide(
+        [$cacheId, $cacheIdParts] = $this->sqlCacheIdProvider->provide(
             $sql,
             $bind
         );
-        $result = $this->getSqlResultFromRedisProvider()->provide($cacheId, $sql);
+        $result = $this->sqlResultFromRedisProvider->provide($cacheId, $sql);
         if (false !== $result) {
             if (self::CACHED_FALSE_MARKER === $result) {
                 $result = false;
             }
 
             if ($registryHasStats) {
-                $stats = $energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::ENERGETIC] += microtime(true) - $mt;
                 $stats[StatsMetadataInterface::ENERGETIC_COUNT] += 1;
-                $energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
 
-            if ($energeticRegistry->has(RegistryMetadataInterface::SESSION_ID)) {
-                $this->getQueryLogger()->logCachedQuery($sql, $bind);
+            if ($this->energeticRegistry->has(RegistryMetadataInterface::SESSION_ID)) {
+                if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_CACHED_QUERIES)) {
+                    // QueryLogger is used only during logging
+                    $this->getQueryLogger()->logCachedQuery($sql, $bind);
+                }
             }
 
-            if ($this->getEnergeticConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
-                if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+            if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
+                if ($this->energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
                     $ttWasCached = true;
                 }
             }
@@ -256,12 +330,16 @@ class Mysql extends CoreMysql
                 $fetchMode
             );
 
-            $this->getQueryLogger()->logUncachedQuery($sql, $bind);
+            if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
+                // QueryLogger is used only during logging
+                $this->getQueryLogger()->logUncachedQuery($sql, $bind);
+            }
         }
 
-        if ($energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
+        if ($this->energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
             /** @var bool $ttWasCached */
             /** @var float $tt */
+            // TriggerTimeLogger is used only during logging
             $this->getTriggerTimeLogger()->log(
                 $cacheId,
                 $ttWasCached,
@@ -288,7 +366,7 @@ class Mysql extends CoreMysql
         $bind = [],
         $fetchMode = null
     ) {
-        $registryHasStats = $this->getEnergeticRegistry()->has(RegistryMetadataInterface::STATS);
+        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
 
         $mt = null;
         if ($registryHasStats) {
@@ -298,16 +376,16 @@ class Mysql extends CoreMysql
             return parent::$resultType($sql, $bind, $fetchMode);
         } finally {
             if ($registryHasStats) {
-                $stats = $this->getEnergeticRegistry()->get(RegistryMetadataInterface::STATS);
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::QUERY] += microtime(true) - $mt;
                 $stats[StatsMetadataInterface::QUERY_COUNT] += 1;
-                $this->getEnergeticRegistry()->set(RegistryMetadataInterface::STATS, $stats);
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
     }
 
     ///////////////////////////////////
-
+    // TODO: reimplement this part
     // /**
     //  */
     // public function insertForce($table, array $bind)
@@ -428,6 +506,19 @@ class Mysql extends CoreMysql
     // }
 
     // /**
+    //  * @return CacheInterface
+    //  */
+    // private function getCache()
+    // {
+    //     if (null === $this->cache) {
+    //         $this->cache = ObjectManager::getInstance()
+    //             ->get(CacheInterface::class);
+    //     }
+
+    //     return $this->cache;
+    // }
+
+    // /**
     //  * @param string $sql
     //  *
     //  * @return string[]
@@ -492,5 +583,17 @@ class Mysql extends CoreMysql
     //     $data = $registry->get($registryKey) ?? [];
     //     $data[] = $table;
     //     $registry->set($registryKey, array_unique($data));
+    // }
+
+    // /**
+    //  * @return LightSQLParser
+    //  */
+    // private function getSqlParser()
+    // {
+    //     if (null === $this->sqlParser) {
+    //         $this->sqlParser = new LightSQLParser();
+    //     }
+
+    //     return $this->sqlParser;
     // }
 }

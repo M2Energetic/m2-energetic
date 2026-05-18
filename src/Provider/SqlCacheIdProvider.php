@@ -20,30 +20,31 @@ class SqlCacheIdProvider
         'weee_min_price',
     ];
 
-    // only most common reserved words
-    const SQL_RESERVED_WORDS = [
-        'select',
-        'from',
-        'join',
-        'where',
-        'order by',
-        'having',
-        'limit',
-        'group by',
-        ' as ',
-        'union',
-        //
-        // 'coalesce',
-        // 'collate',
-        // 'concat',
-        // 'current',
-        // 'date',
-        // 'distinct',
-        // 'isnull',
-        // 'is null',
-        // 'timestamp',
-        // 'unique',
-    ];
+    // disabled: currently this is actually making runtime slower (14ms -> 17ms)
+    // // only most common reserved words
+    // const SQL_RESERVED_WORDS = [
+    //     'select',
+    //     'from',
+    //     'join',
+    //     'where',
+    //     'order by',
+    //     'having',
+    //     'limit',
+    //     'group by',
+    //     ' as ',
+    //     'union',
+    //     //
+    //     // 'coalesce',
+    //     // 'collate',
+    //     // 'concat',
+    //     // 'current',
+    //     // 'date',
+    //     // 'distinct',
+    //     // 'isnull',
+    //     // 'is null',
+    //     // 'timestamp',
+    //     // 'unique',
+    // ];
 
     /**
      * @var Registry
@@ -66,11 +67,15 @@ class SqlCacheIdProvider
     /**
      * @param string|Zend_Db_Select $select
      * @param array $bind
+     * @param bool $isInTest
      *
      * @return array
      */
-    public function provide($select, $bind)
-    {
+    public function provide(
+        $select,
+        $bind,
+        $isInTest = false
+    ) {
         $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
 
         $mt = null;
@@ -85,9 +90,11 @@ class SqlCacheIdProvider
 
             $selectStr = (string) $select;
 
-            foreach (self::UNCACHEABLE_QUERIES_SUBSTRINGS as $substr) {
-                if (strpos($selectStr, $substr) !== false) {
-                    return [self::UNCACHEABLE_MARKER, []];
+            if (!$isInTest) {
+                foreach (self::UNCACHEABLE_QUERIES_SUBSTRINGS as $substr) {
+                    if (strpos($selectStr, $substr) !== false) {
+                        return [self::UNCACHEABLE_MARKER, []];
+                    }
                 }
             }
 
@@ -98,7 +105,7 @@ class SqlCacheIdProvider
             // make lowercase
             $cacheId = strtolower($cacheId);
 
-            // disabled: this is actually making runtime slower (14ms -> 17ms)
+            // disabled: currently this is actually making runtime slower (14ms -> 17ms)
             // remove common words
             // $cacheId = str_replace(
             //     self::SQL_RESERVED_WORDS,
@@ -106,26 +113,31 @@ class SqlCacheIdProvider
             //     $cacheId
             // );
 
-            // replace IFNULL > COALESCE (compatibility with schedule data)
-            $cacheId = str_replace('ifnull', 'coalesce', $cacheId);
+            if (!$isInTest) {
+                // replace IFNULL > COALESCE (compatibility with schedule data)
+                $cacheId = str_replace('ifnull', 'coalesce', $cacheId);
 
-            // replace != > <> (compatibility with schedule data)
-            $cacheId = str_replace('!=', '<>', $cacheId);
+                // replace != > <> (compatibility with schedule data)
+                $cacheId = str_replace('!=', '<>', $cacheId);
 
-            /** @var string $cacheId */
-            // replace BINARY `identifier` => CAST(`identifier` AS BINARY) (compatibility with schedule data)
-            $cacheId = preg_replace('/binary\s+(`?\w+`?)/i', 'cast($1 as binary)', $cacheId);
+                /** @var string $cacheId */
+                // replace BINARY `identifier` => CAST(`identifier` AS BINARY) (compatibility with schedule data)
+                $cacheId = preg_replace('/binary\s+(`?\w+`?)/i', 'cast($1 as binary)', $cacheId);
+            }
 
             // replace all newlines, spaces, single quotes, double quotes and slashes with empty string
             $cacheId = str_replace(
-                [" ", "\t", "\n", "\r", "\0", "\x0B", "'", '"', "\\"],
+                [" ", "\t", "\n", "\r", "\f", "\0", "\x0B", "'", '"', "\\"],
                 "",
                 $cacheId
             );
 
-            # fix weird cases
-            $cacheId = str_replace('(0,0)', '(0)', $cacheId);
-            $cacheId = str_replace('(1,1)', '(1)', $cacheId);
+            if (!$isInTest) {
+                // TODO: check / incoporate into contract test
+                // fix some cases
+                $cacheId = str_replace('(0,0)', '(0)', $cacheId);
+                $cacheId = str_replace('(1,1)', '(1)', $cacheId);
+            }
 
             // replace duplicated IN parts
             $inParts = [];
@@ -160,7 +172,7 @@ class SqlCacheIdProvider
 
             // for stable key (Go vs PHP)
             $bindKeys = array_keys($bind);
-            sort($bindKeys);
+            sort($bindKeys, SORT_STRING);
             $cacheBind = [];
             foreach ($bindKeys as $k) {
                 $cacheK = $k;

@@ -1,0 +1,27 @@
+{
+  "session_id": "contractsession123",
+  "cases": [
+    {
+      "name": "normalizes_sql_and_bind_order",
+      "sql": "SELECT * FROM catalog_product_entity WHERE entity_id IN (3, 2, 3, 1) AND sku = :sku",
+      "bind": {
+        ":sku": "ABC-123",
+        ":store_id": "1"
+      }
+    },
+    {
+      "name": "is_in_test_keeps_weee_min_price_hashable",
+      "sql": "SELECT weee_min_price FROM catalog_product_index_price WHERE entity_id IN (5, 5, 4)",
+      "bind": {
+        ":customer_group_id": "0"
+      }
+    },
+    {
+      "name": "integer_string_with_leading_zero",
+      "sql": "SELECT * FROM catalog_product_entity WHERE entity_id = :entity_id",
+      "bind": {
+        ":entity_id": "00123"
+      }
+    }
+  ]
+}

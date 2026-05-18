@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-// phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
 
 namespace PCODE\M2Energetic\Model\Logger;
 
-use Magento\Framework\App\ObjectManager;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Provider\BacktraceProvider;
-use PCODE\M2Energetic\Provider\CurrentProductProvider;
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use Zend_Db_Select;
 
 class QueryLogger
@@ -31,17 +26,13 @@ class QueryLogger
      */
     public function logCachedQuery($sql, $bind)
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_CACHED_QUERIES)) {
-            return;
-        }
-
-        $this->createLogDirectory();
+        $this->createLogDirectory(self::CACHED_QUERIES_LOG_FILE_TEMPLATE);
 
         $backtrace = '';
-        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE)) {
-            // BacktraceProvider is used only during collect or logging, hence ObjectManager usage
-            $backtraceProvider = ObjectManager::getInstance()->get(BacktraceProvider::class);
-            $backtrace = implode(PHP_EOL, $backtraceProvider->provide());
+        $enableBacktrace = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE);
+        if ($enableBacktrace) {
+            // BacktraceProvider is used only during collect or logging
+            $backtrace = implode(PHP_EOL, $this->getBacktraceProvider()->provide());
         }
 
         $logRecord = sprintf(
@@ -58,7 +49,7 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
-            PHP_EOL . $backtrace,
+            $enableBacktrace ? PHP_EOL . $backtrace : '',
             var_export($bind, true),
             (string) $sql
         );
@@ -78,10 +69,6 @@ EOT
      */
     public function logUncachedQuery($sql, $bind)
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
-            return;
-        }
-
         $systemEntities = null;
         $currentProductData = null;
         if ($this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
@@ -93,13 +80,11 @@ EOT
                 $storeId = $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID);
                 $productId = $this->energeticRegistry->get(RegistryMetadataInterface::PRODUCT_ID);
 
-                // SystemEntitiesProvider is used only during collect or logging, hence ObjectManager usage
-                $systemEntitiesProvider = ObjectManager::getInstance()->get(SystemEntitiesProvider::class);
-                $systemEntities = $systemEntitiesProvider->provide();
+                // SystemEntitiesProvider is used only during collect or logging
+                $systemEntities = $this->getSystemEntitiesProvider()->provide();
 
-                // CurrentProductProvider is used only during collect or logging, hence ObjectManager usage
-                $currentProductProvider = ObjectManager::getInstance()->get(CurrentProductProvider::class);
-                $currentProductData = $currentProductProvider->provide($storeId, $productId);
+                // CurrentProductProvider is used only during collect or logging
+                $currentProductData = $this->getCurrentProductProvider()->provide($storeId, $productId);
             } finally {
                 $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY, false);
             }
@@ -139,13 +124,13 @@ EOT
             ->energeticRegistry
             ->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES) ?? null;
 
-        $this->createLogDirectory();
+        $this->createLogDirectory(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE);
 
         $backtrace = '';
-        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE)) {
-            // BacktraceProvider is used only during collect or logging, hence ObjectManager usage
-            $backtraceProvider = ObjectManager::getInstance()->get(BacktraceProvider::class);
-            $backtrace = implode(PHP_EOL, $backtraceProvider->provide());
+        $enableBacktrace = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE);
+        if ($enableBacktrace) {
+            // BacktraceProvider is used only during collect or logging
+            $backtrace = implode(PHP_EOL, $this->getBacktraceProvider()->provide());
         }
 
         $logRecord = sprintf(
@@ -172,7 +157,7 @@ EOT
                         ? 'true'
                         : 'false',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
-            PHP_EOL . $backtrace,
+            $enableBacktrace ? PHP_EOL . $backtrace : '',
             var_export($bind, true),
             $sql
         );
@@ -189,13 +174,6 @@ EOT
      */
     public function clearLogs()
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
-            && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_CACHED_QUERIES)
-            || $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
-        ) {
-            return;
-        }
-
         $logFileName = $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE);
         if (file_exists($logFileName)) {
             file_put_contents($logFileName, '');
@@ -203,17 +181,6 @@ EOT
         $logFileName = $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE);
         if (file_exists($logFileName)) {
             file_put_contents($logFileName, '');
-        }
-    }
-
-    /**
-     * @return void
-     */
-    private function createLogDirectory()
-    {
-        $logFileName = $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE);
-        if (!file_exists(dirname($logFileName))) {
-            mkdir(dirname($logFileName));
         }
     }
 }

@@ -21,8 +21,7 @@ use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -31,6 +30,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class ProfileProductUrlCommand extends Command
 {
+    use DeferredDependenciesTrait;
+
     private const ARG_STORE_ID = 'store_id';
     private const ARG_PATH = 'path';
     private const OPTION_CUSTOMER_ID = 'customer-id';
@@ -79,16 +80,6 @@ class ProfileProductUrlCommand extends Command
      */
     private $eventManager;
 
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
     public function __construct(
         State $appState,
         FrontController $frontController,
@@ -98,8 +89,6 @@ class ProfileProductUrlCommand extends Command
         ConfigLoaderInterface $configLoader,
         HttpFactory $responseFactory,
         Manager $eventManager,
-        Registry $registry,
-        ConfigProvider $configProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -111,8 +100,6 @@ class ProfileProductUrlCommand extends Command
         $this->configLoader = $configLoader;
         $this->responseFactory = $responseFactory;
         $this->eventManager = $eventManager;
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
     }
 
     /**
@@ -145,7 +132,7 @@ class ProfileProductUrlCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output)
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)) {
+        if (!$this->getEnergeticConfig(ConfigMetadataInterface::IS_ENABLED)) {
             return 0;
         }
 
@@ -246,7 +233,7 @@ class ProfileProductUrlCommand extends Command
      */
     private function setIsCollect()
     {
-        $this->energeticRegistry->set(
+        $this->getEnergeticRegistry()->set(
             RegistryMetadataInterface::IS_COLLECT,
             true
         );

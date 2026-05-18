@@ -4,22 +4,21 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
-use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Locale\Resolver as LocaleResolver;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
-use PCODE\M2Energetic\Provider\CurrentProductProvider;
-use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
 
 class SetRequestAttributesOnPredispatch implements ObserverInterface
 {
+    use DeferredDependenciesTrait;
+
     const FULL_ACTION_NAME = 'catalog_product_view';
     const FORWARD_MARK = '__';
 
@@ -44,11 +43,6 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     private $localeResolver;
 
     /**
-     * @var IsColdRequestProvider
-     */
-    private $isColdRequestProvider;
-
-    /**
      * @var SessionIdProvider
      */
     private $sessionIdProvider;
@@ -58,14 +52,12 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         ConfigProvider $configProvider,
         StoreManagerInterface $storeManager,
         LocaleResolver $localeResolver,
-        IsColdRequestProvider $isColdRequestProvider,
         SessionIdProvider $sessionIdProvider
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
         $this->storeManager = $storeManager;
         $this->localeResolver = $localeResolver;
-        $this->isColdRequestProvider = $isColdRequestProvider;
         $this->sessionIdProvider = $sessionIdProvider;
     }
 
@@ -132,13 +124,8 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $productId = $params['id'];
         $storeId = (int) $this->storeManager->getStore()->getId();
 
-        // CurrentProductProvider is used only during collect or logging, hence ObjectManager usage
-        $currentProductProvider = ObjectManager::getInstance()->get(CurrentProductProvider::class);
-        $currentProductData = $currentProductProvider->provide($storeId, $productId);
-
-        // CurrentCustomerProvider is used only during collect, hence ObjectManager usage
-        $currentCustomerProvider = ObjectManager::getInstance()->get(CurrentCustomerProvider::class);
-        $currentCustomerData = $currentCustomerProvider->provide();
+        // CurrentCustomerProvider is used only during collect
+        $currentCustomerData = $this->getCurrentCustomerProvider()->provide();
 
         $requestAttributes = [
             'session_id' => $this->sessionIdProvider->provide(),
@@ -153,9 +140,11 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             'uri' => $request->getUri()->getPath(),
             'full_action_name' => $fullActionName,
             'params' => $params,
-            'is_cold_request' => $this->isColdRequestProvider->provide($productId),
+            // IsColdRequestProvider is used only during collect
+            'is_cold_request' => $this->getIsColdRequestProvider()->provide($productId),
             // TODO: maybe some other request attributes, like accept-language headers?
-            'current_product' => $currentProductData,
+            // CurrentProductProvider is used only during collect or logging
+            'current_product' => $this->getCurrentProductProvider()->provide($storeId, $productId),
         ];
         $this->energeticRegistry->set(
             RegistryMetadataInterface::REQUEST_ATTRIBUTES,

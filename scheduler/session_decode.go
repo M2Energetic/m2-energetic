@@ -11,6 +11,10 @@ func parsePHPSessionValues(data []byte) (map[string][]byte, error) {
 	values := map[string][]byte{}
 	offset := 0
 	for offset < len(data) {
+		if isASCIIWhitespaceOnly(data[offset:]) {
+			break
+		}
+
 		separator := bytes.IndexByte(data[offset:], '|')
 		if separator < 0 {
 			return nil, fmt.Errorf("invalid php session data near offset %d", offset)
@@ -29,6 +33,21 @@ func parsePHPSessionValues(data []byte) (map[string][]byte, error) {
 	}
 
 	return values, nil
+}
+
+func isASCIIWhitespaceOnly(data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	for _, b := range data {
+		switch b {
+		case ' ', '\t', '\n', '\r', '\v', '\f':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func scanPHPSerializedValue(data []byte, offset int) (int, error) {

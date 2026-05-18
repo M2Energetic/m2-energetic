@@ -3,11 +3,9 @@
 declare(strict_types=1);
 
 // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-// phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
 
 namespace PCODE\M2Energetic\Model\Logger;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
@@ -23,16 +21,12 @@ class StatsLogger
      */
     public function log()
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS)) {
-            return;
-        }
-
         $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
 
         $this->updateCacheRequestRatio($stats);
         $this->updateIsSchedulerOff($stats);
 
-        $this->createLogDirectory();
+        $this->createLogDirectory(self::LOG_FILE_TEMPLATE);
 
         $logRecord = sprintf(
             <<<EOT
@@ -94,16 +88,5 @@ EOT
         $stats[StatsMetadataInterface::IS_SCHEDULER_OFF] = $this->energeticRegistry->get(
             RegistryMetadataInterface::IS_SCHEDULER_OFF
         ) ? true : false;
-    }
-
-    /**
-     * @return void
-     */
-    private function createLogDirectory()
-    {
-        $logFileName = $this->getLogFileName(self::LOG_FILE_TEMPLATE);
-        if (!file_exists(dirname($logFileName))) {
-            mkdir(dirname($logFileName));
-        }
     }
 }

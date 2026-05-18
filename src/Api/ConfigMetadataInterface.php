@@ -25,4 +25,5 @@ interface ConfigMetadataInterface
     const IS_LOG_ENABLE_BACKTRACE = 'is_log_enable_backtrace';
     const LOG_BACKTRACE_DEPTH = 'log_backtrace_depth';
     const IS_LOG_PER_SESSION = 'is_log_per_session';
+    const BACKEND_FRONT_NAME = 'backend_front_name';
 }

@@ -10,7 +10,7 @@ import (
 func TestSystemEntitiesProviderProvide(t *testing.T) {
 	db, state := openQuerySequenceTestDB(t, []querySequenceTestQuery{
 		{
-			query: "SELECT entity_type_id, attribute_code, attribute_id FROM `mage_eav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?)",
+			query: "SELECT entity_type_id, attribute_code, attribute_id FROM `mage_eav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",
 			args: []driver.Value{
 				int64(systemEntityTypeIDCategory),
 				int64(systemEntityTypeIDProduct),
@@ -30,7 +30,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type",
+			query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			args:  []driver.Value{int64(systemEntityTypeIDProduct)},
 			columns: []string{
 				"backend_type",
@@ -43,7 +43,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type",
+			query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			args:  []driver.Value{int64(systemEntityTypeIDProduct), systemProductAttributeCodePrice},
 			columns: []string{
 				"backend_type",
