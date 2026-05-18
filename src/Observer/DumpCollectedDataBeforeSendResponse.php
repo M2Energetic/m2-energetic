@@ -101,13 +101,17 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         }
 
         // DBSchemaProvider is used only during collect
+        // pull it from deferred dependencies
         $dbSchemaProvider = $this->getDBSchemaProvider();
 
         $yamlDumpArgs = [
             [
                 'request_attributes' => $requestAttributes,
+
                 // SystemEntitiesProvider is used only during collect or logging
+                // pull it from deferred dependencies
                 'system_entities' => $this->getSystemEntitiesProvider()->provide(),
+
                 'collected_queries' => $collectedQueriesYaml,
                 'db_schema' => [
                     'tables_columns' => $dbSchemaProvider->getTablesColumns(),

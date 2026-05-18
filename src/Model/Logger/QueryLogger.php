@@ -32,6 +32,7 @@ class QueryLogger
         $enableBacktrace = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE);
         if ($enableBacktrace) {
             // BacktraceProvider is used only during collect or logging
+            // pull it from deferred dependencies
             $backtrace = implode(PHP_EOL, $this->getBacktraceProvider()->provide());
         }
 
@@ -81,9 +82,11 @@ EOT
                 $productId = $this->energeticRegistry->get(RegistryMetadataInterface::PRODUCT_ID);
 
                 // SystemEntitiesProvider is used only during collect or logging
+                // pull it from deferred dependencies
                 $systemEntities = $this->getSystemEntitiesProvider()->provide();
 
                 // CurrentProductProvider is used only during collect or logging
+                // pull it from deferred dependencies
                 $currentProductData = $this->getCurrentProductProvider()->provide($storeId, $productId);
             } finally {
                 $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY, false);
@@ -130,6 +133,7 @@ EOT
         $enableBacktrace = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE);
         if ($enableBacktrace) {
             // BacktraceProvider is used only during collect or logging
+            // pull it from deferred dependencies
             $backtrace = implode(PHP_EOL, $this->getBacktraceProvider()->provide());
         }
 

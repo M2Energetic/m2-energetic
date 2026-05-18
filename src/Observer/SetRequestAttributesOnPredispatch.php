@@ -125,6 +125,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $storeId = (int) $this->storeManager->getStore()->getId();
 
         // CurrentCustomerProvider is used only during collect
+        // pull it from deferred dependencies
         $currentCustomerData = $this->getCurrentCustomerProvider()->provide();
 
         $requestAttributes = [
@@ -140,10 +141,14 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             'uri' => $request->getUri()->getPath(),
             'full_action_name' => $fullActionName,
             'params' => $params,
+
             // IsColdRequestProvider is used only during collect
+            // pull it from deferred dependencies
             'is_cold_request' => $this->getIsColdRequestProvider()->provide($productId),
             // TODO: maybe some other request attributes, like accept-language headers?
+
             // CurrentProductProvider is used only during collect or logging
+            // pull it from deferred dependencies
             'current_product' => $this->getCurrentProductProvider()->provide($storeId, $productId),
         ];
         $this->energeticRegistry->set(

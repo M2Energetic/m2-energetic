@@ -309,6 +309,7 @@ SQL
             )
         ) {
             // QueryLogger is used only during logging
+            // pull it from deferred dependencies
             $this->getQueryLogger()->clearLogs();
         }
 
@@ -316,6 +317,7 @@ SQL
             && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
         ) {
             // TriggerTimeLogger is used only during logging
+            // pull it from deferred dependencies
             $this->getTriggerTimeLogger()->clearLogs();
         }
     }

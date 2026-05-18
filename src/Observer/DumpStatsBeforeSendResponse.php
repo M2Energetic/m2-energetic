@@ -63,6 +63,7 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
 
         if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS)) {
             // StatsLogger is used only during logging
+            // pull it from deferred dependencies
             $this->getStatsLogger()->log();
         }
     }

@@ -124,7 +124,9 @@ class QueryCollector
             'result_type' => $resultType,
             'result_length' => $resultLength,
             'result' => $result,
+
             // BacktraceProvider is used only during collect or logging
+            // pull it from deferred dependencies
             'trace' => $this->getBacktraceProvider()->provide(),
         ];
 
@@ -243,6 +245,7 @@ class QueryCollector
         }
 
         // IsHtmlProvider is used only during collect
+        // pull it from deferred dependencies
         if (!is_string($value) || !$this->getIsHtmlProvider()->provide($value)) {
             return $value;
         }

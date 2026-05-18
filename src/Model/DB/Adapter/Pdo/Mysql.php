@@ -265,6 +265,7 @@ class Mysql extends CoreMysql
             );
 
             // QueryCollector is used only during collect
+            // pull it from deferred dependencies
             $this->getQueryCollector()->execute(
                 $sql,
                 $bind,
@@ -313,6 +314,7 @@ class Mysql extends CoreMysql
             if ($this->energeticRegistry->has(RegistryMetadataInterface::SESSION_ID)) {
                 if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_CACHED_QUERIES)) {
                     // QueryLogger is used only during logging
+                    // pull it from deferred dependencies
                     $this->getQueryLogger()->logCachedQuery($sql, $bind);
                 }
             }
@@ -332,6 +334,7 @@ class Mysql extends CoreMysql
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
                 // QueryLogger is used only during logging
+                // pull it from deferred dependencies
                 $this->getQueryLogger()->logUncachedQuery($sql, $bind);
             }
         }
@@ -339,7 +342,9 @@ class Mysql extends CoreMysql
         if ($this->energeticRegistry->has(RegistryMetadataInterface::TRIGGER_TIME)) {
             /** @var bool $ttWasCached */
             /** @var float $tt */
+
             // TriggerTimeLogger is used only during logging
+            // pull it from deferred dependencies
             $this->getTriggerTimeLogger()->log(
                 $cacheId,
                 $ttWasCached,
