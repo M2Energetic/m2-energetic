@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Observer;
 
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
@@ -15,8 +16,6 @@ use PCODE\M2Energetic\Provider\ConfigProvider;
 class DumpStatsBeforeSendResponse implements ObserverInterface
 {
     use DeferredDependenciesTrait;
-
-    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var Registry
@@ -56,7 +55,11 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             ->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES) ?? null;
 
         if (!$requestAttributes
-            || $requestAttributes['full_action_name'] !== self::FULL_ACTION_NAME
+            || !in_array(
+                $requestAttributes['full_action_name'],
+                CollectMetadataInterface::SUPPORTED_FULL_ACTION_NAMES,
+                true
+            )
         ) {
             return;
         }

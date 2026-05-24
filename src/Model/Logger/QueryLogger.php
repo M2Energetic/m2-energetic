@@ -56,6 +56,7 @@ EOT
             (string) $sql
         );
 
+        // TODO: rewrite using Filesystem
         file_put_contents(
             $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL,
@@ -167,6 +168,7 @@ EOT
             $sql
         );
 
+        // TODO: rewrite using Filesystem
         file_put_contents(
             $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL,
@@ -179,6 +181,7 @@ EOT
      */
     public function clearLogs()
     {
+        // TODO: rewrite using Filesystem
         $logFileName = $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE);
         if (file_exists($logFileName)) {
             file_put_contents($logFileName, '');

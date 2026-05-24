@@ -145,6 +145,7 @@ class UrlRequesterService
     /**
      * @param int $storeId
      * @param string $path
+     * @param string $fullActionName
      * @param int|null $customerId
      * @param bool $isColdRequest
      * @param bool $isInternalRefresh
@@ -154,11 +155,13 @@ class UrlRequesterService
     public function execute(
         $storeId,
         $path,
+        $fullActionName,
         $customerId = null,
         $isColdRequest = false,
         $isInternalRefresh = false
     ) {
-        $this->setIsCollect();
+        $this->setIsCollect($fullActionName);
+
         if ($isInternalRefresh) {
             $this->energeticRegistry->set(RegistryMetadataInterface::IS_INTERNAL_REFRESH, true);
         }
@@ -183,6 +186,7 @@ class UrlRequesterService
                 $isColdRequest ?
                     $this->homePageUrlProvider->provide($storeId)
                     : $path,
+                $fullActionName,
                 $customerId
             );
         }
@@ -291,13 +295,19 @@ class UrlRequesterService
     }
 
     /**
+     * @param string $fullActionName
+     *
      * @return void
      */
-    private function setIsCollect()
+    private function setIsCollect($fullActionName)
     {
         $this->energeticRegistry->set(
             RegistryMetadataInterface::IS_COLLECT,
             true
+        );
+        $this->energeticRegistry->set(
+            RegistryMetadataInterface::COLLECT_FULL_ACTION_NAME,
+            $fullActionName
         );
     }
 
@@ -333,6 +343,7 @@ class UrlRequesterService
     /**
      * @param int $storeId
      * @param string $path
+     * @param string $fullActionName
      * @param int|null $customerId
      *
      * @return void
@@ -340,11 +351,13 @@ class UrlRequesterService
     private function internalRefresh(
         $storeId,
         $path,
+        $fullActionName,
         $customerId
     ) {
         $this->urlFetcherService->execute(
             $storeId,
             $path,
+            $fullActionName,
             $customerId,
             false,
             self::INTERNAL_REFRESH_PROCESS_TIMEOUT,

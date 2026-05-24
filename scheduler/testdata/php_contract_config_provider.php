@@ -38,7 +38,7 @@ final class M2EnergeticContractConfigProvider extends ConfigProvider
             ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => 12,
             ConfigMetadataInterface::IS_LOG_PER_SESSION => false,
             ConfigMetadataInterface::BACKEND_FRONT_NAME => 'admin',
-            ConfigMetadataInterface::PRODUCT_METADATA => [],
+            ConfigMetadataInterface::MAGENTO_METADATA => [],
             ConfigMetadataInterface::CACHE_TYPES => [],
         ];
 

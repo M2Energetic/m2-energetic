@@ -9,6 +9,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
@@ -24,8 +25,6 @@ class Trigger
 {
     use DeferredDependenciesTrait;
     use StatsTrait;
-
-    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var RequestInterface
@@ -177,7 +176,7 @@ class Trigger
             $payload = $this->generatePayload(
                 $uri,
                 $store,
-                self::FULL_ACTION_NAME,
+                CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
                 $currentProductId
             );
             $this->sendPayload($payload);

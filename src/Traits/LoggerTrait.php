@@ -66,6 +66,7 @@ trait LoggerTrait
      */
     private function createLogDirectory($logFileTemplate)
     {
+        // TODO: rewrite using Filesystem
         $logFileName = $this->getLogFileName($logFileTemplate);
         if (!file_exists(dirname($logFileName))) {
             // create directory structure down to the log file

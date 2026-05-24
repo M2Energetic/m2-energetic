@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Traits;
 
-use PCODE\M2Energetic\Api\ConstMetadataInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
 
 trait SqlTrait
 {
@@ -28,7 +28,7 @@ trait SqlTrait
         $sqlStrLower = strtolower($sqlStr);
 
         if (!$isInTest) {
-            foreach (ConstMetadataInterface::UNOPTIMIZABLE_SQL_SUBSTRINGS as $substr) {
+            foreach (CollectMetadataInterface::UNOPTIMIZABLE_SQL_SUBSTRINGS as $substr) {
                 if (strpos($sqlStrLower, $substr) !== false) {
                     return false;
                 }

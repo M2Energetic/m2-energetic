@@ -78,10 +78,16 @@ class CurrentProductProvider
         if (null === $this->cache) {
             $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
             try {
+                $baseData = $this->getBaseData($productId);
                 $categoriesPaths = $this->getCategoriesPaths($storeId, $productId);
                 $this->cache = [
                     'entity_id' => $productId,
-                    'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend($productId),
+                    'product_type' => $baseData['type_id'],
+                    'sku' => $baseData['sku'],
+                    'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend(
+                        $productId,
+                        $baseData['attribute_set_id']
+                    ),
                     'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
                         0,
                         SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
@@ -104,14 +110,17 @@ class CurrentProductProvider
      *
      * @return array
      */
-    private function getAttributesIdsPerBackend($productId)
+    private function getBaseData($productId)
     {
         $connection = $this->resourceConnection->getConnection();
 
         $sql = strtr(
             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
             <<<SQL
-                SELECT attribute_set_id
+                SELECT
+                    attribute_set_id,
+                    type_id,
+                    sku
                 FROM {catalog_product_entity_table}
                 WHERE entity_id = {entity_id}
 SQL
@@ -122,9 +131,55 @@ SQL
                 '{entity_id}' => $productId,
             ]
         );
-        $attributeSetId = (int) $connection->fetchOne(
+        // TODO: remove
+        // $attributeSetId = (int) $connection->fetchOne(
+        //     $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        // );
+
+        $result = $connection->fetchRow(
             $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
         );
+        // TODO: remove
+        // $result = [];
+        // foreach ($data as $row) {
+        //     $result[$row['backend_type']] = array_filter(
+        //         explode(',', $row['attribute_ids'])
+        //     );
+        // }
+
+        // return $result;
+
+        return $result;
+    }
+
+    /**
+     * @param int $productId
+     * @param int $attributeSetId
+     *
+     * @return array
+     */
+    private function getAttributesIdsPerBackend($productId, $attributeSetId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        // TODO: remove
+//         $sql = strtr(
+//             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+//             <<<SQL
+//                 SELECT attribute_set_id
+//                 FROM {catalog_product_entity_table}
+//                 WHERE entity_id = {entity_id}
+// SQL
+//             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+//             ,
+//             [
+//                 '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
+//                 '{entity_id}' => $productId,
+//             ]
+//         );
+//         $attributeSetId = (int) $connection->fetchOne(
+//             $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+//         );
 
         $sql = strtr(
             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql

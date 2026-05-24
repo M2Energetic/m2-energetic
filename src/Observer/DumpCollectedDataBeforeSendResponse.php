@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Observer;
 
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
@@ -20,8 +21,6 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 {
     use DeferredDependenciesTrait;
     use StatsTrait;
-
-    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var Registry
@@ -66,10 +65,14 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         $requestAttributes = $this
             ->energeticRegistry
             ->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES) ?? null;
+        if (!$requestAttributes) {
+            return;
+        }
 
-        if (!$requestAttributes
-            || $requestAttributes['full_action_name'] !== self::FULL_ACTION_NAME
-        ) {
+        $collectFullActionName = $this
+            ->energeticRegistry
+            ->get(RegistryMetadataInterface::COLLECT_FULL_ACTION_NAME);
+        if ($requestAttributes['full_action_name'] !== $collectFullActionName) {
             return;
         }
 
@@ -82,7 +85,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         }
 
         // mark end of stats gathering during collect,
-        // because next we will do our queries (to gather DB schema)
+        // next we will do our own queries (to get DB schema)
         // and those queries should not be counted in stats
         $this->doneStats();
 
@@ -91,25 +94,24 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             $requestAttributes
         );
 
-        $uri = $requestAttributes['uri'];
-        $uri = substr($uri, 1);
-
-        # strip path, leave only last part
-        $uri = explode('/', $uri);
-        $uri = end($uri);
-        if (!$uri) {
-            $uri = $requestAttributes['current_product']['entity_id'];
-        }
-
         $fileNameSuffix = '';
         $isColdRequest = $requestAttributes['is_cold_request'];
         if ($isColdRequest) {
             $fileNameSuffix = '_cold';
         }
 
-        $fileName = "/input_$uri$fileNameSuffix.yaml";
+        $fileName = sprintf(
+            '%s/%s/%s/%s%s.yaml',
+            CollectMetadataInterface::OUTPUT_DIRECTORY,
+            $collectFullActionName,
+            $requestAttributes['current_product']['product_type'],
+            $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',
+            $fileNameSuffix
+        );
 
-        file_put_contents(BP.$fileName, $yaml);
+        // Filesystem is used only during collect
+        // pull it from deferred dependencies
+        $this->getFilesystem()->saveVarFile($fileName, $yaml);
     }
 
     /**

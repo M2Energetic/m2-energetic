@@ -94,19 +94,17 @@ class ConfigProvider
 
     /**
      * @param string $key
-     * @param bool $isForCollect
      *
      * @return mixed
      */
-    public function getConfig(
-        $key,
-        $isForCollect = false
-    ) {
+    public function getConfig($key)
+    {
         if (null === $this->cachedConfig) {
-            $this->ensureOwnedStatsData();
-
             $mt = microtime(true);
             try {
+                $isCollect = $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
+
+                $this->ensureOwnedStatsData();
                 $this->ensureRedis();
 
                 $cachedConfig = [
@@ -127,12 +125,12 @@ class ConfigProvider
                     ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
                 ];
 
-                if ($isForCollect) {
+                if ($isCollect) {
                     // some config entries are only needed during collect
                     $cachedConfig = array_merge(
                         $cachedConfig,
                         [
-                            ConfigMetadataInterface::PRODUCT_METADATA => $this->getProductMetadata(),
+                            ConfigMetadataInterface::MAGENTO_METADATA => $this->getMagentoMetadata(),
                             ConfigMetadataInterface::CACHE_TYPES => $this->getCacheTypes(),
                         ]
                     );
@@ -142,7 +140,7 @@ class ConfigProvider
 
             } finally {
                 if ($this->cachedConfig[ConfigMetadataInterface::IS_LOG_STATS]
-                    || $isForCollect
+                    || $isCollect
                 ) {
                     $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                     $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
@@ -360,7 +358,7 @@ class ConfigProvider
     /**
      * @return array
      */
-    private function getProductMetadata()
+    private function getMagentoMetadata()
     {
         return [
             'name' => $this->productMetadata->getName(),

@@ -26,6 +26,6 @@ interface ConfigMetadataInterface
     public const LOG_BACKTRACE_DEPTH = 'log_backtrace_depth';
     public const IS_LOG_PER_SESSION = 'is_log_per_session';
     public const BACKEND_FRONT_NAME = 'backend_front_name';
-    public const PRODUCT_METADATA = 'product_metadata';
+    public const MAGENTO_METADATA = 'magento_metadata';
     public const CACHE_TYPES = 'cache_types';
 }

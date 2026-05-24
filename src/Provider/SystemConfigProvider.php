@@ -49,8 +49,8 @@ class SystemConfigProvider
     {
         if (null === $this->cache) {
             $this->cache = [
-                'product_metadata' => $this->energeticConfigProvider->getConfig(
-                    ConfigMetadataInterface::PRODUCT_METADATA
+                'magento_metadata' => $this->energeticConfigProvider->getConfig(
+                    ConfigMetadataInterface::MAGENTO_METADATA
                 ),
                 'cache_types' => $this->energeticConfigProvider->getConfig(
                     ConfigMetadataInterface::CACHE_TYPES

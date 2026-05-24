@@ -17,6 +17,7 @@ class UrlRequesterCommand extends Command
     public const COMMAND_NAME = 'energetic:url-requester';
     private const ARG_STORE_ID = 'store_id';
     private const ARG_PATH = 'path';
+    private const ARG_FULL_ACTION_NAME = 'full_action_name';
     public const OPTION_CUSTOMER_ID = 'customer-id';
     public const OPTION_COLD_REQUEST = 'cold-request';
     public const OPTION_INTERNAL_REFRESH = 'internal-refresh';
@@ -48,27 +49,28 @@ class UrlRequesterCommand extends Command
             InputArgument::REQUIRED,
             'Store ID, e.g. 2'
         );
-
         $this->addArgument(
             self::ARG_PATH,
             InputArgument::REQUIRED,
             'Request path, e.g. /my-product.html'
         );
-
+        $this->addArgument(
+            self::ARG_FULL_ACTION_NAME,
+            InputArgument::REQUIRED,
+            'Full action name, e.g. catalog_product_view'
+        );
         $this->addOption(
             self::OPTION_CUSTOMER_ID,
             null,
             InputOption::VALUE_REQUIRED,
             'Customer ID to emulate as logged in before dispatching the frontend request'
         );
-
         $this->addOption(
             self::OPTION_COLD_REQUEST,
             null,
             InputOption::VALUE_NONE,
             'Do cold request'
         );
-
         $this->addOption(
             self::OPTION_INTERNAL_REFRESH,
             null,
@@ -87,6 +89,7 @@ class UrlRequesterCommand extends Command
     {
         $storeId = (int) $input->getArgument(self::ARG_STORE_ID);
         $path = $input->getArgument(self::ARG_PATH);
+        $fullActionName = $input->getArgument(self::ARG_FULL_ACTION_NAME);
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
         $isColdRequest = $input->getOption(self::OPTION_COLD_REQUEST);
         $isInternalRefresh = $input->getOption(self::OPTION_INTERNAL_REFRESH);
@@ -99,6 +102,7 @@ class UrlRequesterCommand extends Command
         $result = $this->urlRequesterService->execute(
             $storeId,
             $path,
+            $fullActionName,
             $customerId,
             $isColdRequest,
             $isInternalRefresh

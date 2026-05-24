@@ -42,6 +42,7 @@ EOT
             var_export($stats, true)
         );
 
+        // TODO: rewrite using Filesystem
         file_put_contents(
             $this->getLogFileName(self::LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL,

@@ -8,6 +8,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Locale\Resolver as LocaleResolver;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
@@ -19,7 +20,6 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
 {
     use DeferredDependenciesTrait;
 
-    private const FULL_ACTION_NAME = 'catalog_product_view';
     private const FORWARD_MARK = '__';
 
     /**
@@ -78,7 +78,11 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             return;
         }
 
-        if (self::FULL_ACTION_NAME !== $fullActionName) {
+        if (!in_array(
+            $fullActionName,
+            CollectMetadataInterface::SUPPORTED_FULL_ACTION_NAMES,
+            true
+        )) {
             return;
         }
 

@@ -56,6 +56,7 @@ EOT
             (string) $sql
         );
 
+        // TODO: rewrite using Filesystem
         file_put_contents(
             $this->getLogFileName(self::LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL,
@@ -68,6 +69,7 @@ EOT
      */
     public function clearLogs()
     {
+        // TODO: rewrite using Filesystem
         $logFileName = $this->getLogFileName(self::LOG_FILE_TEMPLATE);
         if (file_exists($logFileName)) {
             file_put_contents($logFileName, '');

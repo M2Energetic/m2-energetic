@@ -32,6 +32,7 @@ class UrlFetcherService
     /**
      * @param int $storeId
      * @param string $path
+     * @param string $fullActionName
      * @param int|null $customerId
      * @param bool $isColdRequest
      * @param int $processTimeout
@@ -42,6 +43,7 @@ class UrlFetcherService
     public function execute(
         $storeId,
         $path,
+        $fullActionName,
         $customerId,
         $isColdRequest = false,
         $processTimeout = self::PROCESS_TIMEOUT,
@@ -55,6 +57,7 @@ class UrlFetcherService
             UrlRequesterCommand::COMMAND_NAME,
             (string) (int) $storeId,
             $path,
+            $fullActionName,
         ];
         if (null !== $customerId) {
             $command[] = '--' . UrlRequesterCommand::OPTION_CUSTOMER_ID;

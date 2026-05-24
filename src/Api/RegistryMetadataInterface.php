@@ -12,6 +12,7 @@ interface RegistryMetadataInterface
     public const COLLECTED_QUERIES = 'collected_queries';
     public const BLACKLISTED_TABLES = 'blacklisted_tables';
     public const IS_COLLECT = 'is_collect';
+    public const COLLECT_FULL_ACTION_NAME = 'collect_full_action_name';
     public const IS_INTERNAL_REFRESH = 'is_internal_refresh';
     public const SESSION_ID = 'session_id';
     public const URI = 'uri';

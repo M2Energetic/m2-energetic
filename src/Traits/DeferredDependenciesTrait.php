@@ -8,6 +8,7 @@ use Magento\Framework\App\ObjectManager;
 use PCODE\M2Energetic\Model\Logger\QueryLogger;
 use PCODE\M2Energetic\Model\Logger\StatsLogger;
 use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
+use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
@@ -80,6 +81,11 @@ trait DeferredDependenciesTrait
      * @var BacktraceProvider
      */
     private $backtraceProvider;
+
+    /**
+     * @var Filesystem
+     */
+    private $filesystem;
 
     /**
      * @return QueryLogger
@@ -236,5 +242,18 @@ trait DeferredDependenciesTrait
         }
 
         return $this->backtraceProvider;
+    }
+
+    /**
+     * @return Filesystem
+     */
+    private function getFilesystem()
+    {
+        if (null === $this->filesystem) {
+            $this->filesystem = ObjectManager::getInstance()
+                ->get(Filesystem::class);
+        }
+
+        return $this->filesystem;
     }
 }
