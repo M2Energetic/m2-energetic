@@ -23,7 +23,7 @@ class UrlFetcherService
 
     public function __construct(
         DirectoryList $directoryList,
-        ProcessCreatorService $processCreatorService,
+        ProcessCreatorService $processCreatorService
     ) {
         $this->directoryList = $directoryList;
         $this->processCreatorService = $processCreatorService;

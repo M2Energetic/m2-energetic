@@ -124,7 +124,7 @@ class UrlRequesterService
         EnergeticSessionIdProvider $energeticSessionIdProvider,
         HomePageUrlProvider $homePageUrlProvider,
         FlushCachesService $flushCachesService,
-        UrlFetcherService $urlFetcherService,
+        UrlFetcherService $urlFetcherService
     ) {
         $this->appState = $appState;
         $this->frontController = $frontController;
