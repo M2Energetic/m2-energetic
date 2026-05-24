@@ -19,7 +19,7 @@ class CollectSamplesCommand extends Command
 {
     private const COMMAND_NAME = 'energetic:collect-samples';
     private const ARGUMENT_FULL_ACTION_NAME = 'full_action_name';
-    private const OPTION_STORE_ID = 'store_id';
+    private const OPTION_STORE_ID = 'store-id';
     private const OPTION_PATH = 'path';
     private const OPTION_CUSTOMER_ID = 'customer-id';
 
