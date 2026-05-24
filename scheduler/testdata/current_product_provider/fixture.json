@@ -5,7 +5,9 @@
   "catalog_product_entity": [
     {
       "entity_id": 1234,
-      "attribute_set_id": 4
+      "attribute_set_id": 4,
+      "type_id": "simple",
+      "sku": "test-product-1234"
     }
   ],
   "eav_attribute": [

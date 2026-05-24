@@ -15,6 +15,14 @@ import (
 func TestCurrentProductProviderProvide(t *testing.T) {
 	db, state := test_utils.OpenQuerySequenceTestDB(t, []test_utils.QuerySequenceTestQuery{
 		{
+			Query:   "SELECT attribute_set_id, type_id, sku FROM `mage_catalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			Args:    []driver.Value{int64(1234)},
+			Columns: []string{"attribute_set_id", "type_id", "sku"},
+			Rows: [][]driver.Value{
+				{int64(4), "simple", "test-product-1234"},
+			},
+		},
+		{
 			Query:   "SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `mage_catalog_category_product` WHERE product_id = ? -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(1234)},
 			Columns: []string{"category_ids"},
@@ -37,14 +45,6 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			Columns: []string{"root_category_id"},
 			Rows: [][]driver.Value{
 				{int64(2)},
-			},
-		},
-		{
-			Query:   "SELECT attribute_set_id FROM `mage_catalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
-			Args:    []driver.Value{int64(1234)},
-			Columns: []string{"attribute_set_id"},
-			Rows: [][]driver.Value{
-				{int64(4)},
 			},
 		},
 		{
@@ -91,7 +91,9 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 	}
 
 	expected := CurrentProductData{
-		EntityID: 1234,
+		EntityID:    1234,
+		ProductType: "simple",
+		SKU:         "test-product-1234",
 		AttributesIDsPerBackend: map[string][]string{
 			"decimal": {"77", "78"},
 			"int":     {"83", "97"},

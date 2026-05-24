@@ -23,10 +23,18 @@ type CurrentProductProvider struct {
 
 type CurrentProductData struct {
 	EntityID                      int64               `json:"entity_id"`
+	ProductType                   string              `json:"product_type"`
+	SKU                           string              `json:"sku"`
 	AttributesIDsPerBackend       map[string][]string `json:"attributes_ids_per_backend"`
 	ManufacturerAttributeOptionID int64               `json:"manufacturer_attribute_option_id"`
 	CategoriesIDs                 []int64             `json:"categories_ids"`
 	CategoriesPaths               map[int64][]string  `json:"categories_paths"`
+}
+
+type currentProductBaseData struct {
+	AttributeSetID int64
+	ProductType    string
+	SKU            string
 }
 
 func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int64, productID int64) (CurrentProductData, error) {
@@ -37,11 +45,15 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 		return *provider.cache, nil
 	}
 
+	baseData, err := provider.getBaseData(ctx, productID)
+	if err != nil {
+		return CurrentProductData{}, err
+	}
 	categoriesIDs, categoriesPaths, err := provider.getCategoriesPaths(ctx, storeID, productID)
 	if err != nil {
 		return CurrentProductData{}, err
 	}
-	attributesIDsPerBackend, err := provider.getAttributesIDsPerBackend(ctx, productID)
+	attributesIDsPerBackend, err := provider.getAttributesIDsPerBackend(ctx, baseData.AttributeSetID)
 	if err != nil {
 		return CurrentProductData{}, err
 	}
@@ -57,6 +69,8 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 
 	data := CurrentProductData{
 		EntityID:                      productID,
+		ProductType:                   baseData.ProductType,
+		SKU:                           baseData.SKU,
 		AttributesIDsPerBackend:       attributesIDsPerBackend,
 		ManufacturerAttributeOptionID: manufacturerAttributeOptionID,
 		CategoriesIDs:                 categoriesIDs,
@@ -128,27 +142,45 @@ func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map
 	return nil
 }
 
-func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.Context, productID int64) (map[string][]string, error) {
+func (provider *CurrentProductProvider) getBaseData(ctx context.Context, productID int64) (currentProductBaseData, error) {
 	catalogProductEntityTable, err := magento_utils.MagentoTableName(provider.TablePrefix, "catalog_product_entity")
 	if err != nil {
-		return nil, err
+		return currentProductBaseData{}, err
 	}
 
-	var attributeSetID int64
+	var attributeSetID sql.NullInt64
+	var productType sql.NullString
+	var sku sql.NullString
 	err = provider.DB.QueryRowContext(
 		ctx,
 		fmt.Sprintf(
-			"SELECT attribute_set_id FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			"SELECT attribute_set_id, type_id, sku FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 			catalogProductEntityTable,
 		),
 		productID,
-	).Scan(&attributeSetID)
+	).Scan(&attributeSetID, &productType, &sku)
 	if errors.Is(err, sql.ErrNoRows) {
-		attributeSetID = 0
-	} else if err != nil {
-		return nil, err
+		return currentProductBaseData{}, nil
+	}
+	if err != nil {
+		return currentProductBaseData{}, err
 	}
 
+	result := currentProductBaseData{}
+	if attributeSetID.Valid {
+		result.AttributeSetID = attributeSetID.Int64
+	}
+	if productType.Valid {
+		result.ProductType = productType.String
+	}
+	if sku.Valid {
+		result.SKU = sku.String
+	}
+
+	return result, nil
+}
+
+func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.Context, attributeSetID int64) (map[string][]string, error) {
 	eavEntityAttributeTable, err := magento_utils.MagentoTableName(provider.TablePrefix, "eav_entity_attribute")
 	if err != nil {
 		return nil, err

@@ -91,8 +91,10 @@ type currentProductProviderFixture struct {
 }
 
 type currentProductFixtureProductEntity struct {
-	EntityID       int64 `json:"entity_id"`
-	AttributeSetID int64 `json:"attribute_set_id"`
+	EntityID       int64  `json:"entity_id"`
+	AttributeSetID int64  `json:"attribute_set_id"`
+	TypeID         string `json:"type_id"`
+	SKU            string `json:"sku"`
 }
 
 type currentProductFixtureEAVEntityAttribute struct {
@@ -148,6 +150,15 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []test_
 	queries := []test_utils.QuerySequenceTestQuery{
 		{
 			Query: fmt.Sprintf(
+				"SELECT attribute_set_id, type_id, sku FROM `%scatalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+				fixture.TablePrefix,
+			),
+			Args:    []driver.Value{fixture.ProductID},
+			Columns: []string{"attribute_set_id", "type_id", "sku"},
+			Rows:    currentProductFixtureBaseDataRows(fixture),
+		},
+		{
+			Query: fmt.Sprintf(
 				"SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `%scatalog_category_product` WHERE product_id = ? -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
 			),
@@ -188,15 +199,6 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []test_
 			Args:    []driver.Value{fixture.StoreID},
 			Columns: []string{"root_category_id"},
 			Rows:    currentProductFixtureRootCategoryRows(fixture),
-		},
-		test_utils.QuerySequenceTestQuery{
-			Query: fmt.Sprintf(
-				"SELECT attribute_set_id FROM `%scatalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-			),
-			Args:    []driver.Value{fixture.ProductID},
-			Columns: []string{"attribute_set_id"},
-			Rows:    currentProductFixtureAttributeSetRows(fixture),
 		},
 		test_utils.QuerySequenceTestQuery{
 			Query: fmt.Sprintf(
@@ -299,13 +301,14 @@ func currentProductFixtureAttributeSetID(fixture currentProductProviderFixture) 
 	return 0
 }
 
-func currentProductFixtureAttributeSetRows(fixture currentProductProviderFixture) [][]driver.Value {
-	attributeSetID := currentProductFixtureAttributeSetID(fixture)
-	if attributeSetID == 0 {
-		return nil
+func currentProductFixtureBaseDataRows(fixture currentProductProviderFixture) [][]driver.Value {
+	for _, row := range fixture.CatalogProductEntity {
+		if row.EntityID == fixture.ProductID {
+			return [][]driver.Value{{row.AttributeSetID, row.TypeID, row.SKU}}
+		}
 	}
 
-	return [][]driver.Value{{attributeSetID}}
+	return nil
 }
 
 func currentProductFixtureAttributesIDsPerBackendRows(

@@ -180,6 +180,25 @@ final class CurrentProductFixtureConnection
     /**
      * @param string $sql
      *
+     * @return array
+     */
+    public function fetchRow($sql)
+    {
+        if (
+            strpos($sql, 'attribute_set_id') !== false
+            && strpos($sql, 'type_id') !== false
+            && strpos($sql, 'sku') !== false
+        ) {
+            $this->assertTableInSQL($sql, 'catalog_product_entity');
+            return $this->fetchProductBaseData();
+        }
+
+        throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
+    }
+
+    /**
+     * @param string $sql
+     *
      * @return string|int
      */
     public function fetchOne($sql)
@@ -348,6 +367,30 @@ final class CurrentProductFixtureConnection
         }
 
         return 0;
+    }
+
+    /**
+     * @return array
+     */
+    private function fetchProductBaseData(): array
+    {
+        foreach ($this->fixture['catalog_product_entity'] as $row) {
+            if ((int) $row['entity_id'] !== (int) $this->fixture['product_id']) {
+                continue;
+            }
+
+            return [
+                'attribute_set_id' => (int) $row['attribute_set_id'],
+                'type_id' => (string) ($row['type_id'] ?? ''),
+                'sku' => (string) ($row['sku'] ?? ''),
+            ];
+        }
+
+        return [
+            'attribute_set_id' => 0,
+            'type_id' => '',
+            'sku' => '',
+        ];
     }
 
     /**
