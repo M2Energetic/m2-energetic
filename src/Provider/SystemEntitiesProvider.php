@@ -6,25 +6,28 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 
 class SystemEntitiesProvider
 {
-    const ENTITY_TYPE_ID_CATEGORY = 3;
-    const ENTITY_TYPE_ID_PRODUCT = 4;
-    const PRODUCT_ATTRIBUTE_CODE_MANUFACTURER = 'manufacturer';
-    const PRODUCT_ATTRIBUTE_CODE_PRICE = 'price';
-    const PRODUCT_ATTRIBUTE_CODES = [
+    use DeferredAssertTrait;
+
+    private const ENTITY_TYPE_ID_CATEGORY = 3;
+    private const ENTITY_TYPE_ID_PRODUCT = 4;
+    public const PRODUCT_ATTRIBUTE_CODE_MANUFACTURER = 'manufacturer';
+    private const PRODUCT_ATTRIBUTE_CODE_PRICE = 'price';
+    private const PRODUCT_ATTRIBUTE_CODES = [
         'status',
         'visibility',
         self::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
         'media_gallery',
     ];
-    const CATEGORY_ATTRIBUTE_CODES = [
+    private const CATEGORY_ATTRIBUTE_CODES = [
         'is_active',
     ];
-    const BACKEND_TYPE_DECIMAL = 'decimal';
+    private const BACKEND_TYPE_DECIMAL = 'decimal';
 
     /**
      * @var ResourceConnection
@@ -35,6 +38,11 @@ class SystemEntitiesProvider
      * @var Registry
      */
     private $energeticRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
 
     /**
      * @var Util
@@ -48,12 +56,21 @@ class SystemEntitiesProvider
 
     public function __construct(
         ResourceConnection $resourceConnection,
-        Registry $energeticRegistry,
+        Registry $registry,
+        ConfigProvider $configProvider,
         Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
-        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
         $this->energeticUtil = $energeticUtil;
+
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        assert(
+            $this->isLogging() || $this->isCollect(),
+            'Should only be used when logging or collect'
+        );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**

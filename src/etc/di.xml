@@ -14,7 +14,7 @@
         </arguments>
     </type>
 
-    <type name="PCODE\M2Energetic\Console\Command\ProfileProductUrlCommand">
+    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterService">
         <arguments>
             <argument name="frontController" xsi:type="object">Magento\Framework\App\FrontControllerInterface\Proxy</argument>
         </arguments>
@@ -23,7 +23,8 @@
     <type name="Magento\Framework\Console\CommandList">
         <arguments>
             <argument name="commands" xsi:type="array">
-                <item name="profile_product_url" xsi:type="object">PCODE\M2Energetic\Console\Command\ProfileProductUrlCommand</item>
+                <item name="energetic:url-requester" xsi:type="object">PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCommand</item>
+                <item name="energetic:collect-samples" xsi:type="object">PCODE\M2Energetic\Console\Command\CollectSamplesCommand</item>
             </argument>
         </arguments>
     </type>

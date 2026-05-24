@@ -8,13 +8,14 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\LoggerTrait;
 use Zend_Db_Select;
 
 class TriggerTimeLogger
 {
     use LoggerTrait;
 
-    const LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/trigger.log';
+    private const LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/trigger.log';
 
     /**
      * @param string $cacheId

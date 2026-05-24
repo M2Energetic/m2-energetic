@@ -10,7 +10,7 @@ use Magento\Framework\Locale\Resolver as LocaleResolver;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
@@ -19,8 +19,8 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
 {
     use DeferredDependenciesTrait;
 
-    const FULL_ACTION_NAME = 'catalog_product_view';
-    const FORWARD_MARK = '__';
+    private const FULL_ACTION_NAME = 'catalog_product_view';
+    private const FORWARD_MARK = '__';
 
     /**
      * @var Registry
@@ -45,7 +45,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     /**
      * @var SessionIdProvider
      */
-    private $sessionIdProvider;
+    private $energeticSessionIdProvider;
 
     public function __construct(
         Registry $registry,
@@ -58,7 +58,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $this->energeticConfigProvider = $configProvider;
         $this->storeManager = $storeManager;
         $this->localeResolver = $localeResolver;
-        $this->sessionIdProvider = $sessionIdProvider;
+        $this->energeticSessionIdProvider = $sessionIdProvider;
     }
 
     public function execute(Observer $observer)
@@ -82,11 +82,13 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             return;
         }
 
-        if ($this->isCollect()) {
-            $this->setRequestAttributesForCollect(
-                $request,
-                $fullActionName
-            );
+        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+            if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_INTERNAL_REFRESH)) {
+                $this->setRequestAttributesForCollect(
+                    $request,
+                    $fullActionName
+                );
+            }
 
             return;
         }
@@ -99,14 +101,6 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             RegistryMetadataInterface::REQUEST_ATTRIBUTES,
             $requestAttributes
         );
-    }
-
-    /**
-     * @return bool
-     */
-    private function isCollect()
-    {
-        return (bool) $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
     }
 
     /**
@@ -124,20 +118,18 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $productId = $params['id'];
         $storeId = (int) $this->storeManager->getStore()->getId();
 
-        // CurrentCustomerProvider is used only during collect
-        // pull it from deferred dependencies
-        $currentCustomerData = $this->getCurrentCustomerProvider()->provide();
-
         $requestAttributes = [
-            'session_id' => $this->sessionIdProvider->provide(),
+            'session_id' => $this->energeticSessionIdProvider->provide(),
             'date' => date('Y-m-d'),
             'client_ip' => $request->getServerValue('REMOTE_ADDR'),
             'website_id' => (int) $this->storeManager->getWebsite()->getId(),
             'store_id' => $storeId,
             'locale' => $this->localeResolver->getLocale(),
-            'customer_id' => $currentCustomerData['customer_id'],
-            'customer_group_id' => $currentCustomerData['customer_group_id'],
-            'customer_email' => $currentCustomerData['customer_email'],
+
+            // CurrentCustomerProvider is used only during collect
+            // pull it from deferred dependencies
+            'current_customer' => $this->getCurrentCustomerProvider()->provide(),
+
             'uri' => $request->getUri()->getPath(),
             'full_action_name' => $fullActionName,
             'params' => $params,

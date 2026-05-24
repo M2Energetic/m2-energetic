@@ -5,18 +5,43 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Model\Registry;
 
 class DBSchemaProvider
 {
+    use DeferredAssertTrait;
+
     /**
      * @var ResourceConnection
      */
     private $resourceConnection;
 
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
     public function __construct(
-        ResourceConnection $resourceConnection
+        ResourceConnection $resourceConnection,
+        Registry $registry,
+        ConfigProvider $configProvider
     ) {
         $this->resourceConnection = $resourceConnection;
+        $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
+
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        assert(
+            $this->isCollect(),
+            'Should only be used when collect'
+        );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**

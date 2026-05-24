@@ -5,19 +5,35 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Provider;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
 class BacktraceProvider
 {
+    use DeferredAssertTrait;
+
     /**
      * @var ConfigProvider
      */
     private $energeticConfigProvider;
 
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
     public function __construct(
-        ConfigProvider $configProvider
+        ConfigProvider $configProvider,
+        Registry $registry
     ) {
         $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $registry;
+
+        assert(
+            $this->isLogging() || $this->isCollect(),
+            'Should only be used when logging or collect'
+        );
     }
 
     /**

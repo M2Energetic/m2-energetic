@@ -6,12 +6,15 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 
 class CurrentProductProvider
 {
-    const ENTITY_TYPE_ID_PRODUCT = 4;
+    use DeferredAssertTrait;
+
+    private const ENTITY_TYPE_ID_PRODUCT = 4;
 
     /**
      * @var ResourceConnection
@@ -29,6 +32,11 @@ class CurrentProductProvider
     private $energeticRegistry;
 
     /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
+    /**
      * @var Util
      */
     private $energeticUtil;
@@ -41,13 +49,22 @@ class CurrentProductProvider
     public function __construct(
         ResourceConnection $resourceConnection,
         SystemEntitiesProvider $systemEntitiesProvider,
-        Registry $energeticRegistry,
+        Registry $registry,
+        ConfigProvider $configProvider,
         Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
         $this->systemEntitiesProvider = $systemEntitiesProvider;
-        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
         $this->energeticUtil = $energeticUtil;
+
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        assert(
+            $this->isLogging() || $this->isCollect(),
+            'Should only be used when logging or collect'
+        );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**
@@ -152,8 +169,11 @@ SQL
      *
      * @return int
      */
-    private function getProductAttributeOptionId($storeId, $attributeCode, $productId)
-    {
+    private function getProductAttributeOptionId(
+        $storeId,
+        $attributeCode,
+        $productId
+    ) {
         $connection = $this->resourceConnection->getConnection();
 
         $systemEntities = $this->systemEntitiesProvider->provide();

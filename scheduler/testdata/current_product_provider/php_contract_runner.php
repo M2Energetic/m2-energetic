@@ -8,6 +8,8 @@ use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
+require_once __DIR__ . '/../php_contract_bootstrap.php';
+
 if ($argc !== 4) {
     fwrite(STDERR, "Usage: php_contract_runner.php <fixture.json> <magento-root> <module-root>\n");
     exit(2);
@@ -16,6 +18,7 @@ if ($argc !== 4) {
 $fixturePath = $argv[1];
 $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
+registerM2EnergeticContractAutoload($moduleRoot);
 
 $resourceConnectionPath = $magentoRoot . '/vendor/magento/framework/App/ResourceConnection.php';
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
@@ -45,12 +48,7 @@ require_once $utilPath;
 require_once $systemEntitiesProviderPath;
 require_once $currentProductProviderPath;
 
-$fixture = json_decode(
-    file_get_contents($fixturePath),
-    true,
-    512,
-    JSON_THROW_ON_ERROR
-);
+$fixture = decodeM2EnergeticContractJsonFile($fixturePath);
 
 final class CurrentProductFixtureResourceConnection extends ResourceConnection
 {
@@ -64,22 +62,44 @@ final class CurrentProductFixtureResourceConnection extends ResourceConnection
      */
     private $fixtureTablePrefix;
 
+    /**
+     * @param CurrentProductFixtureConnection $connection
+     * @param string $tablePrefix
+     *
+     * @return void
+     */
     public function __construct(CurrentProductFixtureConnection $connection, string $tablePrefix)
     {
         $this->connection = $connection;
         $this->fixtureTablePrefix = $tablePrefix;
     }
 
+    /**
+     * @param string $resourceName
+     *
+     * @return CurrentProductFixtureConnection
+     */
     public function getConnection($resourceName = self::DEFAULT_CONNECTION)
     {
         return $this->connection;
     }
 
+    /**
+     * @param string|array $modelEntity
+     * @param string|null $connectionName
+     *
+     * @return string
+     */
     public function getTableName($modelEntity, $connectionName = self::DEFAULT_CONNECTION)
     {
         return $this->prefixedTableName($modelEntity);
     }
 
+    /**
+     * @param string|array $modelEntity
+     *
+     * @return string
+     */
     private function prefixedTableName($modelEntity): string
     {
         $tableSuffix = null;
@@ -111,12 +131,22 @@ final class CurrentProductFixtureConnection
      */
     private $tablePrefix;
 
+    /**
+     * @param array $fixture
+     *
+     * @return void
+     */
     public function __construct(array $fixture)
     {
         $this->fixture = $fixture;
         $this->tablePrefix = (string) ($fixture['table_prefix'] ?? '');
     }
 
+    /**
+     * @param string|array $modelEntity
+     *
+     * @return string
+     */
     public function getTableName($modelEntity)
     {
         $tableSuffix = null;
@@ -135,12 +165,23 @@ final class CurrentProductFixtureConnection
         return $tableName;
     }
 
+    /**
+     * @param string $sql
+     * @param mixed $value
+     *
+     * @return string
+     */
     public function quoteInto($sql, $value)
     {
         $replacement = $this->quote($value);
         return preg_replace('/\?/', $replacement, $sql, 1);
     }
 
+    /**
+     * @param string $sql
+     *
+     * @return string|int
+     */
     public function fetchOne($sql)
     {
         if (strpos($sql, 'GROUP_CONCAT(category_id SEPARATOR') !== false) {
@@ -167,6 +208,11 @@ final class CurrentProductFixtureConnection
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
     }
 
+    /**
+     * @param string $sql
+     *
+     * @return array
+     */
     public function fetchAll($sql)
     {
         if (strpos($sql, 'SELECT entity_type_id, attribute_code, attribute_id') !== false) {
@@ -193,6 +239,11 @@ final class CurrentProductFixtureConnection
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
     }
 
+    /**
+     * @param string $sql
+     *
+     * @return array
+     */
     public function fetchAssoc($sql)
     {
         if (strpos($sql, 'SELECT entity_id, path') !== false) {
@@ -203,6 +254,11 @@ final class CurrentProductFixtureConnection
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
     }
 
+    /**
+     * @param mixed $value
+     *
+     * @return string
+     */
     private function quote($value)
     {
         if (is_array($value)) {
@@ -218,6 +274,9 @@ final class CurrentProductFixtureConnection
         return "'" . str_replace("'", "''", (string) $value) . "'";
     }
 
+    /**
+     * @return array
+     */
     private function fetchProductCategoryIds(): array
     {
         $ids = [];
@@ -231,6 +290,9 @@ final class CurrentProductFixtureConnection
         return $ids;
     }
 
+    /**
+     * @return array
+     */
     private function fetchCategoryPathRows(): array
     {
         $categoryIds = $this->fetchProductCategoryIds();
@@ -248,6 +310,9 @@ final class CurrentProductFixtureConnection
         return $rows;
     }
 
+    /**
+     * @return int
+     */
     private function fetchStoreRootCategoryId(): int
     {
         $storeGroupId = null;
@@ -271,6 +336,9 @@ final class CurrentProductFixtureConnection
         return 0;
     }
 
+    /**
+     * @return int
+     */
     private function fetchProductAttributeSetId(): int
     {
         foreach ($this->fixture['catalog_product_entity'] as $row) {
@@ -282,6 +350,9 @@ final class CurrentProductFixtureConnection
         return 0;
     }
 
+    /**
+     * @return array
+     */
     private function fetchCurrentProductAttributesRows(): array
     {
         $attributeSetId = $this->fetchProductAttributeSetId();
@@ -312,6 +383,9 @@ final class CurrentProductFixtureConnection
         return $this->groupedAttributeRows($grouped);
     }
 
+    /**
+     * @return int
+     */
     private function fetchProductManufacturerAttributeValue(): int
     {
         $manufacturerAttributeId = $this->findProductAttributeId('manufacturer');
@@ -332,6 +406,9 @@ final class CurrentProductFixtureConnection
         return 0;
     }
 
+    /**
+     * @return array
+     */
     private function fetchKnownAttributeRows(): array
     {
         $allowedCodes = array_flip([
@@ -360,6 +437,11 @@ final class CurrentProductFixtureConnection
         return $rows;
     }
 
+    /**
+     * @param bool $excludePrice
+     *
+     * @return array
+     */
     private function fetchUsedInProductListingRows(bool $excludePrice): array
     {
         $grouped = [];
@@ -387,6 +469,11 @@ final class CurrentProductFixtureConnection
         return $this->groupedAttributeRows($grouped);
     }
 
+    /**
+     * @param array $grouped
+     *
+     * @return array
+     */
     private function groupedAttributeRows(array $grouped): array
     {
         ksort($grouped);
@@ -402,6 +489,11 @@ final class CurrentProductFixtureConnection
         return $rows;
     }
 
+    /**
+     * @param int $attributeId
+     *
+     * @return array|null
+     */
     private function findAttribute(int $attributeId): ?array
     {
         foreach ($this->fixture['eav_attribute'] as $row) {
@@ -413,6 +505,11 @@ final class CurrentProductFixtureConnection
         return null;
     }
 
+    /**
+     * @param string $attributeCode
+     *
+     * @return int
+     */
     private function findProductAttributeId(string $attributeCode): int
     {
         foreach ($this->fixture['eav_attribute'] as $row) {
@@ -427,6 +524,11 @@ final class CurrentProductFixtureConnection
         return 0;
     }
 
+    /**
+     * @param int $attributeId
+     *
+     * @return bool
+     */
     private function isUsedInProductListing(int $attributeId): bool
     {
         foreach ($this->fixture['catalog_eav_attribute'] as $row) {
@@ -438,6 +540,12 @@ final class CurrentProductFixtureConnection
         return false;
     }
 
+    /**
+     * @param string $sql
+     * @param string $table
+     *
+     * @return void
+     */
     private function assertTableInSQL(string $sql, string $table): void
     {
         $expected = $this->tablePrefix . $table;
@@ -453,11 +561,13 @@ $resourceConnection = new CurrentProductFixtureResourceConnection(
     (string) ($fixture['table_prefix'] ?? '')
 );
 $registry = new Registry();
+$configProvider = createM2EnergeticContractConfigProvider();
+initializeM2EnergeticContractRegistry($registry);
 $util = new Util();
-$systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $util);
-$provider = new CurrentProductProvider($resourceConnection, $systemEntitiesProvider, $registry, $util);
+$systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
+$provider = new CurrentProductProvider($resourceConnection, $systemEntitiesProvider, $registry, $configProvider, $util);
 
-echo json_encode(
+echo encodeM2EnergeticContractJson(
     $provider->provide((int) $fixture['store_id'], (int) $fixture['product_id']),
-    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
+    JSON_UNESCAPED_SLASHES
 ) . PHP_EOL;

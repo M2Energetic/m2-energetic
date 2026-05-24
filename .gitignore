@@ -3,4 +3,5 @@
 /scheduler/queries_blacklisted.yaml
 /scheduler/queries.yaml
 /scheduler/trace.out
+/.phpunit.result.cache
 *.swp

@@ -6,20 +6,22 @@ namespace PCODE\M2Energetic\Api;
 
 interface RegistryMetadataInterface
 {
-    const STORE_ID = 'store_id';
-    const PRODUCT_ID = 'product_id';
-    const REQUEST_ATTRIBUTES = 'request_attributes';
-    const COLLECTED_QUERIES = 'collected_queries';
-    const BLACKLISTED_TABLES = 'blacklisted_tables';
-    const IS_COLLECT = 'is_collect';
-    const SESSION_ID = 'session_id';
-    const URI = 'uri';
-    const STATS = 'stats';
-    const TRIGGER_TIME = 'trigger_time';
-    const INSIDE_ENERGETIC_QUERY = 'inside_energetic_query';
-    const INSIDE_ENERGETIC_LOG_QUERY = 'inside_energetic_log_query';
-    const INSIDE_RENDER_HTML_BLOCK = 'inside_render_html_block';
-    const CACHE_SEEN_HIT_CACHE_IDS = 'cache_seen_hit_cache_ids';
-    const CACHE_ALL_CACHE_IDS = 'cache_all_cache_ids';
-    const IS_SCHEDULER_OFF = 'is_scheduler_off';
+    public const STORE_ID = 'store_id';
+    public const CURRENT_PRODUCT_ID = 'current_product_id';
+    public const REQUEST_ATTRIBUTES = 'request_attributes';
+    public const COLLECTED_QUERIES = 'collected_queries';
+    public const BLACKLISTED_TABLES = 'blacklisted_tables';
+    public const IS_COLLECT = 'is_collect';
+    public const IS_INTERNAL_REFRESH = 'is_internal_refresh';
+    public const SESSION_ID = 'session_id';
+    public const URI = 'uri';
+    public const STATS = 'stats';
+    public const STATS_DONE = 'stats_done';
+    public const TRIGGER_TIME = 'trigger_time';
+    public const INSIDE_ENERGETIC_QUERY = 'inside_energetic_query';
+    public const INSIDE_ENERGETIC_LOG_QUERY = 'inside_energetic_log_query';
+    public const INSIDE_RENDER_HTML_BLOCK = 'inside_render_html_block';
+    public const CACHE_SEEN_HIT_CACHE_IDS = 'cache_seen_hit_cache_ids';
+    public const CACHE_ALL_CACHE_IDS = 'cache_all_cache_ids';
+    public const IS_SCHEDULER_OFF = 'is_scheduler_off';
 }

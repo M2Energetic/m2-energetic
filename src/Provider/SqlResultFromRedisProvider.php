@@ -2,28 +2,34 @@
 
 declare(strict_types=1);
 
-// phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
-
 namespace PCODE\M2Energetic\Provider;
 
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Traits\StatsTrait;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
 use PCODE\M2Energetic\Service\RedisDataService;
-use Zend_Db_Select;
 
 class SqlResultFromRedisProvider
 {
-    const NO_MORE_DATA_KEY = '__no_more_data__';
-    const PART_DATA_REDIS_KEY = 'part_data';
-    const PART_DATA_VERSION_REDIS_KEY = 'part_data_version';
-    const MAX_VERSION_EMPTY_LOAD_COUNT = 5; // TODO: make configurable
+    use StatsTrait;
+
+    public const NO_MORE_DATA_KEY = '__no_more_data__';
+    private const PART_DATA_REDIS_KEY = 'part_data';
+    private const PART_DATA_VERSION_REDIS_KEY = 'part_data_version';
+    private const MAX_VERSION_EMPTY_LOAD_COUNT = 10; // TODO: make configurable
 
     /**
      * @var Registry
      */
     private $energeticRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
 
     /**
      * @var RedisDataService
@@ -47,25 +53,26 @@ class SqlResultFromRedisProvider
 
     public function __construct(
         Registry $registry,
+        ConfigProvider $configProvider,
         RedisDataService $redisDataService
     ) {
         $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
         $this->redisDataService = $redisDataService;
     }
 
     /**
      * @param string $cacheId
-     * @param string|Zend_Db_Select $sql
      *
      * @return mixed
      */
-    public function provide($cacheId, $sql)
+    public function provide($cacheId)
     {
         if (SqlCacheIdProvider::UNCACHEABLE_MARKER === $cacheId) {
             return false;
         }
 
-        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+        $shouldDoStats = $this->shouldDoStats();
 
         $mt = microtime(true);
         try {
@@ -121,7 +128,7 @@ class SqlResultFromRedisProvider
 
                     $this->allData = array_merge($this->allData ?? [], ...$partsDatas);
 
-                    if ($registryHasStats) {
+                    if ($shouldDoStats) {
                         if (false !== $this->allData) {
                             $this->energeticRegistry->set(
                                 RegistryMetadataInterface::CACHE_ALL_CACHE_IDS,
@@ -137,7 +144,7 @@ class SqlResultFromRedisProvider
             if (null !== $this->allData
                 && array_key_exists($cacheId, $this->allData)
             ) {
-                if ($registryHasStats) {
+                if ($shouldDoStats) {
                     $cacheSeenHitCacheIds = $this->energeticRegistry->get(
                         RegistryMetadataInterface::CACHE_SEEN_HIT_CACHE_IDS
                     ) ?? [];
@@ -154,7 +161,7 @@ class SqlResultFromRedisProvider
             return false;
 
         } finally {
-            if ($registryHasStats) {
+            if ($shouldDoStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::LOAD_RESULT_FROM_CACHE] += microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);

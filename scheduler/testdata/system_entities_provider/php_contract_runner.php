@@ -7,6 +7,8 @@ use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
+require_once __DIR__ . '/../php_contract_bootstrap.php';
+
 if ($argc !== 4) {
     fwrite(STDERR, "Usage: php_contract_runner.php <fixture.json> <magento-root> <module-root>\n");
     exit(2);
@@ -15,6 +17,7 @@ if ($argc !== 4) {
 $fixturePath = $argv[1];
 $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
+registerM2EnergeticContractAutoload($moduleRoot);
 
 $resourceConnectionPath = $magentoRoot . '/vendor/magento/framework/App/ResourceConnection.php';
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
@@ -42,12 +45,7 @@ require_once $registryPath;
 require_once $utilPath;
 require_once $providerPath;
 
-$fixture = json_decode(
-    file_get_contents($fixturePath),
-    true,
-    512,
-    JSON_THROW_ON_ERROR
-);
+$fixture = decodeM2EnergeticContractJsonFile($fixturePath);
 
 final class SystemEntitiesFixtureResourceConnection extends ResourceConnection
 {
@@ -61,17 +59,34 @@ final class SystemEntitiesFixtureResourceConnection extends ResourceConnection
      */
     private $fixtureTablePrefix;
 
+    /**
+     * @param SystemEntitiesFixtureConnection $connection
+     * @param string $tablePrefix
+     *
+     * @return void
+     */
     public function __construct(SystemEntitiesFixtureConnection $connection, string $tablePrefix)
     {
         $this->connection = $connection;
         $this->fixtureTablePrefix = $tablePrefix;
     }
 
+    /**
+     * @param string $resourceName
+     *
+     * @return SystemEntitiesFixtureConnection
+     */
     public function getConnection($resourceName = self::DEFAULT_CONNECTION)
     {
         return $this->connection;
     }
 
+    /**
+     * @param string|array $modelEntity
+     * @param string|null $connectionName
+     *
+     * @return string
+     */
     public function getTableName($modelEntity, $connectionName = self::DEFAULT_CONNECTION)
     {
         $tableSuffix = null;
@@ -103,18 +118,34 @@ final class SystemEntitiesFixtureConnection
      */
     private $tablePrefix;
 
+    /**
+     * @param array $fixture
+     *
+     * @return void
+     */
     public function __construct(array $fixture)
     {
         $this->fixture = $fixture;
         $this->tablePrefix = (string) ($fixture['table_prefix'] ?? '');
     }
 
+    /**
+     * @param string $sql
+     * @param mixed $value
+     *
+     * @return string
+     */
     public function quoteInto($sql, $value)
     {
         $replacement = $this->quote($value);
         return preg_replace('/\?/', $replacement, $sql, 1);
     }
 
+    /**
+     * @param string $sql
+     *
+     * @return array
+     */
     public function fetchAll($sql)
     {
         if (strpos($sql, 'SELECT entity_type_id, attribute_code, attribute_id') !== false) {
@@ -132,6 +163,11 @@ final class SystemEntitiesFixtureConnection
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
     }
 
+    /**
+     * @param mixed $value
+     *
+     * @return string
+     */
     private function quote($value)
     {
         if (is_array($value)) {
@@ -147,6 +183,9 @@ final class SystemEntitiesFixtureConnection
         return "'" . str_replace("'", "''", (string) $value) . "'";
     }
 
+    /**
+     * @return array
+     */
     private function fetchKnownAttributeRows(): array
     {
         $allowedCodes = array_flip([
@@ -175,6 +214,11 @@ final class SystemEntitiesFixtureConnection
         return $rows;
     }
 
+    /**
+     * @param bool $excludePrice
+     *
+     * @return array
+     */
     private function fetchUsedInProductListingRows(bool $excludePrice): array
     {
         $grouped = [];
@@ -212,6 +256,11 @@ final class SystemEntitiesFixtureConnection
         return $rows;
     }
 
+    /**
+     * @param int $attributeId
+     *
+     * @return bool
+     */
     private function isUsedInProductListing(int $attributeId): bool
     {
         foreach ($this->fixture['catalog_eav_attribute'] as $row) {
@@ -223,6 +272,12 @@ final class SystemEntitiesFixtureConnection
         return false;
     }
 
+    /**
+     * @param string $sql
+     * @param string $table
+     *
+     * @return void
+     */
     private function assertTableInSQL(string $sql, string $table): void
     {
         $expected = $this->tablePrefix . $table;
@@ -238,7 +293,9 @@ $resourceConnection = new SystemEntitiesFixtureResourceConnection(
     (string) ($fixture['table_prefix'] ?? '')
 );
 $registry = new Registry();
+$configProvider = createM2EnergeticContractConfigProvider();
+initializeM2EnergeticContractRegistry($registry);
 $util = new Util();
-$provider = new SystemEntitiesProvider($resourceConnection, $registry, $util);
+$provider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
 
-echo json_encode($provider->provide(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+echo encodeM2EnergeticContractJson($provider->provide(), JSON_UNESCAPED_SLASHES) . PHP_EOL;

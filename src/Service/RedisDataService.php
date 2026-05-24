@@ -9,10 +9,13 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Traits\StatsTrait;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
 class RedisDataService
 {
+    use StatsTrait;
+
     /**
      * @var Registry
      */
@@ -46,7 +49,7 @@ class RedisDataService
         $key = $this->buildKey($keySuffix);
         $data = $this->getRedis()->get($key);
 
-        if ($this->energeticRegistry->has(RegistryMetadataInterface::STATS)) {
+        if ($this->shouldDoStats()) {
             $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
             $stats[StatsMetadataInterface::LOAD_RESULT_FROM_CACHE_COUNT] += 1;
             if (false === $data) {
@@ -80,7 +83,7 @@ class RedisDataService
             // phpcs:enable Magento2.Security.InsecureFunction.FoundWithAlternative
         );
 
-        if ($this->energeticRegistry->has(RegistryMetadataInterface::STATS)) {
+        if ($this->shouldDoStats()) {
             $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
             $stats[StatsMetadataInterface::SAVE_RESULT_TO_CACHE_COUNT] += 1;
             $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);

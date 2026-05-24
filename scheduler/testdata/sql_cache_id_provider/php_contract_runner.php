@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\MySqlComments;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
 use Psr\Log\NullLogger;
+
+require_once __DIR__ . '/../php_contract_bootstrap.php';
 
 if ($argc !== 4) {
     fwrite(STDERR, "Usage: php_contract_runner.php <fixture.json> <magento-root> <module-root>\n");
@@ -15,16 +18,20 @@ if ($argc !== 4) {
 $fixturePath = $argv[1];
 $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
+registerM2EnergeticContractAutoload($moduleRoot);
 
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $statsMetadataInterfacePath = $moduleRoot . '/src/Api/StatsMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
 $providerPath = $moduleRoot . '/src/Provider/SqlCacheIdProvider.php';
-$loggerInterfacePath = $magentoRoot . '/vendor/psr/log/src/LoggerInterface.php';
-$logLevelPath = $magentoRoot . '/vendor/psr/log/src/LogLevel.php';
-$loggerTraitPath = $magentoRoot . '/vendor/psr/log/src/LoggerTrait.php';
-$abstractLoggerPath = $magentoRoot . '/vendor/psr/log/src/AbstractLogger.php';
-$nullLoggerPath = $magentoRoot . '/vendor/psr/log/src/NullLogger.php';
+$psrLogPath = is_dir($magentoRoot . '/vendor/psr/log/src')
+    ? $magentoRoot . '/vendor/psr/log/src'
+    : $magentoRoot . '/vendor/psr/log/Psr/Log';
+$loggerInterfacePath = $psrLogPath . '/LoggerInterface.php';
+$logLevelPath = $psrLogPath . '/LogLevel.php';
+$loggerTraitPath = $psrLogPath . '/LoggerTrait.php';
+$abstractLoggerPath = $psrLogPath . '/AbstractLogger.php';
+$nullLoggerPath = $psrLogPath . '/NullLogger.php';
 
 foreach (
     [
@@ -56,16 +63,13 @@ require_once $abstractLoggerPath;
 require_once $nullLoggerPath;
 require_once $providerPath;
 
-$fixture = json_decode(
-    file_get_contents($fixturePath),
-    true,
-    512,
-    JSON_THROW_ON_ERROR
-);
+$fixture = decodeM2EnergeticContractJsonFile($fixturePath);
 
 $registry = new Registry();
+initializeM2EnergeticContractRegistry($registry);
 $registry->set(RegistryMetadataInterface::SESSION_ID, (string) $fixture['session_id']);
-$provider = new SqlCacheIdProvider($registry, new NullLogger());
+$configProvider = createM2EnergeticContractConfigProvider();
+$provider = new SqlCacheIdProvider($registry, $configProvider, new MySqlComments(), new NullLogger());
 
 $results = [];
 foreach ($fixture['cases'] as $case) {
@@ -84,4 +88,10 @@ foreach ($fixture['cases'] as $case) {
     ];
 }
 
-echo json_encode($results, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+echo encodeM2EnergeticContractJson(
+    [
+        'hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(),
+        'cases' => $results,
+    ],
+    JSON_UNESCAPED_SLASHES
+) . PHP_EOL;

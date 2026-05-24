@@ -8,7 +8,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
@@ -16,7 +16,7 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
 {
     use DeferredDependenciesTrait;
 
-    const FULL_ACTION_NAME = 'catalog_product_view';
+    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var Registry
@@ -47,7 +47,7 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        if ($this->isCollect()) {
+        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
             return;
         }
 
@@ -66,13 +66,5 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             // pull it from deferred dependencies
             $this->getStatsLogger()->log();
         }
-    }
-
-    /**
-     * @return bool
-     */
-    private function isCollect()
-    {
-        return $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
     }
 }

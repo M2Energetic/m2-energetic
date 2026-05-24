@@ -9,26 +9,53 @@ namespace PCODE\M2Energetic\Model;
 use InvalidArgumentException;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Model\MySqlComments;
+use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\SqlTrait;
 use Zend_Db_Expr;
 use Zend_Db_Select;
 
 class QueryCollector
 {
+    use DeferredAssertTrait;
     use DeferredDependenciesTrait;
+    use SqlTrait;
 
-    const MAX_RESULT_SIZE = 1024 * 5000;
-    const HTML_PLACEHOLDER = '__HTML__';
+    private const MAX_RESULT_SIZE = 1024 * 5000;
+    private const HTML_PLACEHOLDER = '__HTML__';
 
     /**
      * @var Registry
      */
     private $energeticRegistry;
 
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
+    /**
+     * @var MySqlComments
+     */
+    private $mySqlComments;
+
     public function __construct(
-        Registry $registry
+        Registry $registry,
+        ConfigProvider $configProvider,
+        MySqlComments $mySqlComments
     ) {
         $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
+        $this->mySqlComments = $mySqlComments;
+
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        assert(
+            $this->isCollect(),
+            'Should only be used when collect'
+        );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**
@@ -51,11 +78,6 @@ class QueryCollector
             return;
         }
 
-        // TODO: remove?
-        // if (!$this->getEnergeticRegistry()->get(RegistryMetadataInterface::IS_COLLECT)) {
-        //     return;
-        // }
-
         if ($sql instanceof Zend_Db_Select) {
             if (empty($bind)) {
                 $bind = $sql->getBind();
@@ -68,11 +90,7 @@ class QueryCollector
             }
         }
 
-        $sql = (string) $sql;
-
-        if (strpos($sql, 'SHOW') !== false) {
-            return;
-        }
+        $sqlStr = (string) $sql;
 
         // make sure $bind is an array;
         // don't use (array) typecasting because
@@ -118,7 +136,7 @@ class QueryCollector
             'html_block' => $this->energeticRegistry->get(
                 RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK
             ) ?? null,
-            'sql' => $sql,
+            'sql' => $sqlStr,
             'bind' => $bind,
             'fetch_mode' => $fetchMode,
             'result_type' => $resultType,
@@ -128,6 +146,8 @@ class QueryCollector
             // BacktraceProvider is used only during collect or logging
             // pull it from deferred dependencies
             'trace' => $this->getBacktraceProvider()->provide(),
+
+            'is_optimizable' => $this->isOptimizableSql($sqlStr, true),
         ];
 
         $collectedQueries[] = $data;

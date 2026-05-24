@@ -9,12 +9,13 @@ namespace PCODE\M2Energetic\Model\Logger;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
+use PCODE\M2Energetic\Traits\LoggerTrait;
 
 class StatsLogger
 {
     use LoggerTrait;
 
-    const LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/stats.log';
+    private const LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/stats.log';
 
     /**
      * @return void

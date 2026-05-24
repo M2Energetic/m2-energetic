@@ -19,12 +19,13 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
 // use PCODE\M2Energetic\Model\LightSQLParser;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider as EnergeticSqlCacheIdProvider;
 use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider as EnergeticSqlResultFromRedisProvider;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\StatsTrait;
 use Zend_Db_Select;
 
 /**
@@ -33,12 +34,13 @@ use Zend_Db_Select;
 class Mysql extends CoreMysql
 {
     use DeferredDependenciesTrait;
+    use StatsTrait;
 
-    const AREA_FRONTEND = 'frontend';
+    // private const AREA_FRONTEND = 'frontend'; // TODO: remove
 
-    const CLEAN_CACHE_BY_TAG = 0;
+    // private const CLEAN_CACHE_BY_TAG = 0; // TODO: remove
 
-    const CACHED_FALSE_MARKER = '__CACHED_FALSE__';
+    private const CACHED_FALSE_MARKER = '__CACHED_FALSE__';
 
     /**
      * @var EnergeticConfigProvider
@@ -220,12 +222,16 @@ class Mysql extends CoreMysql
         $bind = [],
         $fetchMode = null
     ) {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
-            || !$this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
-            || (
-                $this->energeticRegistry->get(RegistryMetadataInterface::IS_SCHEDULER_OFF)
-                && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
+        if (
+            (
+                !$this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
+                || !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
+                || (
+                    $this->energeticRegistry->get(RegistryMetadataInterface::IS_SCHEDULER_OFF)
+                    && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
+                )
             )
+            && !$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
         ) {
             return $this->fetchFromDbByResultType(
                 $resultType,
@@ -235,6 +241,7 @@ class Mysql extends CoreMysql
             );
         }
 
+        // TODO: remove me
         // try {
         //     $areaCode = $this->getAppState()->getAreaCode();
         // } catch (LocalizedException $e) {
@@ -277,7 +284,7 @@ class Mysql extends CoreMysql
             return $result;
         }
 
-        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+        $shouldDoStats = $this->shouldDoStats();
         $tt = null;
         $ttWasCached = null;
 
@@ -290,7 +297,7 @@ class Mysql extends CoreMysql
         }
 
         $mt = null;
-        if ($registryHasStats) {
+        if ($shouldDoStats) {
             $mt = microtime(true);
         }
 
@@ -298,13 +305,13 @@ class Mysql extends CoreMysql
             $sql,
             $bind
         );
-        $result = $this->sqlResultFromRedisProvider->provide($cacheId, $sql);
+        $result = $this->sqlResultFromRedisProvider->provide($cacheId);
         if (false !== $result) {
             if (self::CACHED_FALSE_MARKER === $result) {
                 $result = false;
             }
 
-            if ($registryHasStats) {
+            if ($shouldDoStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::ENERGETIC] += microtime(true) - $mt;
                 $stats[StatsMetadataInterface::ENERGETIC_COUNT] += 1;
@@ -371,20 +378,40 @@ class Mysql extends CoreMysql
         $bind = [],
         $fetchMode = null
     ) {
-        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+        $shouldDoStats = $this->shouldDoStats();
+
+        if ($shouldDoStats) {
+            if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+                // during collect we do stats of sql_cache_id only from
+                // the moment we have captured request attributes
+                && $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
+            ) {
+                // this call is only for stats purposes
+                $this->sqlCacheIdProvider->provide(
+                    $sql,
+                    $bind
+                );
+            }
+        }
 
         $mt = null;
-        if ($registryHasStats) {
+        if ($shouldDoStats) {
             $mt = microtime(true);
         }
         try {
             return parent::$resultType($sql, $bind, $fetchMode);
         } finally {
-            if ($registryHasStats) {
-                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                $stats[StatsMetadataInterface::QUERY] += microtime(true) - $mt;
-                $stats[StatsMetadataInterface::QUERY_COUNT] += 1;
-                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            if ($shouldDoStats) {
+                if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+                    // during collect we count queries only from
+                    // the moment we have captured request attributes
+                    || $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
+                ) {
+                    $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                    $stats[StatsMetadataInterface::QUERY] += microtime(true) - $mt;
+                    $stats[StatsMetadataInterface::QUERY_COUNT] += 1;
+                    $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+                }
             }
         }
     }

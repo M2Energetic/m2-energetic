@@ -2,20 +2,27 @@
 
 declare(strict_types=1);
 
-// TODO: duplicate and use in scheduler, remove from here
+// TODO: duplicate and use in scheduler
 
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\Cache\Frontend\Pool as CacheFrontendPool;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Model\Registry;
 
 class IsColdRequestProvider
 {
+    use DeferredAssertTrait;
+
     /**
      * @var CacheFrontendPool
      */
     private $cacheFrontendPool;
+
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
 
     /**
      * @var ConfigProvider
@@ -24,10 +31,21 @@ class IsColdRequestProvider
 
     public function __construct(
         CacheFrontendPool $cacheFrontendPool,
+        Registry $registry,
         ConfigProvider $configProvider
     ) {
         $this->cacheFrontendPool = $cacheFrontendPool;
+        $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
+
+        // TODO: reenable when IsColdRequestProvider is removed
+        // from Trigger (as a dependency)
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        // assert(
+        //     $this->isCollect(),
+        //     'Should only be used when collect'
+        // );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**
@@ -37,9 +55,9 @@ class IsColdRequestProvider
      */
     public function provide($productId)
     {
-        $cacheIdPrefix = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX);
+        // TODO: get rid of foreach (if possible)
         foreach ($this->cacheFrontendPool as $cacheFrontend) {
-            if ($cacheFrontend->getBackend()->getIdsMatchingTags(["{$cacheIdPrefix}CAT_P_{$productId}"])) {
+            if ($cacheFrontend->getLowLevelFrontend()->getIdsMatchingTags(["CAT_P_{$productId}"])) {
                 return false;
             }
         }

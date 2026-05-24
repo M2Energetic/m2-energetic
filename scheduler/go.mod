@@ -1,4 +1,4 @@
-module test
+module github.com/PCODE-pl/M2Energetic/scheduler
 
 go 1.21.5
 
@@ -7,8 +7,11 @@ require (
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/huandu/go-clone/generic v1.7.3
 	github.com/redis/go-redis/v9 v9.17.2
+	github.com/zeebo/xxh3 v1.0.2
 	gopkg.in/yaml.v3 v3.0.1
 )
+
+require github.com/klauspost/cpuid/v2 v2.0.9 // indirect
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect

@@ -6,6 +6,6 @@ namespace PCODE\M2Energetic\Api;
 
 interface CacheMetadataInterface
 {
-    const CACHE_TAG = 'm2nrgtc';
-    const CACHE_TAG_CACHE_ID = 'm2nrgtcci';
+    public const CACHE_TAG = 'm2nrgtc';
+    public const CACHE_TAG_CACHE_ID = 'm2nrgtcci';
 }

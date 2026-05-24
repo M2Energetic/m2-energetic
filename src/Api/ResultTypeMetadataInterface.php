@@ -6,10 +6,10 @@ namespace PCODE\M2Energetic\Api;
 
 interface ResultTypeMetadataInterface
 {
-    const FETCH_ALL = 'fetchAll';
-    const FETCH_ROW = 'fetchRow';
-    const FETCH_ASSOC = 'fetchAssoc';
-    const FETCH_COL = 'fetchCol';
-    const FETCH_PAIRS = 'fetchPairs';
-    const FETCH_ONE = 'fetchOne';
+    public const FETCH_ALL = 'fetchAll';
+    public const FETCH_ROW = 'fetchRow';
+    public const FETCH_ASSOC = 'fetchAssoc';
+    public const FETCH_COL = 'fetchCol';
+    public const FETCH_PAIRS = 'fetchPairs';
+    public const FETCH_ONE = 'fetchOne';
 }

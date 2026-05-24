@@ -4,23 +4,24 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Observer;
 
-// use Magento\Framework\App\CacheInterface; // TODO: remove
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
-// use PCODE\M2Energetic\Api\CacheMetadataInterface; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\StatsTrait;
 use Symfony\Component\Yaml\Yaml;
 
 class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 {
     use DeferredDependenciesTrait;
+    use StatsTrait;
 
-    const FULL_ACTION_NAME = 'catalog_product_view';
+    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var Registry
@@ -37,22 +38,14 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
      */
     private $energeticUtil;
 
-    // TODO: remove
-    // /**
-    //  * @var CacheInterface
-    //  */
-    // private $cache;
-
     public function __construct(
         Registry $registry,
         ConfigProvider $configProvider,
         Util $energeticUtil
-        // CacheInterface $cache // TODO: remove
     ) {
         $this->energeticRegistry = $registry;
         $this->energeticConfigProvider = $configProvider;
         $this->energeticUtil = $energeticUtil;
-        // $this->cache = $cache; // TODO: remove
     }
 
     /**
@@ -66,7 +59,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        if (!$this->isCollect()) {
+        if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
             return;
         }
 
@@ -84,56 +77,19 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             ->energeticRegistry
             ->get(RegistryMetadataInterface::COLLECTED_QUERIES) ?? [];
 
-        // TODO: remove
-        // $this->cache->clean(
-        //     // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-        //     [CacheMetadataInterface::CACHE_TAG.'_'.strtoupper($requestAttributes['session_id'])]
-        // );
-
         if (!$collectedQueries) {
             return;
         }
 
-        $collectedQueriesYaml = [];
-        foreach ($collectedQueries as $index => $query) {
-            $query['index'] = $index;
-            $collectedQueriesYaml[] = $query;
-        }
+        // mark end of stats gathering during collect,
+        // because next we will do our queries (to gather DB schema)
+        // and those queries should not be counted in stats
+        $this->doneStats();
 
-        // DBSchemaProvider is used only during collect
-        // pull it from deferred dependencies
-        $dbSchemaProvider = $this->getDBSchemaProvider();
-
-        $yamlDumpArgs = [
-            [
-                'request_attributes' => $requestAttributes,
-
-                // SystemEntitiesProvider is used only during collect or logging
-                // pull it from deferred dependencies
-                'system_entities' => $this->getSystemEntitiesProvider()->provide(),
-
-                'collected_queries' => $collectedQueriesYaml,
-                'db_schema' => [
-                    'tables_columns' => $dbSchemaProvider->getTablesColumns(),
-                    'foreign_keys' => $dbSchemaProvider->getForeignKeys(),
-                ],
-            ],
-            90,
-            4,
-        ];
-
-        $yamlDumpHasFlagsParam = $this->energeticUtil->methodHasParameter(
-            Yaml::class,
-            'dump',
-            'flags'
+        $yaml = $this->generateYaml(
+            $collectedQueries,
+            $requestAttributes
         );
-        if ($yamlDumpHasFlagsParam) {
-            $yamlDumpArgs[] = 128; // Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
-        }
-
-        // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-        $yaml = call_user_func_array([Yaml::class, 'dump'], $yamlDumpArgs);
-        // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
 
         $uri = $requestAttributes['uri'];
         $uri = substr($uri, 1);
@@ -157,10 +113,66 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
     }
 
     /**
-     * @return bool
+     * @param array $collectedQueries
+     * @param array $requestAttributes
+     *
+     * @return string
      */
-    private function isCollect()
+    private function generateYaml($collectedQueries, $requestAttributes)
     {
-        return $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
+        $collectedQueriesYaml = [];
+        foreach ($collectedQueries as $index => $query) {
+            // make "index" key a first key
+            $query = ['index' => $index] + $query;
+            $collectedQueriesYaml[] = $query;
+        }
+
+        // DBSchemaProvider is used only during collect
+        // pull it from deferred dependencies
+        $dbSchemaProvider = $this->getDBSchemaProvider();
+
+        $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+
+        $yamlDumpArgs = [
+            [
+                'request_attributes' => $requestAttributes,
+
+                // SystemConfigProvider is used only during collect
+                // pull it from deferred dependencies
+                'system_config' => $this->getSystemConfigProvider()->provide(),
+
+                // SystemEntitiesProvider is used only during collect or logging
+                // pull it from deferred dependencies
+                'system_entities' => $this->getSystemEntitiesProvider()->provide(),
+
+                'collected_queries' => $collectedQueriesYaml,
+                'db_schema' => [
+                    'tables_columns' => $dbSchemaProvider->getTablesColumns(),
+                    'foreign_keys' => $dbSchemaProvider->getForeignKeys(),
+                ],
+                'stats' => [
+                    StatsMetadataInterface::QUERY => $stats[StatsMetadataInterface::QUERY],
+                    StatsMetadataInterface::QUERY_COUNT => $stats[StatsMetadataInterface::QUERY_COUNT],
+                    StatsMetadataInterface::SQL_CACHE_ID => $stats[StatsMetadataInterface::SQL_CACHE_ID],
+                    StatsMetadataInterface::DEPLOYMENT_CONFIG_GET => $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET],
+                    StatsMetadataInterface::GENERATE_CACHED_CONFIG => $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG],
+                ],
+            ],
+            90,
+            4,
+        ];
+
+        $yamlDumpHasFlagsParam = $this->energeticUtil->methodHasParameter(
+            Yaml::class,
+            'dump',
+            'flags'
+        );
+        if ($yamlDumpHasFlagsParam) {
+            $yamlDumpArgs[] = 128; // Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
+        }
+
+        // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
+        return call_user_func_array([Yaml::class, 'dump'], $yamlDumpArgs);
+        // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
     }
 }

@@ -9,29 +9,28 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
-// use Magento\Store\Model\StoreResolver; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
+use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\StatsTrait;
 use Psr\Log\LoggerInterface;
 
 class Trigger
 {
     use DeferredDependenciesTrait;
+    use StatsTrait;
+
+    private const FULL_ACTION_NAME = 'catalog_product_view';
 
     /**
      * @var RequestInterface
      */
     private $request;
-
-    // TODO: remove
-    // /**
-    //  * @var StoreResolver
-    //  */
-    // private $storeResolver;
 
     /**
      * @var StoreManagerInterface
@@ -61,7 +60,7 @@ class Trigger
     /**
      * @var SessionIdProvider
      */
-    private $sessionIdProvider;
+    private $energeticSessionIdProvider;
 
     // TODO: duplicate and use in scheduler, remove from here
     /**
@@ -81,7 +80,6 @@ class Trigger
 
     public function __construct(
         RequestInterface $request,
-        // StoreResolver $storeResolver, // TODO: remove
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         RemoteAddress $remoteAddress,
@@ -94,13 +92,12 @@ class Trigger
         LoggerInterface $logger
     ) {
         $this->request = $request;
-        // $this->storeResolver = $storeResolver; // TODO: remove
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
         $this->remoteAddress = $remoteAddress;
         $this->energeticConfigProvider = $configProvider;
         $this->energeticRegistry = $registry;
-        $this->sessionIdProvider = $sessionIdProvider;
+        $this->energeticSessionIdProvider = $sessionIdProvider;
         // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
         $this->energeticUtil = $util;
@@ -112,43 +109,66 @@ class Trigger
      */
     public function execute()
     {
-        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
-            || $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
-        ) {
-            return;
-        }
-
-        $uri = $this->getUri();
-        if (!$uri) {
-            return;
-        }
-
-        if ($this->isBackendRequest($uri)) {
-            return;
-        }
+        $this->initializeStats();
 
         $isLogStats = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS);
 
         $mt = null;
         if ($isLogStats) {
-            $this->initializeStats();
             $mt = microtime(true);
         }
         try {
+            if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
+                || $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+            ) {
+                return;
+            }
+
+            $uri = $this->getUri();
+            if (!$uri) {
+                return;
+            }
+
+            if ($this->isBackendRequest($uri)) {
+                return;
+            }
+
             // remove any params from uri
             $uri = explode('?', $uri)[0];
 
-            $store = $this->storeManager->getStore();
+            // 20ms TODO: optimize?
+            // we may introduce static map:
+            // host => [storeId, websiteId] in configuration
+            //
+            // But storeManager->getStore() is executed
+            // either in our code or in core code, so there
+            // might not be any performance gain
+            //
+            $mtSMGS = null;
+            if ($isLogStats) {
+                $mtSMGS = microtime(true);
+            }
+            try {
+                $store = $this->storeManager->getStore();
+            } finally {
+                if ($isLogStats) {
+                    $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                    $stats[StatsMetadataInterface::STORE_MANAGER_GET_STORE] += microtime(true) - $mtSMGS;
+                    $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+                }
+            }
 
-            $productId = $this->getProductId(
+            $currentProductId = $this->getCurrentProductId(
                 (int) $store->getId(),
                 $uri
             );
 
-            if (!$productId) {
+            if (!$currentProductId) {
                 return;
             }
-            if (!$this->validateProductId($productId)) {
+
+            // 1ms
+            if (!$this->validateProductId($currentProductId)) {
                 return;
             }
 
@@ -157,7 +177,8 @@ class Trigger
             $payload = $this->generatePayload(
                 $uri,
                 $store,
-                $productId
+                self::FULL_ACTION_NAME,
+                $currentProductId
             );
             $this->sendPayload($payload);
 
@@ -171,7 +192,7 @@ class Trigger
         } finally {
             if ($isLogStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                $stats[StatsMetadataInterface::TRIGGER_PREPARE] += microtime(true) - $mt;
+                $stats[StatsMetadataInterface::TRIGGER_EXECUTE] += microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
@@ -215,7 +236,7 @@ class Trigger
      *
      * @return int|null
      */
-    private function getProductId($storeId, $uri)
+    private function getCurrentProductId($storeId, $uri)
     {
         // if $uri contains /catalog/product/view/ then get ID from /id/NNNN/ part
         if (false !== strpos($uri, '/catalog/product/view/')) {
@@ -323,44 +344,22 @@ SQL
     }
 
     /**
-     * @return void
-     */
-    private function initializeStats()
-    {
-        $this->energeticRegistry->set(
-            RegistryMetadataInterface::STATS,
-            [
-                StatsMetadataInterface::QUERY => 0,
-                StatsMetadataInterface::QUERY_COUNT => 0,
-                StatsMetadataInterface::ENERGETIC => 0,
-                StatsMetadataInterface::ENERGETIC_COUNT => 0,
-                StatsMetadataInterface::SQL_CACHE_ID => 0,
-                StatsMetadataInterface::LOAD_RESULT_FROM_CACHE => 0,
-                StatsMetadataInterface::LOAD_RESULT_FROM_CACHE_COUNT => 0,
-                StatsMetadataInterface::LOAD_RESULT_FROM_CACHE_EMPTY_COUNT => 0,
-                StatsMetadataInterface::SAVE_RESULT_TO_CACHE_COUNT => 0,
-                StatsMetadataInterface::TRIGGER_PREPARE => 0,
-            ]
-        );
-    }
-
-    /**
      * @param int $storeId
-     * @param int $productId
+     * @param int $currentProductId
      * @param string $uri
      *
      * @return string
      */
     private function generateSessionId(
         $storeId,
-        $productId,
+        $currentProductId,
         $uri
     ) {
-        $sessionId = $this->sessionIdProvider->provide();
+        $sessionId = $this->energeticSessionIdProvider->provide();
         $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
 
         $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, $storeId);
-        $this->energeticRegistry->set(RegistryMetadataInterface::PRODUCT_ID, $productId);
+        $this->energeticRegistry->set(RegistryMetadataInterface::CURRENT_PRODUCT_ID, $currentProductId);
         $this->energeticRegistry->set(RegistryMetadataInterface::URI, $uri);
 
         return $sessionId;
@@ -369,20 +368,21 @@ SQL
     /**
      * @param string $uri
      * @param StoreInterface $store
-     * @param int $productId
+     * @param string $fullActionName
+     * @param int $currentProductId
      *
      * @return array
      */
     private function generatePayload(
         $uri,
         $store,
-        $productId
+        $fullActionName,
+        $currentProductId
     ) {
         // TODO: duplicate and use in scheduler, remove from here
-        $isColdRequest = $this->isColdRequestProvider->provide($productId);
+        $isColdRequest = $this->isColdRequestProvider->provide($currentProductId);
 
         // TODO: cache ->energeticConfigProvider->getConfig() in redis?
-        // these take 76ms on older versions of \Magento\Framework\App\DeploymentConfig
         $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
         $mysqlConnectionConfig = $connectionsConfig['mysql'];
         $redisConnectionConfig = $connectionsConfig['redis'];
@@ -414,14 +414,14 @@ SQL
 
         $energeticSessionId = $this->generateSessionId(
             $storeId,
-            $productId,
+            $currentProductId,
             $uri
         );
 
         return [
-            'session_id' => $energeticSessionId,
+            'session_id' => $energeticSessionId, // required
             'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX)
-            .($isColdRequest ? '_cold' : ''),
+            .($isColdRequest ? '_cold' : ''), // required
             'mysql_connection' => sprintf(
                 '%s:%s@tcp(%s:%s)/%s',
                 $mysqlConnectionConfig['username'],
@@ -429,8 +429,8 @@ SQL
                 $mysqlConnectionConfig['host'],
                 $mysqlConnectionConfig['port'],
                 $mysqlConnectionConfig['dbname']
-            ),
-            'table_prefix' => $mysqlConnectionConfig['table_prefix'],
+            ), // required
+            'table_prefix' => $mysqlConnectionConfig['table_prefix'], // required
             'redis_connection' => [
                 'addr' => sprintf(
                     '%s:%s',
@@ -440,16 +440,19 @@ SQL
                 'password' => $redisConnectionConfig['password'],
                 'database' => $redisConnectionConfig['database'],
                 'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),
-            ],
-            'php_session_config' => $phpSessionPayloadConfig,
-            'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''),
-            'website_id' => $websiteId,
-            'store_id' => $storeId,
-            'product_id' => $productId,
+            ], // required
+            'php_session_config' => $phpSessionPayloadConfig, // required
+
+            'website_id' => $websiteId, // required
+            'store_id' => $storeId, // required
+            'full_action_name' => $fullActionName, // required
+            'current_product_id' => $currentProductId, // optional
+            'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required
+            'cache_hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(), // required
 
             // overrides
-            'any.date.current' => date('Y-m-d'),
-            'any.ip.client' => $this->remoteAddress->getRemoteAddress(),
+            'any.date.current' => date('Y-m-d'), // required
+            'any.ip.client' => $this->remoteAddress->getRemoteAddress(), // required
         ];
     }
 
@@ -466,9 +469,12 @@ SQL
             $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_PORT)
         );
 
-        $payload = json_encode($payload);
-        if (false === $payload) {
-            $this->logger->error('Failed to encode payload json');
+        /** @var string $payloadJson */
+        $payloadJson = json_encode($payload);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            $this->logger->error(
+                sprintf('Failed to encode payload json: %s', json_last_error_msg())
+            );
             return;
         }
 
@@ -482,7 +488,7 @@ SQL
         if ($socket) {
             try {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fwrite($socket, $payload);
+                fwrite($socket, $payloadJson);
                 // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
             } finally {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative

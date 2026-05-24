@@ -10,15 +10,21 @@ namespace PCODE\M2Energetic\Provider;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\MySqlComments;
+use PCODE\M2Energetic\Traits\SqlTrait;
+use PCODE\M2Energetic\Traits\StatsTrait;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 use Psr\Log\LoggerInterface;
 use Zend_Db_Select;
 
 class SqlCacheIdProvider
 {
-    const UNCACHEABLE_MARKER = '__UNCACHEABLE__';
-    const UNCACHEABLE_QUERIES_SUBSTRINGS = [
-        'weee_min_price',
-    ];
+    use SqlTrait;
+    use StatsTrait;
+
+    public const UNCACHEABLE_MARKER = '__UNCACHEABLE__';
+    private const HASH_ALGORITHM_MD5 = 'md5';
+    private const HASH_ALGORITHM_XXH3 = 'xxh3';
 
     // disabled: currently this is actually making runtime slower (14ms -> 17ms)
     // // only most common reserved words
@@ -52,15 +58,29 @@ class SqlCacheIdProvider
     private $energeticRegistry;
 
     /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
+    /**
+     * @var MySqlComments
+     */
+    private $mySqlComments;
+
+    /**
      * @var LoggerInterface
      */
     private $logger;
 
     public function __construct(
         Registry $registry,
+        ConfigProvider $configProvider,
+        MySqlComments $mySqlComments,
         LoggerInterface $logger
     ) {
         $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $configProvider;
+        $this->mySqlComments = $mySqlComments;
         $this->logger = $logger;
     }
 
@@ -76,10 +96,10 @@ class SqlCacheIdProvider
         $bind,
         $isInTest = false
     ) {
-        $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+        $shouldDoStats = $this->shouldDoStats();
 
         $mt = null;
-        if ($registryHasStats) {
+        if ($shouldDoStats) {
             $mt = microtime(true);
         }
 
@@ -90,12 +110,10 @@ class SqlCacheIdProvider
 
             $selectStr = (string) $select;
 
-            if (!$isInTest) {
-                foreach (self::UNCACHEABLE_QUERIES_SUBSTRINGS as $substr) {
-                    if (strpos($selectStr, $substr) !== false) {
-                        return [self::UNCACHEABLE_MARKER, []];
-                    }
-                }
+            $selectStr = $this->mySqlComments->stripComments($selectStr);
+
+            if (!$this->isOptimizableSql($selectStr, false, $isInTest)) {
+                return [self::UNCACHEABLE_MARKER, []];
             }
 
             $sessionId = $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID);
@@ -186,9 +204,12 @@ class SqlCacheIdProvider
                 $cacheBind[] = sprintf("%s: %s", $cacheK, $bindValue);
             }
 
+            /** @var string $bindJson */
             $bindJson = json_encode($cacheBind);
-            if (false === $bindJson) {
-                $this->logger->error('Failed to encode bind json');
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                $this->logger->error(
+                    sprintf('Failed to encode bind json: %s', json_last_error_msg())
+                );
 
                 return [self::UNCACHEABLE_MARKER, []];
             }
@@ -196,27 +217,62 @@ class SqlCacheIdProvider
             // replace "\/" with "/"
             $bindJson = str_replace("\\/", "/", $bindJson);
 
-            // md5() here is not for cryptographic use.
-            // phpcs:disable Magento2.Security.InsecureFunction
             return [
-                // TODO add xxh3 hashing method (with fallback to md5 on PHP < 8.1)
-                // @see https://php.watch/versions/8.1/xxHash
-                md5($sessionId.$cacheId.$bindJson),
+                $this->hashCacheId($sessionId.$cacheId.$bindJson),
                 [
                     'session_id' => $sessionId,
                     'cache_id' => $cacheId,
                     'bind_json' => $bindJson,
                 ],
             ];
-            // phpcs:enable Magento2.Security.InsecureFunction
 
         } finally {
-            if ($registryHasStats) {
+            if ($shouldDoStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
                 $stats[StatsMetadataInterface::SQL_CACHE_ID] += microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
+    }
+
+    /**
+     * @return string
+     */
+    public static function getHashAlgorithm()
+    {
+        static $algorithm = null;
+
+        if (null !== $algorithm) {
+            return $algorithm;
+        }
+
+        $algorithm = self::HASH_ALGORITHM_MD5;
+        if (PHP_VERSION_ID >= 80100
+            && in_array(self::HASH_ALGORITHM_XXH3, hash_algos(), true)
+        ) {
+            $algorithm = self::HASH_ALGORITHM_XXH3;
+        }
+
+        return $algorithm;
+    }
+
+    /**
+     * @param string $value
+     *
+     * @return string
+     */
+    private function hashCacheId($value)
+    {
+        // hash()/md5() here are used for cache keys only, not cryptographic use.
+        // phpcs:disable Magento2.Security.InsecureFunction
+        if (self::HASH_ALGORITHM_XXH3 === self::getHashAlgorithm()) {
+            $hash = hash(self::HASH_ALGORITHM_XXH3, $value);
+        } else {
+            $hash = md5($value);
+        }
+        // phpcs:enable Magento2.Security.InsecureFunction
+
+        return $hash;
     }
 
     /**

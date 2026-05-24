@@ -9,14 +9,15 @@ namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\LoggerTrait;
 use Zend_Db_Select;
 
 class QueryLogger
 {
     use LoggerTrait;
 
-    const CACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db_cached.log';
-    const UNCACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db.log';
+    private const CACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db_cached.log';
+    private const UNCACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db.log';
 
     /**
      * @param string|Zend_Db_Select $sql
@@ -79,7 +80,7 @@ EOT
             $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY, true);
             try {
                 $storeId = $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID);
-                $productId = $this->energeticRegistry->get(RegistryMetadataInterface::PRODUCT_ID);
+                $currentProductId = $this->energeticRegistry->get(RegistryMetadataInterface::CURRENT_PRODUCT_ID);
 
                 // SystemEntitiesProvider is used only during collect or logging
                 // pull it from deferred dependencies
@@ -87,7 +88,7 @@ EOT
 
                 // CurrentProductProvider is used only during collect or logging
                 // pull it from deferred dependencies
-                $currentProductData = $this->getCurrentProductProvider()->provide($storeId, $productId);
+                $currentProductData = $this->getCurrentProductProvider()->provide($storeId, $currentProductId);
             } finally {
                 $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY, false);
             }

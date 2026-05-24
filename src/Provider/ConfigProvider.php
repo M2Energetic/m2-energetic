@@ -6,40 +6,49 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\Filesystem;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Api\StatsMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
 
 class ConfigProvider
 {
     // mysql
-    const MYSQL_DEFAULT_PORT = 3306;
-    const MYSQL_HOST_KEY = 'db/connection/default/host';
-    const MYSQL_USERNAME_KEY = 'db/connection/default/username';
-    const MYSQL_PASSWORD_KEY = 'db/connection/default/password';
-    const MYSQL_DBNAME_KEY = 'db/connection/default/dbname';
+    private const MYSQL_DEFAULT_PORT = 3306;
+    private const MYSQL_HOST_KEY = 'db/connection/default/host';
+    private const MYSQL_USERNAME_KEY = 'db/connection/default/username';
+    private const MYSQL_PASSWORD_KEY = 'db/connection/default/password';
+    private const MYSQL_DBNAME_KEY = 'db/connection/default/dbname';
 
     // cache
-    const CACHE_REDIS_HOST_KEY = 'cache/frontend/default/backend_options/server';
-    const CACHE_REDIS_PORT_KEY = 'cache/frontend/default/backend_options/port';
-    const CACHE_REDIS_PASSWORD_KEY = 'cache/frontend/default/backend_options/password';
-    const CACHE_REDIS_DATABASE_KEY = 'cache/frontend/default/backend_options/database';
-    const CACHE_ID_PREFIX_KEY = 'cache/frontend/default/id_prefix';
+    private const CACHE_BACKEND = 'cache/frontend/default/backend';
+    private const CACHE_REDIS_HOST_KEY = 'cache/frontend/default/backend_options/server';
+    private const CACHE_REDIS_PORT_KEY = 'cache/frontend/default/backend_options/port';
+    private const CACHE_REDIS_PASSWORD_KEY = 'cache/frontend/default/backend_options/password';
+    private const CACHE_REDIS_DATABASE_KEY = 'cache/frontend/default/backend_options/database';
+    private const CACHE_ID_PREFIX_KEY = 'cache/frontend/default/id_prefix';
 
     // session
-    const PHP_SESSION_SAVE_HANDLER_KEY = 'session/save';
-    const PHP_SESSION_SAVE_PATH_KEY = 'session/save_path';
-    const SESSION_REDIS_HOST_KEY = 'session/redis/host';
-    const SESSION_REDIS_PORT_KEY = 'session/redis/port';
-    const SESSION_REDIS_PASSWORD_KEY = 'session/redis/password';
-    const SESSION_REDIS_DATABASE_KEY = 'session/redis/database';
+    private const PHP_SESSION_SAVE_HANDLER_KEY = 'session/save';
+    private const PHP_SESSION_SAVE_PATH_KEY = 'session/save_path';
+    private const SESSION_REDIS_HOST_KEY = 'session/redis/host';
+    private const SESSION_REDIS_PORT_KEY = 'session/redis/port';
+    private const SESSION_REDIS_PASSWORD_KEY = 'session/redis/password';
+    private const SESSION_REDIS_DATABASE_KEY = 'session/redis/database';
 
     // misc
-    const TRIGGER_DEFAULT_HOST = '127.0.0.1';
-    const TRIGGER_DEFAULT_PORT = 9444;
-    const BACKTRACE_DEFAULT_DEPTH = 12;
+    private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
+    private const TRIGGER_DEFAULT_PORT = 9444;
+    private const BACKTRACE_DEFAULT_DEPTH = 12;
 
-    // cache
-    const CONFIG_REDIS_KEY = 'config';
+    // stats keys, that are owned by this config provider
+    private const OWNED_STATS_DATA = [
+        // key => initial value
+        StatsMetadataInterface::DEPLOYMENT_CONFIG_GET => 0,
+        StatsMetadataInterface::GENERATE_CACHED_CONFIG => 0,
+    ];
 
     /**
      * @var DeploymentConfig
@@ -50,6 +59,16 @@ class ConfigProvider
      * @var Filesystem
      */
     private $filesystem;
+
+    /**
+     * @var ProductMetadataInterface
+     */
+    private $productMetadata;
+
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
 
     /**
      * @var array|null
@@ -63,37 +82,76 @@ class ConfigProvider
 
     public function __construct(
         DeploymentConfig $deploymentConfig,
-        Filesystem $filesystem
+        Filesystem $filesystem,
+        ProductMetadataInterface $productMetadata,
+        Registry $registry
     ) {
         $this->deploymentConfig = $deploymentConfig;
         $this->filesystem = $filesystem;
+        $this->productMetadata = $productMetadata;
+        $this->energeticRegistry = $registry;
     }
 
     /**
      * @param string $key
+     * @param bool $isForCollect
      *
      * @return mixed
      */
-    public function getConfig($key)
-    {
+    public function getConfig(
+        $key,
+        $isForCollect = false
+    ) {
         if (null === $this->cachedConfig) {
-            $this->cachedConfig = [
-                ConfigMetadataInterface::IS_ENABLED => $this->isEnabled(),
-                ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
-                ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
-                ConfigMetadataInterface::CACHE_ID_PREFIX => $this->getCacheIdPrefix(),
-                ConfigMetadataInterface::SCHEDULE_PREFIX => $this->getSchedulePrefix(),
-                ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
-                ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
-                ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
-                ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
-                ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => $this->isLogTriggerTime(),
-                ConfigMetadataInterface::IS_LOG_STATS => $this->isLogStats(),
-                ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE => $this->isLogEnableBacktrace(),
-                ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => $this->getLogBacktraceDepth(),
-                ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
-                ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
-            ];
+            $this->ensureOwnedStatsData();
+
+            $mt = microtime(true);
+            try {
+                $this->ensureRedis();
+
+                $cachedConfig = [
+                    ConfigMetadataInterface::IS_ENABLED => $this->isEnabled(),
+                    ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
+                    ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
+                    ConfigMetadataInterface::CACHE_ID_PREFIX => $this->getCacheIdPrefix(),
+                    ConfigMetadataInterface::SCHEDULE_PREFIX => $this->getSchedulePrefix(),
+                    ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
+                    ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
+                    ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
+                    ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
+                    ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => $this->isLogTriggerTime(),
+                    ConfigMetadataInterface::IS_LOG_STATS => $this->isLogStats(),
+                    ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE => $this->isLogEnableBacktrace(),
+                    ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => $this->getLogBacktraceDepth(),
+                    ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
+                    ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
+                ];
+
+                if ($isForCollect) {
+                    // some config entries are only needed during collect
+                    $cachedConfig = array_merge(
+                        $cachedConfig,
+                        [
+                            ConfigMetadataInterface::PRODUCT_METADATA => $this->getProductMetadata(),
+                            ConfigMetadataInterface::CACHE_TYPES => $this->getCacheTypes(),
+                        ]
+                    );
+                }
+
+                $this->cachedConfig = $cachedConfig;
+
+            } finally {
+                if ($this->cachedConfig[ConfigMetadataInterface::IS_LOG_STATS]
+                    || $isForCollect
+                ) {
+                    $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                    $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
+                    $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+                } else {
+                    // ensure consistency between config and registry
+                    $this->energeticRegistry->unset(RegistryMetadataInterface::STATS);
+                }
+            }
         }
 
         return $this->cachedConfig[$key];
@@ -302,6 +360,26 @@ class ConfigProvider
     /**
      * @return array
      */
+    private function getProductMetadata()
+    {
+        return [
+            'name' => $this->productMetadata->getName(),
+            'edition' => $this->productMetadata->getEdition(),
+            'version' => $this->productMetadata->getVersion(),
+        ];
+    }
+
+    /**
+     * @return array
+     */
+    private function getCacheTypes()
+    {
+        return $this->getFromDeploymentData('cache_types');
+    }
+
+    /**
+     * @return array
+     */
     private function getMysqlConnectionConfig()
     {
         $host = $this->getFromDeploymentData(self::MYSQL_HOST_KEY);
@@ -440,9 +518,66 @@ class ConfigProvider
     private function getFromDeploymentData($key, $defaultValue = null)
     {
         if (null === $this->cachedDeploymentData) {
-            $this->cachedDeploymentData = $this->deploymentConfig->get();
+            $mt = microtime(true);
+            try {
+                $this->cachedDeploymentData = $this->deploymentConfig->get();
+            } finally {
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET] += microtime(true) - $mt;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            }
         }
 
         return $this->cachedDeploymentData[$key] ?? $defaultValue;
+    }
+
+    /**
+     * @return void
+     */
+    private function ensureOwnedStatsData()
+    {
+        $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS) ?? [];
+        foreach (self::OWNED_STATS_DATA as $key => $initialValue) {
+            $stats[$key] = $initialValue;
+        }
+        $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+    }
+
+    private function ensureRedis()
+    {
+        $cacheBackend = $this->getFromDeploymentData(self::CACHE_BACKEND);
+
+        if ($this->isMagento249Plus()) {
+            $allowedCacheBackends = [
+                'redis', // new in Magento 2.4.9+
+            ];
+        } else {
+            $allowedCacheBackends = [
+                'Cm_Cache_Backend_Redis',
+                'Magento\Framework\Cache\Backend\Redis',
+                'Magento\\Framework\\Cache\\Backend\\Redis',
+            ];
+        }
+
+        assert(
+            in_array(
+                $cacheBackend,
+                $allowedCacheBackends,
+                true
+            ),
+            'Non-redis cache backend is not supported'
+        );
+    }
+
+    /**
+     * @return bool
+     */
+    private function isMagento249Plus()
+    {
+        // TODO: this may break in the future, when Stomp will eventually be removed
+        // or backported into any earlier Magento framework version
+
+        // TODO: time it
+        return interface_exists('\Magento\Framework\Stomp\StompClientInterface', true);
     }
 }
