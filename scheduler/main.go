@@ -14,18 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PCODE-pl/M2Energetic/scheduler/blueprint"
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
-	"github.com/PCODE-pl/M2Energetic/scheduler/context_overrides"
-	"github.com/PCODE-pl/M2Energetic/scheduler/current_customer_provider"
-	"github.com/PCODE-pl/M2Energetic/scheduler/current_product_provider"
-	"github.com/PCODE-pl/M2Energetic/scheduler/mysql_pool_registry"
-	"github.com/PCODE-pl/M2Energetic/scheduler/part_cache"
+	"github.com/PCODE-pl/M2Energetic/scheduler/db"
+	"github.com/PCODE-pl/M2Energetic/scheduler/overrides"
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline"
 	"github.com/PCODE-pl/M2Energetic/scheduler/schedule"
-	"github.com/PCODE-pl/M2Energetic/scheduler/sql_builder"
-	"github.com/PCODE-pl/M2Energetic/scheduler/sql_cache_id_provider"
-	"github.com/PCODE-pl/M2Energetic/scheduler/trigger_payload"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/redis/go-redis/v9"
 )
@@ -51,7 +44,7 @@ func main() {
 	ctx := context.Background()
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 
-	mysqlPools := mysql_pool_registry.NewMySQLPoolRegistry(
+	mysqlPools := db.NewMySQLPoolRegistry(
 		consts.MYSQL_MAX_OPEN_CONNS,
 		consts.MYSQL_MAX_IDLE_CONNS,
 		consts.MYSQL_CONN_MAX_IDLE_TIME,
@@ -238,7 +231,7 @@ func main() {
 			runCtx, cancel := context.WithTimeout(ctx, consts.CONTEXT_DEADLINE)
 			defer cancel()
 
-			parsedPayload, err := trigger_payload.ParsePayload(payload)
+			parsedPayload, err := overrides.ParsePayload(payload)
 			if err != nil {
 				// if LOG_PRINT {
 				log.Printf("payload parse error for %s: %v %s", addr.String(), err, payload)
@@ -246,10 +239,10 @@ func main() {
 				return
 			}
 
-			contextOverrides := context_overrides.ContextOverrides(parsedPayload.ContextOverrides)
+			contextOverrides := overrides.ContextOverrides(parsedPayload.ContextOverrides)
 
 			scheduleMu.RLock()
-			schedule, ok := schedules[parsedPayload.ScheduleName]
+			scheduleData, ok := schedules[parsedPayload.ScheduleName]
 			scheduleMu.RUnlock()
 
 			if !ok {
@@ -270,31 +263,31 @@ func main() {
 				return
 			}
 			if consts.LOG_PRINT {
-				defer mysql_pool_registry.LogMySQLPoolStats(addr.String(), runDB)
+				defer db.LogMySQLPoolStats(addr.String(), runDB)
 			}
 
-			if err := context_overrides.ApplyCurrentWebsiteOverrides(contextOverrides, parsedPayload.WebsiteID); err != nil {
+			if err := overrides.ApplyCurrentWebsiteOverrides(contextOverrides, parsedPayload.WebsiteID); err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("failed to apply current website override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := context_overrides.ApplyCurrentStoreOverrides(contextOverrides, parsedPayload.StoreID); err != nil {
+			if err := overrides.ApplyCurrentStoreOverrides(contextOverrides, parsedPayload.StoreID); err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("failed to apply current store override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := current_product_provider.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, parsedPayload.CurrentProductID, parsedPayload.TablePrefix); err != nil {
+			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, parsedPayload.CurrentProductID, parsedPayload.TablePrefix); err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("failed to resolve current product for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := current_customer_provider.ApplyCurrentCustomerOverrides(runCtx, runDB, contextOverrides, parsedPayload.SessionConnection, parsedPayload.TablePrefix); err != nil {
+			if err := overrides.ApplyCurrentCustomerOverrides(runCtx, runDB, contextOverrides, parsedPayload.SessionConnection, parsedPayload.TablePrefix); err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("failed to resolve current customer for %s: %v", addr.String(), err)
 				}
@@ -305,8 +298,8 @@ func main() {
 			if consts.LOG_PRINT {
 				buildBlueprintStartTime = time.Now()
 			}
-			runBlueprint, err := blueprint.BuildBlueprint(
-				schedule,
+			runBlueprint, err := schedule.BuildBlueprint(
+				scheduleData,
 				contextOverrides,
 				parsedPayload.RedisCachePrefix,
 				parsedPayload.CacheHashAlgorithm,
@@ -334,14 +327,7 @@ func main() {
 			})
 			defer runRedisClient.Close()
 
-			if err := pipeline.RunPipeline(runCtx, runDB, runRedisClient, runBlueprint, pipeline.RunConfig{
-				NewSQLBuilder: func(sqlTemplate string, bindTemplate map[string]pipeline.BindTemplateEntry, placeholders []pipeline.PlaceholderData, inputs map[string]interface{}, results map[int][]map[string]interface{}) (pipeline.SQLBuilder, error) {
-					return sql_builder.NewSQLBuilder(sqlTemplate, bindTemplate, placeholders, inputs, results)
-				},
-				BuildCacheID:         sql_cache_id_provider.BuildCacheID,
-				SavePartCache:        part_cache.SavePartCache,
-				SavePartCacheVersion: part_cache.SavePartCacheVersion,
-			}); err != nil {
+			if err := pipeline.RunPipeline(runCtx, runDB, runRedisClient, runBlueprint); err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("pipeline error for %s: %v", addr.String(), err)
 				}

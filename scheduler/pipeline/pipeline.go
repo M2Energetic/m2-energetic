@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
-	"github.com/PCODE-pl/M2Energetic/scheduler/utils"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 type SQLBuilderArgs struct {
@@ -120,26 +120,6 @@ type ResultColumnValues map[string]FlowList
 
 type FlowList []interface{}
 
-type SQLBuilder interface {
-	RenderSQL() (string, error)
-	RenderBind() (map[string]interface{}, error)
-}
-
-type NewSQLBuilderFunc func(sqlTemplate string, bindTemplate map[string]BindTemplateEntry, placeholders []PlaceholderData, inputs map[string]interface{}, results map[int][]map[string]interface{}) (SQLBuilder, error)
-
-type BuildCacheIDFunc func(queryData *QueryData, sessionId string, isInTest bool, hashAlgorithm string) (string, CacheIdParts, error)
-
-type SavePartCacheFunc func(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, partData map[string]interface{}, partNum int) error
-
-type SavePartCacheVersionFunc func(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, version int) error
-
-type RunConfig struct {
-	NewSQLBuilder        NewSQLBuilderFunc
-	BuildCacheID         BuildCacheIDFunc
-	SavePartCache        SavePartCacheFunc
-	SavePartCacheVersion SavePartCacheVersionFunc
-}
-
 func (l FlowList) MarshalYAML() (interface{}, error) {
 	node := &yaml.Node{}
 	if err := node.Encode([]interface{}(l)); err != nil {
@@ -232,7 +212,7 @@ func normalizeValue(v interface{}) interface{} {
 
 func buildResultColumnValues(columns []string, result []map[string]interface{}) ResultColumnValues {
 	columnValues := ResultColumnValues{}
-	for _, column := range utils.UniqueStrings(columns) {
+	for _, column := range helper.UniqueStrings(columns) {
 		values := make([]interface{}, 0, len(result))
 		for _, row := range result {
 			value, ok := row[column]
@@ -434,7 +414,12 @@ func keys(m map[int][]map[string]interface{}) []int {
 	return result
 }
 
-func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blueprint PipelineBlueprint, config RunConfig) error {
+func RunPipeline(
+	ctx context.Context,
+	db *sql.DB,
+	redisClient *redis.Client,
+	blueprint PipelineBlueprint,
+) error {
 	runPipelineStartTime := time.Now()
 
 	globalResults := map[int][]map[string]interface{}{}
@@ -452,11 +437,11 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 	lastPartCacheSaveTime := time.Now()
 
 	saveVersionedPartCache := func() error {
-		if err := config.SavePartCache(ctx, redisClient, blueprint, partCachePartData, partCachePartNum); err != nil {
+		if err := SavePartCache(ctx, redisClient, blueprint, partCachePartData, partCachePartNum); err != nil {
 			return err
 		}
 
-		if err := config.SavePartCacheVersion(ctx, redisClient, blueprint, partCachePartNum); err != nil {
+		if err := SavePartCacheVersion(ctx, redisClient, blueprint, partCachePartNum); err != nil {
 			return err
 		}
 		partCachePartNum++
@@ -525,7 +510,7 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 				continue
 			}
 
-			cacheId, cacheIdParts, err := config.BuildCacheID(queryData, sessionId, false, blueprint.CacheHashAlgorithm)
+			cacheId, cacheIdParts, err := buildCacheID(queryData, sessionId, false, blueprint.CacheHashAlgorithm)
 			if err != nil {
 				pipelineErr = fmt.Errorf("failed to build cache ID: %w", err)
 				continue
@@ -677,7 +662,7 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 
 		for depIdx := 0; depIdx < len(clonedDependants); {
 			dependantData := clonedDependants[depIdx]
-			if utils.IntersectInts(dependantData.MissingIndexes, globalBlacklistedQueriesIndexes) {
+			if helper.IntersectInts(dependantData.MissingIndexes, globalBlacklistedQueriesIndexes) {
 				if dependantData.Index != 0 {
 					globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
 				}
@@ -690,11 +675,11 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 		if queryData.HasChildren {
 			for depIdx := 0; depIdx < len(clonedDependants); {
 				dependantData := clonedDependants[depIdx]
-				dependantData.MissingIndexes = utils.DiffInts(dependantData.MissingIndexes, keys(globalResults))
+				dependantData.MissingIndexes = helper.DiffInts(dependantData.MissingIndexes, keys(globalResults))
 
 				if len(dependantData.MissingIndexes) == 0 {
 					if !dependantData.IsPeriod {
-						sqlBuilder, err := config.NewSQLBuilder(
+						sqlBuilder, err := NewSQLBuilder(
 							dependantData.SQLBuilderArgs.SQLTemplate,
 							dependantData.SQLBuilderArgs.BindTemplate,
 							dependantData.SQLBuilderArgs.Placeholders,
@@ -769,7 +754,7 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 								missingIndexes := templateQueryData.MissingIndexes
 								newMissingIndexes := []int{}
 								for _, missingIndex := range missingIndexes {
-									if utils.ContainsInt(periodQueriesIndexes, missingIndex) {
+									if helper.ContainsInt(periodQueriesIndexes, missingIndex) {
 										missingIndexPosition := templateQueriesPositionByIndex[missingIndex]
 										newMissingIndexes = append(
 											newMissingIndexes,
@@ -795,7 +780,7 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 										newPlaceholder.Type = "row"
 										newPlaceholder.Row = driverRowIdx
 									}
-									if utils.ContainsInt(periodQueriesIndexes, newPlaceholder.Index) {
+									if helper.ContainsInt(periodQueriesIndexes, newPlaceholder.Index) {
 										newPlaceholderIndexPosition :=
 											templateQueriesPositionByIndex[newPlaceholder.Index]
 										newPlaceholder.Index =
@@ -857,7 +842,7 @@ func RunPipeline(ctx context.Context, db *sql.DB, redisClient *redis.Client, blu
 	log.Printf("%f seconds\n", time.Since(runPipelineStartTime).Seconds())
 	log.Printf("totalQueriesCount: %d\n", totalQueriesCount)
 	log.Printf("globalLastQueryIndex: %d\n", globalLastQueryIndex)
-	log.Printf("globalBlacklistedQueriesIndexes count: %d\n", len(utils.UniqueInts(globalBlacklistedQueriesIndexes)))
+	log.Printf("globalBlacklistedQueriesIndexes count: %d\n", len(helper.UniqueInts(globalBlacklistedQueriesIndexes)))
 	// }
 
 	if consts.DEBUG_OUTPUT_QUERIES_YAMLS {

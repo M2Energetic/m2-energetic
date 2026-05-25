@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-// phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-
 namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
@@ -15,7 +13,7 @@ class StatsLogger
 {
     use LoggerTrait;
 
-    private const LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/stats.log';
+    private const LOG_FILE_TEMPLATE = 'energetic/%s/stats.log';
 
     /**
      * @return void
@@ -42,11 +40,9 @@ EOT
             var_export($stats, true)
         );
 
-        // TODO: rewrite using Filesystem
-        file_put_contents(
+        $this->getFilesystem()->appendVarFile(
             $this->getLogFileName(self::LOG_FILE_TEMPLATE),
-            trim($logRecord) . PHP_EOL . PHP_EOL,
-            FILE_APPEND
+            trim($logRecord) . PHP_EOL . PHP_EOL
         );
     }
 

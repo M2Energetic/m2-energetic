@@ -2,25 +2,21 @@
 
 declare(strict_types=1);
 
-// phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
-// phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-
 namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\LoggerTrait;
-use Zend_Db_Select;
 
 class QueryLogger
 {
     use LoggerTrait;
 
-    private const CACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db_cached.log';
-    private const UNCACHED_QUERIES_LOG_FILE_TEMPLATE = BP.'/var/energetic/%s/db.log';
+    private const CACHED_QUERIES_LOG_FILE_TEMPLATE = 'energetic/%s/db_cached.log';
+    private const UNCACHED_QUERIES_LOG_FILE_TEMPLATE = 'energetic/%s/db.log';
 
     /**
-     * @param string|Zend_Db_Select $sql
+     * @param string|\Zend_Db_Select $sql
      * @param mixed $bind
      *
      * @return void
@@ -56,16 +52,14 @@ EOT
             (string) $sql
         );
 
-        // TODO: rewrite using Filesystem
-        file_put_contents(
+        $this->getFilesystem()->appendVarFile(
             $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE),
-            trim($logRecord) . PHP_EOL . PHP_EOL,
-            FILE_APPEND
+            trim($logRecord) . PHP_EOL . PHP_EOL
         );
     }
 
     /**
-     * @param string|Zend_Db_Select $sql
+     * @param string|\Zend_Db_Select $sql
      * @param mixed $bind
      *
      * @return void
@@ -168,11 +162,9 @@ EOT
             $sql
         );
 
-        // TODO: rewrite using Filesystem
-        file_put_contents(
+        $this->getFilesystem()->appendVarFile(
             $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE),
-            trim($logRecord) . PHP_EOL . PHP_EOL,
-            FILE_APPEND
+            trim($logRecord) . PHP_EOL . PHP_EOL
         );
     }
 
@@ -181,14 +173,11 @@ EOT
      */
     public function clearLogs()
     {
-        // TODO: rewrite using Filesystem
-        $logFileName = $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE);
-        if (file_exists($logFileName)) {
-            file_put_contents($logFileName, '');
-        }
-        $logFileName = $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE);
-        if (file_exists($logFileName)) {
-            file_put_contents($logFileName, '');
-        }
+        $this->getFilesystem()->truncateVarFile(
+            $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE)
+        );
+        $this->getFilesystem()->truncateVarFile(
+            $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE)
+        );
     }
 }

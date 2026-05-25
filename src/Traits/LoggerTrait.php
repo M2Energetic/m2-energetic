@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-// phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-// phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-
 namespace PCODE\M2Energetic\Traits;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
@@ -66,11 +63,7 @@ trait LoggerTrait
      */
     private function createLogDirectory($logFileTemplate)
     {
-        // TODO: rewrite using Filesystem
         $logFileName = $this->getLogFileName($logFileTemplate);
-        if (!file_exists(dirname($logFileName))) {
-            // create directory structure down to the log file
-            mkdir(dirname($logFileName), 0777, true);
-        }
+        $this->getFilesystem()->createVarDirectory(dirname($logFileName));
     }
 }

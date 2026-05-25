@@ -45,14 +45,57 @@ class Filesystem
      */
     public function saveVarFile($relativePath, $content)
     {
+        $this->writeVarFile($relativePath, $content, 'w');
+    }
+
+    /**
+     * @param string $relativePath
+     * @param string $content
+     *
+     * @return void
+     */
+    public function appendVarFile($relativePath, $content)
+    {
+        $this->writeVarFile($relativePath, $content, 'a');
+    }
+
+    /**
+     * @param string $relativePath
+     *
+     * @return void
+     */
+    public function truncateVarFile($relativePath)
+    {
+        $this->writeVarFile($relativePath, '', 'w');
+    }
+
+    /**
+     * @param string $relativePath
+     *
+     * @return void
+     */
+    public function createVarDirectory($relativePath)
+    {
+        $this->getVarDirectory()->create($relativePath);
+    }
+
+    /**
+     * @param string $relativePath
+     * @param string $content
+     * @param string $mode
+     *
+     * @return void
+     */
+    private function writeVarFile($relativePath, $content, $mode)
+    {
         $directory = dirname($relativePath);
         $varDirectory = $this->getVarDirectory();
 
-        if (!$varDirectory->isExist($directory)) {
+        if ($directory !== '.' && !$varDirectory->isExist($directory)) {
             $varDirectory->create($directory);
         }
 
-        $varDirectory->writeFile($relativePath, $content);
+        $varDirectory->writeFile($relativePath, $content, $mode);
     }
 
     /**

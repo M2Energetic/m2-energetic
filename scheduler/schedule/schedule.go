@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline"
-	"github.com/PCODE-pl/M2Energetic/scheduler/utils"
 	"gopkg.in/yaml.v3"
 )
 
@@ -85,7 +85,7 @@ func LoadSchedule(schedulePath string) (Schedule, error) {
 }
 
 func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() error) {
-	currentHash, err := utils.FileHash(schedulePath)
+	currentHash, err := helper.FileHash(schedulePath)
 	if err != nil {
 		if consts.LOG_PRINT {
 			log.Printf("schedule watch disabled for %s: %v", schedulePath, err)
@@ -101,7 +101,7 @@ func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() e
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			newHash, err := utils.FileHash(schedulePath)
+			newHash, err := helper.FileHash(schedulePath)
 			if err != nil {
 				if consts.LOG_PRINT {
 					log.Printf("schedule watch error: %v", err)
