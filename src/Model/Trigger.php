@@ -419,7 +419,7 @@ SQL
 
         return [
             'session_id' => $energeticSessionId, // required
-            'schedule' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_PREFIX)
+            'schedule_name' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_NAME)
             .($isColdRequest ? '_cold' : ''), // required
             'mysql_connection' => sprintf(
                 '%s:%s@tcp(%s:%s)/%s',

@@ -42,6 +42,7 @@ class ConfigProvider
     private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
     private const TRIGGER_DEFAULT_PORT = 9444;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
+    private const DEFAULT_SCHEDULE_NAME = 'default_luma';
 
     // stats keys, that are owned by this config provider
     private const OWNED_STATS_DATA = [
@@ -112,7 +113,7 @@ class ConfigProvider
                     ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
                     ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
                     ConfigMetadataInterface::CACHE_ID_PREFIX => $this->getCacheIdPrefix(),
-                    ConfigMetadataInterface::SCHEDULE_PREFIX => $this->getSchedulePrefix(),
+                    ConfigMetadataInterface::SCHEDULE_NAME => $this->getScheduleName(),
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
@@ -243,9 +244,12 @@ class ConfigProvider
     /**
      * @return string
      */
-    private function getSchedulePrefix()
+    private function getScheduleName()
     {
-        return $this->getFromDeploymentData('energetic/schedule_prefix');
+        return $this->getFromDeploymentData(
+            'energetic/schedule_name',
+            self::DEFAULT_SCHEDULE_NAME
+        );
     }
 
     /**

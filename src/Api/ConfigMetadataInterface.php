@@ -10,7 +10,7 @@ interface ConfigMetadataInterface
     public const CONNECTIONS_CONFIG = 'connections_config';
     public const PHP_SESSION_CONFIG = 'php_session_config';
     public const CACHE_ID_PREFIX = 'cache_id_prefix';
-    public const SCHEDULE_PREFIX = 'schedule_prefix';
+    public const SCHEDULE_NAME = 'schedule_name';
     public const TRIGGER_HOST = 'trigger_host';
     public const TRIGGER_PORT = 'trigger_port';
     // const EXCLUDE_BLOCKS = 'exclude_blocks'; // TODO: add implementation?

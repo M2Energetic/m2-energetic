@@ -29,6 +29,7 @@ type SessionConnectionConfig struct {
 
 type ParsedPayload struct {
 	ScheduleName       string
+	FullActionName     string
 	ContextOverrides   map[string]interface{}
 	MySQLConnection    string
 	TablePrefix        string
@@ -179,7 +180,7 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 		return result, fmt.Errorf("schedule required in payload")
 	}
 	result.ScheduleName = normalizedScheduleName
-	delete(raw, "schedule")
+	delete(raw, "schedule_name")
 
 	// mysql_connection - required
 	mysqlConnectionRaw, ok := raw["mysql_connection"]
@@ -345,6 +346,7 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 	if !isSupportedFullActionName(fullActionNameValue) {
 		return result, fmt.Errorf("unsupported full_action_name %q", fullActionNameValue)
 	}
+	result.FullActionName = fullActionNameValue
 	delete(raw, "full_action_name")
 
 	// current_product_id - optional, int
