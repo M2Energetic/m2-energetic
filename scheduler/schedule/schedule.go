@@ -87,7 +87,7 @@ func LoadSchedule(schedulePath string) (Schedule, error) {
 func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() error) {
 	currentHash, err := helper.FileHash(schedulePath)
 	if err != nil {
-		if consts.LOG_PRINT {
+		if consts.LogPrint {
 			log.Printf("schedule watch disabled for %s: %v", schedulePath, err)
 		}
 		return
@@ -103,7 +103,7 @@ func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() e
 		case <-ticker.C:
 			newHash, err := helper.FileHash(schedulePath)
 			if err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("schedule watch error: %v", err)
 				}
 				continue
@@ -111,17 +111,17 @@ func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() e
 			if newHash == currentHash {
 				continue
 			}
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("schedule change detected, re-reading %s", schedulePath)
 			}
 			if err := reload(); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to reload schedule: %v", err)
 				}
 				continue
 			}
 			currentHash = newHash
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("reloaded schedule from %s", schedulePath)
 			}
 		}

@@ -130,7 +130,7 @@ func (l FlowList) MarshalYAML() (interface{}, error) {
 }
 
 func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[string]interface{}, []string, error) {
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		// log.Printf("Running query: %s\n", query)
 		log.Printf("Running query: %d\n", index)
 	}
@@ -146,7 +146,7 @@ func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[
 		return nil, nil, err
 	}
 
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		log.Printf("Done query: %d\n", index)
 	}
 
@@ -363,13 +363,13 @@ func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (int
 		if len(result) > 0 {
 			cacheValue = result[0]
 		} else {
-			cacheValue = consts.CACHED_FALSE
+			cacheValue = consts.CachedFalse
 		}
 	case "fetchOne":
 		if len(result) > 0 {
 			cacheValue = result[0][queryData.AllColumns[0]]
 		} else {
-			cacheValue = consts.CACHED_FALSE
+			cacheValue = consts.CachedFalse
 		}
 	}
 
@@ -453,10 +453,10 @@ func RunPipeline(
 	clonedQueries := blueprint.Queries
 	clonedDependants := blueprint.Dependants
 
-	tasksChan := make(chan *QueryData, consts.CONCURRENCY)
-	resultsChan := make(chan QueryResult, consts.CONCURRENCY)
+	tasksChan := make(chan *QueryData, consts.Concurrency)
+	resultsChan := make(chan QueryResult, consts.Concurrency)
 	var wg sync.WaitGroup
-	for i := 0; i < consts.CONCURRENCY; i++ {
+	for i := 0; i < consts.Concurrency; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -503,7 +503,7 @@ func RunPipeline(
 	var pipelineErr error
 
 	dispatch := func() {
-		for !stopDispatch && inflight < consts.CONCURRENCY && len(clonedQueries) > 0 {
+		for !stopDispatch && inflight < consts.Concurrency && len(clonedQueries) > 0 {
 			queryData := clonedQueries[0]
 			clonedQueries = clonedQueries[1:]
 			if queryData == nil {
@@ -521,7 +521,7 @@ func RunPipeline(
 
 			// skip queries with existing cache ID in resultDataByCacheId
 			if _, ok := resultDataByCacheId[cacheId]; ok {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("Skipping query %d because cache ID %s exists in resultDataByCacheId", queryData.Index, cacheId)
 				}
 
@@ -547,7 +547,7 @@ func RunPipeline(
 	}
 
 	for len(clonedQueries) > 0 || inflight > 0 {
-		if time.Since(runPipelineStartTime) > consts.MAX_EXECUTION_TIME || pipelineErr != nil {
+		if time.Since(runPipelineStartTime) > consts.MaxExecutionTime || pipelineErr != nil {
 			stopDispatch = true
 		}
 
@@ -566,7 +566,7 @@ func RunPipeline(
 
 		queryData := resultData.QueryData
 		if queryData == nil {
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
 			}
 			continue
@@ -577,13 +577,13 @@ func RunPipeline(
 		}
 
 		if pipelineErr != nil {
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("pipeline error: %v", pipelineErr)
 			}
 			continue
 		}
 		if resultData.Err != nil {
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("while executing query %d: %v query was: %s", queryData.Index, resultData.Err, resultData.RealSQL)
 			}
 			continue
@@ -611,7 +611,7 @@ func RunPipeline(
 				continue
 			}
 
-			if consts.DEBUG_OUTPUT_QUERIES_YAMLS {
+			if consts.DebugOutputQueriesYamls {
 				var resultColumnValues *ResultColumnValues
 				if queryData.ResultType == "fetchAll" {
 					values := buildResultColumnValues(resultData.Columns, result)
@@ -638,7 +638,7 @@ func RunPipeline(
 			resultDataByCacheId[cacheId] = resultData
 		}
 
-		if time.Since(lastPartCacheSaveTime) >= consts.PART_CACHE_SAVE_INTERVAL {
+		if time.Since(lastPartCacheSaveTime) >= consts.PartCacheSaveInterval {
 			if err := saveVersionedPartCache(); err != nil {
 				pipelineErr = fmt.Errorf("failed to save partial aggregated cache: %w", err)
 				continue
@@ -655,7 +655,7 @@ func RunPipeline(
 			globalResults[queryData.Index] = result
 		} else {
 			globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
-			if consts.DEBUG_OUTPUT_QUERIES_YAMLS {
+			if consts.DebugOutputQueriesYamls {
 				globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
 			}
 		}
@@ -828,7 +828,7 @@ func RunPipeline(
 	wg.Wait()
 
 	if pipelineErr == nil {
-		partCachePartData[consts.NO_MORE_DATA_KEY] = true
+		partCachePartData[consts.NoMoreDataKey] = true
 		if err := saveVersionedPartCache(); err != nil {
 			pipelineErr = fmt.Errorf("failed to save aggregated cache: %w", err)
 		}
@@ -838,14 +838,14 @@ func RunPipeline(
 		return pipelineErr
 	}
 
-	// if LOG_PRINT {
+	// if LogPrint {
 	log.Printf("%f seconds\n", time.Since(runPipelineStartTime).Seconds())
 	log.Printf("totalQueriesCount: %d\n", totalQueriesCount)
 	log.Printf("globalLastQueryIndex: %d\n", globalLastQueryIndex)
 	log.Printf("globalBlacklistedQueriesIndexes count: %d\n", len(helper.UniqueInts(globalBlacklistedQueriesIndexes)))
 	// }
 
-	if consts.DEBUG_OUTPUT_QUERIES_YAMLS {
+	if consts.DebugOutputQueriesYamls {
 		queriesYaml, err := yaml.Marshal(map[string]interface{}{"queries": globalOutputQueries})
 		if err != nil {
 			return fmt.Errorf("failed to marshal queries yaml: %w", err)

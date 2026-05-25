@@ -56,7 +56,7 @@ func (r *MySQLPoolRegistry) CloseAll() {
 	r.mu.Unlock()
 
 	for _, db := range pools {
-		if err := db.Close(); err != nil && consts.LOG_PRINT {
+		if err := db.Close(); err != nil && consts.LogPrint {
 			log.Printf("failed to close shared MySQL connection pool: %v", err)
 		}
 	}

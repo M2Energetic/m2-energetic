@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	if consts.DEBUG_TRACE {
+	if consts.DebugTrace {
 		f, err := os.Create("trace.out")
 		if err != nil {
 			log.Fatalf("failed to create trace file: %v", err)
@@ -35,7 +35,7 @@ func main() {
 		}
 		defer func() {
 			trace.Stop()
-			if err := f.Close(); err != nil && consts.LOG_PRINT {
+			if err := f.Close(); err != nil && consts.LogPrint {
 				log.Printf("failed to close trace file: %v", err)
 			}
 		}()
@@ -45,9 +45,9 @@ func main() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 
 	mysqlPools := db.NewMySQLPoolRegistry(
-		consts.MYSQL_MAX_OPEN_CONNS,
-		consts.MYSQL_MAX_IDLE_CONNS,
-		consts.MYSQL_CONN_MAX_IDLE_TIME,
+		consts.MysqlMaxOpenConns,
+		consts.MysqlMaxIdleConns,
+		consts.MysqlConnMaxIdleTime,
 	)
 	defer mysqlPools.CloseAll()
 
@@ -107,7 +107,7 @@ func main() {
 		return names
 	}
 
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		log.Printf("loaded schedules: %s", strings.Join(getAvailableSchedules(), ", "))
 	}
 
@@ -121,7 +121,7 @@ func main() {
 			case <-ticker.C:
 				discovered, err := schedule.DiscoverSchedules(scheduleDir)
 				if err != nil {
-					if consts.LOG_PRINT {
+					if consts.LogPrint {
 						log.Printf("schedule rediscovery error: %v", err)
 					}
 					continue
@@ -136,7 +136,7 @@ func main() {
 
 					loaded, err := schedule.LoadSchedule(path)
 					if err != nil {
-						if consts.LOG_PRINT {
+						if consts.LogPrint {
 							log.Printf("failed to load new schedule %s from %s: %v", name, path, err)
 						}
 						continue
@@ -151,7 +151,7 @@ func main() {
 						startScheduleWatch(name, path)
 					}
 					scheduleMu.Unlock()
-					if consts.LOG_PRINT {
+					if consts.LogPrint {
 						log.Printf("discovered new schedule %s (available: %s)", name, strings.Join(getAvailableSchedules(), ", "))
 					}
 				}
@@ -167,23 +167,23 @@ func main() {
 	}
 	defer conn.Close()
 
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		log.Printf("listening for UDP triggers on %s", udpAddr)
 	}
-	buffer := make([]byte, consts.UDP_BUFFER_SIZE)
+	buffer := make([]byte, consts.UdpBufferSize)
 
 	var debugChan chan string
-	if consts.DEBUG_EXIT_AFTER_PIPELINE || consts.DEBUG_EXIT_AFTER_TIME > 0 {
+	if consts.DebugExitAfterPipeline || consts.DebugExitAfterTime > 0 {
 		debugChan = make(chan string, 1)
 	}
-	if consts.DEBUG_EXIT_AFTER_TIME > 0 {
+	if consts.DebugExitAfterTime > 0 {
 		go func() {
-			timer := time.NewTimer(consts.DEBUG_EXIT_AFTER_TIME)
+			timer := time.NewTimer(consts.DebugExitAfterTime)
 			defer timer.Stop()
 
 			<-timer.C
 			select {
-			case debugChan <- fmt.Sprintf("time limit reached after %s", consts.DEBUG_EXIT_AFTER_TIME):
+			case debugChan <- fmt.Sprintf("time limit reached after %s", consts.DebugExitAfterTime):
 			default:
 			}
 			conn.Close()
@@ -196,28 +196,28 @@ func main() {
 			if debugChan != nil {
 				select {
 				case debugReason := <-debugChan:
-					if consts.LOG_PRINT {
+					if consts.LogPrint {
 						log.Printf("debug exit requested: %s", debugReason)
 					}
 					return
 				default:
 				}
 			}
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("failed to read udp packet: %v", err)
 			}
 			continue
 		}
 
 		message := strings.TrimSpace(string(buffer[:n]))
-		if consts.LOG_PRINT {
+		if consts.LogPrint {
 			log.Printf("received udp message from %s: %s", clientAddr.String(), message)
 		}
 
 		go func(addr net.Addr, payload string) {
 			pipelineFinished := false
 			defer func() {
-				if !consts.DEBUG_EXIT_AFTER_PIPELINE || !pipelineFinished {
+				if !consts.DebugExitAfterPipeline || !pipelineFinished {
 					return
 				}
 
@@ -228,12 +228,12 @@ func main() {
 				conn.Close()
 			}()
 
-			runCtx, cancel := context.WithTimeout(ctx, consts.CONTEXT_DEADLINE)
+			runCtx, cancel := context.WithTimeout(ctx, consts.ContextDeadline)
 			defer cancel()
 
 			parsedPayload, err := overrides.ParsePayload(payload)
 			if err != nil {
-				// if LOG_PRINT {
+				// if LogPrint {
 				log.Printf("payload parse error for %s: %v %s", addr.String(), err, payload)
 				// }
 				return
@@ -246,56 +246,56 @@ func main() {
 			scheduleMu.RUnlock()
 
 			if !ok {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("unknown schedule %q requested by %s (available: %s)", parsedPayload.ScheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
 				}
 				return
 			}
 
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				log.Printf("getting shared MySQL connection pool")
 			}
 			runDB, err := mysqlPools.Get(parsedPayload.MySQLConnection)
 			if err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to get shared mysql pool for %s using payload connection: %v", addr.String(), err)
 				}
 				return
 			}
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				defer db.LogMySQLPoolStats(addr.String(), runDB)
 			}
 
 			if err := overrides.ApplyCurrentWebsiteOverrides(contextOverrides, parsedPayload.WebsiteID); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to apply current website override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
 			if err := overrides.ApplyCurrentStoreOverrides(contextOverrides, parsedPayload.StoreID); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to apply current store override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
 			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, parsedPayload.CurrentProductID, parsedPayload.TablePrefix); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to resolve current product for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
 			if err := overrides.ApplyCurrentCustomerOverrides(runCtx, runDB, contextOverrides, parsedPayload.SessionConnection, parsedPayload.TablePrefix); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to resolve current customer for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
 			buildBlueprintStartTime := time.Time{}
-			if consts.LOG_PRINT {
+			if consts.LogPrint {
 				buildBlueprintStartTime = time.Now()
 			}
 			runBlueprint, err := schedule.BuildBlueprint(
@@ -305,12 +305,12 @@ func main() {
 				parsedPayload.CacheHashAlgorithm,
 			)
 			if err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("failed to build blueprint with override for %s: %v", addr.String(), err)
 				}
 				return
 			}
-			// if LOG_PRINT {
+			// if LogPrint {
 			log.Printf(
 				"override blueprint built in %f seconds for %s, inputs overridden: %d, overrides: %v",
 				time.Since(buildBlueprintStartTime).Seconds(),
@@ -328,16 +328,16 @@ func main() {
 			defer runRedisClient.Close()
 
 			if err := pipeline.RunPipeline(runCtx, runDB, runRedisClient, runBlueprint); err != nil {
-				if consts.LOG_PRINT {
+				if consts.LogPrint {
 					log.Printf("pipeline error for %s: %v", addr.String(), err)
 				}
 				return
 			}
-			// if LOG_PRINT {
+			// if LogPrint {
 			log.Printf("pipeline finished for %s", addr.String())
 			log.Printf("")
 			// }
-			if consts.DEBUG_EXIT_AFTER_PIPELINE {
+			if consts.DebugExitAfterPipeline {
 				pipelineFinished = true
 			}
 		}(clientAddr, message)

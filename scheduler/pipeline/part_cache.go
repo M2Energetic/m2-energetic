@@ -23,7 +23,7 @@ func saveRedisCacheValue(ctx context.Context, redisClient *redis.Client, key str
 		return err
 	}
 
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		log.Printf("Saving redis cache at %s\n", key)
 	}
 
@@ -35,7 +35,7 @@ func saveRedisCacheValue(ctx context.Context, redisClient *redis.Client, key str
 		return err
 	}
 
-	if consts.LOG_PRINT {
+	if consts.LogPrint {
 		log.Printf("Saved redis cache at %s\n", key)
 	}
 
@@ -74,15 +74,15 @@ func normalizeCacheValue(v interface{}) interface{} {
 }
 
 func SavePartCache(ctx context.Context, redisClient *redis.Client, blueprint PipelineBlueprint, partData map[string]interface{}, partNum int) error {
-	if consts.DEBUG_SKIP_SAVE_PART_CACHE {
+	if consts.DebugSkipSavePartCache {
 		return nil
 	}
 
 	return saveRedisCacheValue(
 		ctx,
 		redisClient,
-		buildRedisCacheKey(blueprint, consts.PART_DATA_KEY_SUFFIX, strconv.Itoa(partNum)),
-		consts.REDIS_CACHE_LIFETIME_SEC,
+		buildRedisCacheKey(blueprint, consts.PartDataKeySuffix, strconv.Itoa(partNum)),
+		consts.RedisCacheLifetimeSec,
 		partData,
 	)
 }
@@ -91,8 +91,8 @@ func SavePartCacheVersion(ctx context.Context, redisClient *redis.Client, bluepr
 	return saveRedisCacheValue(
 		ctx,
 		redisClient,
-		buildRedisCacheKey(blueprint, consts.PART_DATA_VERSION_KEY_SUFFIX),
-		consts.REDIS_CACHE_LIFETIME_SEC,
+		buildRedisCacheKey(blueprint, consts.PartDataVersionKeySuffix),
+		consts.RedisCacheLifetimeSec,
 		version,
 	)
 }
@@ -103,7 +103,7 @@ func buildRedisCacheKey(blueprint PipelineBlueprint, suffixes ...string) string 
 	return blueprint.RedisCachePrefix + strings.ToUpper(
 		fmt.Sprintf(
 			"%s_%s_%s",
-			consts.REDIS_CACHE_TAG,
+			consts.RedisCacheTag,
 			sessionId,
 			strings.Join(suffixes, "_"),
 		),

@@ -135,7 +135,7 @@ func payloadCookieHeader(raw map[string]interface{}) (string, error) {
 }
 
 func isSupportedFullActionName(fullActionName string) bool {
-	for _, supportedFullActionName := range consts.SUPPORTED_FULL_ACTION_NAMES {
+	for _, supportedFullActionName := range consts.SupportedFullActionNames {
 		if fullActionName == supportedFullActionName {
 			return true
 		}
