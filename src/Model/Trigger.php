@@ -26,6 +26,8 @@ class Trigger
     use DeferredDependenciesTrait;
     use StatsTrait;
 
+    private const INDEX_PHP_PREFIX = '/index.php';
+
     /**
      * @var RequestInterface
      */
@@ -110,6 +112,10 @@ class Trigger
     {
         $this->initializeStats();
 
+        if ('GET' !== $this->request->getMethod()) {
+            return;
+        }
+
         $isLogStats = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_STATS);
 
         $mt = null;
@@ -128,7 +134,10 @@ class Trigger
                 return;
             }
 
-            if ($this->isBackendRequest($uri)) {
+            if ($this->isRestApiRequest($uri)
+                || $this->isGraphqlRequest($uri)
+                || $this->isBackendRequest($uri)
+            ) {
                 return;
             }
 
@@ -207,11 +216,35 @@ class Trigger
             return null;
         }
 
+        if (strpos($uri, self::INDEX_PHP_PREFIX) === 0) {
+            $uri = substr($uri, strlen(self::INDEX_PHP_PREFIX));
+        }
+
         if ('/' === substr($uri, 0, 1)) {
             $uri = substr($uri, 1);
         }
 
         return $uri;
+    }
+
+    /**
+     * @param string $uri
+     *
+     * @return bool
+     */
+    private function isRestApiRequest($uri)
+    {
+        return 0 === strpos($uri, 'rest/');
+    }
+
+    /**
+     * @param string $uri
+     *
+     * @return bool
+     */
+    private function isGraphqlRequest($uri)
+    {
+        return 'graphql' === $uri;
     }
 
     /**
