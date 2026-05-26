@@ -62,54 +62,80 @@ func main() {
 	}
 
 	var scheduleMu sync.RWMutex
-	schedules := map[string]schedule.Schedule{}
-	schedulePaths := map[string]string{}
-	watchedSchedules := map[string]bool{}
-	for name, path := range initialSchedulePaths {
+	schedules := map[schedule.ScheduleKey]schedule.Schedule{}
+	schedulePaths := map[schedule.ScheduleKey]string{}
+	scheduleKeysByPath := map[string]schedule.ScheduleKey{}
+	watchedSchedulePaths := map[string]bool{}
+	for key, path := range initialSchedulePaths {
 		loaded, err := schedule.LoadSchedule(path)
 		if err != nil {
-			log.Fatalf("failed to load schedule %s from %s: %v", name, path, err)
+			log.Fatalf("failed to load schedule %s from %s: %v", key.String(), path, err)
 		}
-		schedules[name] = loaded
-		schedulePaths[name] = path
+		schedules[key] = loaded
+		schedulePaths[key] = path
+		scheduleKeysByPath[path] = key
 	}
 
 	watchCtx, cancelWatch := context.WithCancel(ctx)
 	defer cancelWatch()
 
-	startScheduleWatch := func(scheduleName, schedulePath string) {
+	loadScheduleForPath := func(schedulePath string) (schedule.ScheduleKey, schedule.Schedule, error) {
+		key, err := schedule.LoadScheduleKey(scheduleDir, schedulePath)
+		if err != nil {
+			return schedule.ScheduleKey{}, schedule.Schedule{}, err
+		}
+		loaded, err := schedule.LoadSchedule(schedulePath)
+		if err != nil {
+			return schedule.ScheduleKey{}, schedule.Schedule{}, err
+		}
+		return key, loaded, nil
+	}
+
+	startScheduleWatch := func(schedulePath string) {
 		go schedule.WatchScheduleFile(watchCtx, schedulePath, func() error {
-			updatedSchedule, err := schedule.LoadSchedule(schedulePath)
+			updatedKey, updatedSchedule, err := loadScheduleForPath(schedulePath)
 			if err != nil {
 				return err
 			}
 			scheduleMu.Lock()
-			schedules[scheduleName] = updatedSchedule
+			if previousKey, exists := scheduleKeysByPath[schedulePath]; exists && previousKey != updatedKey {
+				delete(schedules, previousKey)
+				delete(schedulePaths, previousKey)
+			}
+			if existingPath, exists := schedulePaths[updatedKey]; exists && existingPath != schedulePath {
+				scheduleMu.Unlock()
+				return fmt.Errorf("duplicate schedule key %s for %s and %s", updatedKey.String(), existingPath, schedulePath)
+			}
+			schedules[updatedKey] = updatedSchedule
+			schedulePaths[updatedKey] = schedulePath
+			scheduleKeysByPath[schedulePath] = updatedKey
 			scheduleMu.Unlock()
 			return nil
 		})
 	}
 
-	for name, path := range schedulePaths {
-		scheduleName := name
+	for _, path := range schedulePaths {
 		schedulePath := path
-		startScheduleWatch(scheduleName, schedulePath)
-		watchedSchedules[name] = true
+		startScheduleWatch(schedulePath)
+		watchedSchedulePaths[schedulePath] = true
 	}
 
 	getAvailableSchedules := func() []string {
 		scheduleMu.RLock()
 		defer scheduleMu.RUnlock()
 		names := make([]string, 0, len(schedulePaths))
-		for name := range schedulePaths {
-			names = append(names, name)
+		for key := range schedulePaths {
+			names = append(names, schedulePaths[key])
 		}
 		sort.Strings(names)
 		return names
 	}
 
 	if consts.LogPrint {
-		log.Printf("loaded schedules: %s", strings.Join(getAvailableSchedules(), ", "))
+		log.Printf(
+			"loaded schedules: %s",
+			strings.Join(getAvailableSchedules(), ", "),
+		)
 	}
 
 	go func() {
@@ -127,9 +153,9 @@ func main() {
 					}
 					continue
 				}
-				for name, path := range discovered {
+				for key, path := range discovered {
 					scheduleMu.RLock()
-					_, known := schedulePaths[name]
+					_, known := scheduleKeysByPath[path]
 					scheduleMu.RUnlock()
 					if known {
 						continue
@@ -138,22 +164,34 @@ func main() {
 					loaded, err := schedule.LoadSchedule(path)
 					if err != nil {
 						if consts.LogPrint {
-							log.Printf("failed to load new schedule %s from %s: %v", name, path, err)
+							log.Printf("failed to load new schedule %s from %s: %v", key.String(), path, err)
 						}
 						continue
 					}
 
 					scheduleMu.Lock()
-					schedules[name] = loaded
-					schedulePaths[name] = path
-					alreadyWatched := watchedSchedules[name]
+					if existingPath, exists := schedulePaths[key]; exists && existingPath != path {
+						scheduleMu.Unlock()
+						if consts.LogPrint {
+							log.Printf("skipping duplicate new schedule %s from %s, already loaded from %s", key.String(), path, existingPath)
+						}
+						continue
+					}
+					schedules[key] = loaded
+					schedulePaths[key] = path
+					scheduleKeysByPath[path] = key
+					alreadyWatched := watchedSchedulePaths[path]
 					if !alreadyWatched {
-						watchedSchedules[name] = true
-						startScheduleWatch(name, path)
+						watchedSchedulePaths[path] = true
+						startScheduleWatch(path)
 					}
 					scheduleMu.Unlock()
 					if consts.LogPrint {
-						log.Printf("discovered new schedule %s (available: %s)", name, strings.Join(getAvailableSchedules(), ", "))
+						log.Printf(
+							"discovered new schedule %s (available: %s)",
+							key.String(),
+							strings.Join(getAvailableSchedules(), ", "),
+						)
 					}
 				}
 			}
@@ -242,17 +280,6 @@ func main() {
 
 			contextOverrides := overrides.ContextOverrides(parsedPayload.ContextOverrides)
 
-			// TODO: remove me
-			// scheduleMu.RLock()
-			// scheduleData, ok := schedules[parsedPayload.ScheduleName]
-			// scheduleMu.RUnlock()
-			// if !ok {
-			// 	if consts.LogPrint {
-			// 		log.Printf("unknown schedule %q requested by %s (available: %s)", parsedPayload.ScheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
-			// 	}
-			// 	return
-			// }
-
 			if consts.LogPrint {
 				log.Printf("getting shared MySQL connection pool")
 			}
@@ -295,15 +322,32 @@ func main() {
 				return
 			}
 
+			scheduleKey := schedule.ScheduleKey{
+				ScheduleName:   parsedPayload.ScheduleName,
+				FullActionName: parsedPayload.FullActionName,
+				ProductType:    parsedPayload.ProductType,
+				IsGuest:        parsedPayload.IsGuest,
+				IsColdRequest:  parsedPayload.IsColdRequest,
+			}
+
 			scheduleMu.RLock()
-			scheduleData, ok := schedules[parsedPayload.ScheduleName]
+			scheduleData, ok := schedules[scheduleKey]
 			scheduleMu.RUnlock()
 			if !ok {
-				if consts.LogPrint {
-					log.Printf("unknown schedule %q requested by %s", parsedPayload.ScheduleName, addr.String())
-				}
+				// if consts.LogPrint {
+				log.Printf(
+					"unknown schedule %q requested by %s (available: %s)",
+					scheduleKey.String(),
+					addr.String(),
+					strings.Join(getAvailableSchedules(), ", "),
+				)
+				// }
 				return
 			}
+
+			// if consts.LogPrint {
+			log.Printf("schedule %q selected for %s", schedulePaths[scheduleKey], addr.String())
+			// }
 
 			buildBlueprintStartTime := time.Time{}
 			if consts.LogPrint {

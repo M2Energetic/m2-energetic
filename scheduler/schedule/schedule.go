@@ -16,9 +16,45 @@ import (
 )
 
 type Schedule struct {
-	Inputs                  []ScheduleInput         `yaml:"inputs"`
-	Queries                 []ScheduleQuery         `yaml:"queries"`
-	QueriesPeriodsTemplates []QueriesPeriodTemplate `yaml:"queries_periods_templates"`
+	RequestAttributes       ScheduleRequestAttributes `yaml:"request_attributes"`
+	Inputs                  []ScheduleInput           `yaml:"inputs"`
+	Queries                 []ScheduleQuery           `yaml:"queries"`
+	QueriesPeriodsTemplates []QueriesPeriodTemplate   `yaml:"queries_periods_templates"`
+}
+
+type ScheduleRequestAttributes struct {
+	URI            string `yaml:"uri"`
+	FullActionName string `yaml:"full_action_name"`
+	ProductType    string `yaml:"product_type"`
+	IsGuest        bool   `yaml:"is_guest"`
+	IsColdRequest  bool   `yaml:"is_cold_request"`
+}
+
+type ScheduleKey struct {
+	ScheduleName   string
+	FullActionName string
+	ProductType    string
+	IsGuest        bool
+	IsColdRequest  bool
+}
+
+func (key ScheduleKey) String() string {
+	userType := "customer"
+	if key.IsGuest {
+		userType = "guest"
+	}
+	cacheStatus := "warm"
+	if key.IsColdRequest {
+		cacheStatus = "cold"
+	}
+	return fmt.Sprintf(
+		"%s/%s/%s/%s/%s",
+		key.ScheduleName,
+		key.FullActionName,
+		key.ProductType,
+		userType,
+		cacheStatus,
+	)
 }
 
 type ScheduleInput struct {
@@ -44,23 +80,31 @@ type QueriesPeriodTemplate struct {
 	DriverIndex int   `yaml:"driver_index"`
 }
 
-func DiscoverSchedules(dir string) (map[string]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read schedules dir %s: %w", dir, err)
-	}
-
-	schedules := map[string]string{}
-	for _, entry := range entries {
+func DiscoverSchedules(dir string) (map[ScheduleKey]string, error) {
+	schedules := map[ScheduleKey]string{}
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
 		if entry.IsDir() {
-			continue
+			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(entry.Name()))
-		if ext != ".yaml" && ext != ".yml" {
-			continue
+		if !isScheduleFileName(entry.Name()) {
+			return nil
 		}
-		name := strings.TrimSuffix(entry.Name(), ext)
-		schedules[name] = filepath.Join(dir, entry.Name())
+
+		key, err := LoadScheduleKey(dir, path)
+		if err != nil {
+			return err
+		}
+		if existingPath, exists := schedules[key]; exists {
+			return fmt.Errorf("duplicate schedule key %s for %s and %s", key.String(), existingPath, path)
+		}
+		schedules[key] = path
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to discover schedules in %s: %w", dir, err)
 	}
 
 	if len(schedules) == 0 {
@@ -68,6 +112,53 @@ func DiscoverSchedules(dir string) (map[string]string, error) {
 	}
 
 	return schedules, nil
+}
+
+func LoadScheduleKey(rootDir string, schedulePath string) (ScheduleKey, error) {
+	scheduleName, err := scheduleNameFromPath(rootDir, schedulePath)
+	if err != nil {
+		return ScheduleKey{}, err
+	}
+
+	rawSchedule, err := os.ReadFile(schedulePath)
+	if err != nil {
+		return ScheduleKey{}, fmt.Errorf("failed to read schedule metadata: %w", err)
+	}
+
+	var metadata struct {
+		RequestAttributes struct {
+			FullActionName string `yaml:"full_action_name"`
+			ProductType    string `yaml:"product_type"`
+			IsGuest        *bool  `yaml:"is_guest"`
+			IsColdRequest  *bool  `yaml:"is_cold_request"`
+		} `yaml:"request_attributes"`
+	}
+	if err := yaml.Unmarshal(rawSchedule, &metadata); err != nil {
+		return ScheduleKey{}, fmt.Errorf("failed to parse schedule metadata yaml: %w", err)
+	}
+
+	fullActionName := strings.TrimSpace(metadata.RequestAttributes.FullActionName)
+	if fullActionName == "" {
+		return ScheduleKey{}, fmt.Errorf("schedule %s missing request_attributes.full_action_name", schedulePath)
+	}
+	productType := strings.TrimSpace(metadata.RequestAttributes.ProductType)
+	if productType == "" {
+		return ScheduleKey{}, fmt.Errorf("schedule %s missing request_attributes.product_type", schedulePath)
+	}
+	if metadata.RequestAttributes.IsGuest == nil {
+		return ScheduleKey{}, fmt.Errorf("schedule %s missing request_attributes.is_guest", schedulePath)
+	}
+	if metadata.RequestAttributes.IsColdRequest == nil {
+		return ScheduleKey{}, fmt.Errorf("schedule %s missing request_attributes.is_cold_request", schedulePath)
+	}
+
+	return ScheduleKey{
+		ScheduleName:   scheduleName,
+		FullActionName: fullActionName,
+		ProductType:    productType,
+		IsGuest:        *metadata.RequestAttributes.IsGuest,
+		IsColdRequest:  *metadata.RequestAttributes.IsColdRequest,
+	}, nil
 }
 
 func LoadSchedule(schedulePath string) (Schedule, error) {
@@ -82,6 +173,31 @@ func LoadSchedule(schedulePath string) (Schedule, error) {
 	}
 
 	return schedule, nil
+}
+
+func isScheduleFileName(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return ext == ".yaml" || ext == ".yml"
+}
+
+func scheduleNameFromPath(rootDir string, schedulePath string) (string, error) {
+	relativePath, err := filepath.Rel(rootDir, schedulePath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get schedule relative path for %s: %w", schedulePath, err)
+	}
+	if relativePath == "." || strings.HasPrefix(relativePath, ".."+string(filepath.Separator)) || relativePath == ".." {
+		return "", fmt.Errorf("schedule path %s is outside schedule dir %s", schedulePath, rootDir)
+	}
+
+	parts := strings.Split(filepath.ToSlash(relativePath), "/")
+	if len(parts) == 0 || strings.TrimSpace(parts[0]) == "" {
+		return "", fmt.Errorf("failed to determine schedule name from %s", schedulePath)
+	}
+	if len(parts) == 1 {
+		return strings.TrimSuffix(parts[0], filepath.Ext(parts[0])), nil
+	}
+
+	return parts[0], nil
 }
 
 func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() error) {
