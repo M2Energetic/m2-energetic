@@ -22,7 +22,7 @@
     "extra": {
         "map": [
             [
-                "schedules",
+                "_files/schedules",
                 "var/energetic/schedules"
             ]
         ]
