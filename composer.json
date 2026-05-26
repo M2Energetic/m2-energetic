@@ -7,9 +7,15 @@
         "proprietary"
     ],
     "require": {
+        "ext-redis": "*",
         "php": ">=7.1",
-        "magento/framework": "*",
         "symfony/yaml": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": ">=6.2.0 <13.0.0"
+    },
+    "suggest": {
+        "magento/framework": "Required when using this package inside Magento 2"
     },
     "autoload": {
         "files": [

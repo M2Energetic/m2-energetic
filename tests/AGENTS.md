@@ -9,7 +9,7 @@
 
 The test suite should be written to work across PHPUnit versions from:
 
-- `phpunit/phpunit: ~6.2.0`
+- `phpunit/phpunit: >=6.2.0`
 - up to `phpunit/phpunit: ^12.0`
 
 Use only the conservative common subset of PHPUnit APIs.

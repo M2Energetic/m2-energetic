@@ -94,19 +94,9 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             $requestAttributes
         );
 
-        $fileNameSuffix = '';
-        $isColdRequest = $requestAttributes['is_cold_request'];
-        if ($isColdRequest) {
-            $fileNameSuffix = '_cold';
-        }
-
-        $fileName = sprintf(
-            '%s/%s/%s/%s%s.yaml',
-            CollectMetadataInterface::OUTPUT_DIRECTORY,
-            $collectFullActionName,
-            $requestAttributes['current_product']['product_type'],
-            $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',
-            $fileNameSuffix
+        $fileName = $this->generateFileName(
+            $requestAttributes,
+            $collectFullActionName
         );
 
         // Filesystem is used only during collect
@@ -176,5 +166,31 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
         return call_user_func_array([Yaml::class, 'dump'], $yamlDumpArgs);
         // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
+    }
+
+    /**
+     * @param array $requestAttributes
+     * @param string $collectFullActionName
+     *
+     * @return string
+     */
+    private function generateFileName(
+        $requestAttributes,
+        $collectFullActionName
+    ) {
+        $fileNameSuffix = '';
+        $isColdRequest = $requestAttributes['is_cold_request'];
+        if ($isColdRequest) {
+            $fileNameSuffix = '_cold';
+        }
+
+        return sprintf(
+            '%s/%s/%s/%s%s.yaml',
+            CollectMetadataInterface::OUTPUT_DIRECTORY,
+            $collectFullActionName,
+            $requestAttributes['current_product']['product_type'],
+            $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',
+            $fileNameSuffix
+        );
     }
 }
