@@ -27,8 +27,8 @@ func TestCurrentCustomerDataFromSessionBytes(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.CustomerID == nil || *result.CustomerID != 123 {
-		t.Fatalf("unexpected customer id: %v", result.CustomerID)
+	if result.EntityID == nil || *result.EntityID != 123 {
+		t.Fatalf("unexpected customer id: %v", result.EntityID)
 	}
 	if result.CustomerGroupID == nil || *result.CustomerGroupID != 4 {
 		t.Fatalf("unexpected customer group id: %v", result.CustomerGroupID)
@@ -69,14 +69,14 @@ func TestCurrentCustomerDataFromSessionBytesLoadsCustomerEmailFromDB(t *testing.
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.CustomerID == nil || *result.CustomerID != 123 {
-		t.Fatalf("unexpected customer id: %v", result.CustomerID)
+	if result.EntityID == nil || *result.EntityID != 123 {
+		t.Fatalf("unexpected customer id: %v", result.EntityID)
 	}
 	if result.CustomerGroupID == nil || *result.CustomerGroupID != 7 {
 		t.Fatalf("unexpected customer group id: %v", result.CustomerGroupID)
 	}
-	if result.CustomerEmail == nil || *result.CustomerEmail != "customer@example.com" {
-		t.Fatalf("unexpected customer email: %v", result.CustomerEmail)
+	if result.Email == nil || *result.Email != "customer@example.com" {
+		t.Fatalf("unexpected customer email: %v", result.Email)
 	}
 }
 
@@ -86,9 +86,9 @@ func TestCurrentCustomerDataToOverridesIncludesEmail(t *testing.T) {
 	customerEmail := "customer@example.com"
 
 	overrides := (CurrentCustomerData{
-		CustomerID:      &customerID,
+		EntityID:        &customerID,
 		CustomerGroupID: &customerGroupID,
-		CustomerEmail:   &customerEmail,
+		Email:           &customerEmail,
 	}).ToOverrides()
 
 	if overrides["any.current_customer_id"] != int64(123) {
@@ -112,7 +112,7 @@ func TestCurrentCustomerDataFromSessionBytesReturnsAnonymousWhenLoggedOut(t *tes
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.CustomerID != nil || result.CustomerGroupID != nil {
+	if result.EntityID != nil || result.CustomerGroupID != nil {
 		t.Fatalf("expected anonymous customer, got %+v", result)
 	}
 }
@@ -127,7 +127,7 @@ func TestCurrentCustomerDataFromSessionBytesReturnsAnonymousWhenCustomerIsEmulat
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.CustomerID != nil || result.CustomerGroupID != nil {
+	if result.EntityID != nil || result.CustomerGroupID != nil {
 		t.Fatalf("expected anonymous customer, got %+v", result)
 	}
 }
@@ -328,8 +328,8 @@ func TestCurrentCustomerProviderProvideFromSessionFiles(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if result.CustomerID == nil || *result.CustomerID != 2 {
-				t.Fatalf("unexpected customer id: %v", result.CustomerID)
+			if result.EntityID == nil || *result.EntityID != 2 {
+				t.Fatalf("unexpected customer id: %v", result.EntityID)
 			}
 			if result.CustomerGroupID == nil || *result.CustomerGroupID != 1 {
 				t.Fatalf("unexpected customer group id: %v", result.CustomerGroupID)

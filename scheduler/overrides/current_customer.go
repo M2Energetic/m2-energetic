@@ -43,9 +43,9 @@ type CurrentCustomerProviderInput struct {
 }
 
 type CurrentCustomerData struct {
-	CustomerID      *int64
+	EntityID        *int64
 	CustomerGroupID *int64
-	CustomerEmail   *string
+	Email           *string
 }
 
 func (provider CurrentCustomerProvider) Provide(ctx context.Context, input CurrentCustomerProviderInput) (CurrentCustomerData, error) {
@@ -86,9 +86,9 @@ func (provider CurrentCustomerProvider) Provide(ctx context.Context, input Curre
 
 func (data CurrentCustomerData) ToOverrides() map[string]interface{} {
 	return map[string]interface{}{
-		"any.current_customer_id":       nullableInt64(data.CustomerID),
+		"any.current_customer_id":       nullableInt64(data.EntityID),
 		"any.current_customer_group_id": nullableInt64(data.CustomerGroupID),
-		"any.current_customer_email":    nullableString(data.CustomerEmail),
+		"any.current_customer_email":    nullableString(data.Email),
 	}
 }
 
@@ -137,7 +137,7 @@ func ApplyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides ma
 		overrides[key] = value
 	}
 
-	parsedPayload.IsGuest = currentCustomerData.CustomerID == nil
+	parsedPayload.IsGuest = currentCustomerData.EntityID == nil
 
 	return nil
 }
@@ -344,8 +344,8 @@ func currentCustomerDataFromNamespaceValue(raw []byte, db *sql.DB, tablePrefix s
 			customerGroupID = dbCustomerData.CustomerGroupID
 			hasCustomerGroupID = true
 		}
-		if !hasCustomerEmail && dbCustomerData.CustomerEmail != nil {
-			customerEmail = *dbCustomerData.CustomerEmail
+		if !hasCustomerEmail && dbCustomerData.Email != nil {
+			customerEmail = *dbCustomerData.Email
 			hasCustomerEmail = true
 		}
 	}
@@ -355,11 +355,11 @@ func currentCustomerDataFromNamespaceValue(raw []byte, db *sql.DB, tablePrefix s
 	}
 
 	customerData := CurrentCustomerData{
-		CustomerID:      int64Ptr(customerID),
+		EntityID:        int64Ptr(customerID),
 		CustomerGroupID: int64Ptr(customerGroupID),
 	}
 	if hasCustomerEmail {
-		customerData.CustomerEmail = stringPtr(customerEmail)
+		customerData.Email = stringPtr(customerEmail)
 	}
 
 	return customerData, true, nil
@@ -367,7 +367,7 @@ func currentCustomerDataFromNamespaceValue(raw []byte, db *sql.DB, tablePrefix s
 
 type dbCustomerData struct {
 	CustomerGroupID int64
-	CustomerEmail   *string
+	Email           *string
 }
 
 func customerDataFromDB(db *sql.DB, customerID int64, tablePrefix string) (dbCustomerData, bool, error) {
@@ -394,7 +394,7 @@ func customerDataFromDB(db *sql.DB, customerID int64, tablePrefix string) (dbCus
 
 	data := dbCustomerData{CustomerGroupID: groupID}
 	if email.Valid {
-		data.CustomerEmail = stringPtr(email.String)
+		data.Email = stringPtr(email.String)
 	}
 	return data, true, nil
 }
