@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 func TestSystemEntitiesProviderPHPContract(t *testing.T) {
@@ -20,7 +20,7 @@ func TestSystemEntitiesProviderPHPContract(t *testing.T) {
 	fixturePath := filepath.Join("..", "testdata", "system_entities_provider", "fixture.json")
 	fixture := loadSystemEntitiesProviderFixture(t, fixturePath)
 
-	db, state := testhelper.OpenQuerySequenceTestDB(t, SystemEntitiesFixtureQueries(fixture))
+	db, state := helper.OpenQuerySequenceTestDB(t, SystemEntitiesFixtureQueries(fixture))
 	defer db.Close()
 
 	goProvider := &SystemEntitiesProvider{DB: db, TablePrefix: fixture.TablePrefix}
@@ -31,9 +31,9 @@ func TestSystemEntitiesProviderPHPContract(t *testing.T) {
 	state.AssertConsumed(t)
 
 	phpResult := runPHPSystemEntitiesProviderContract(t, fixturePath)
-	goJSONResult := testhelper.CanonicalJSONValue(t, goResult)
+	goJSONResult := helper.CanonicalJSONValue(t, goResult)
 	if !reflect.DeepEqual(goJSONResult, phpResult) {
-		t.Fatalf("PHP and Go system entities differ\nGo:  %s\nPHP: %s", testhelper.PrettyJSON(t, goJSONResult), testhelper.PrettyJSON(t, phpResult))
+		t.Fatalf("PHP and Go system entities differ\nGo:  %s\nPHP: %s", helper.PrettyJSON(t, goJSONResult), helper.PrettyJSON(t, phpResult))
 	}
 }
 
@@ -52,7 +52,7 @@ func runPHPSystemEntitiesProviderContract(t *testing.T, fixturePath string) inte
 	if err != nil {
 		t.Fatalf("failed to build module root path: %v", err)
 	}
-	magentoRoot := testhelper.FindMagentoRoot(t)
+	magentoRoot := helper.FindMagentoRoot(t)
 
 	cmd := exec.Command("php", runnerPath, absFixturePath, magentoRoot, moduleRoot)
 	output, err := cmd.CombinedOutput()

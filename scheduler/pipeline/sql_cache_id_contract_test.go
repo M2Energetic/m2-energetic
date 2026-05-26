@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 func TestSqlCacheIdProviderPHPContract(t *testing.T) {
@@ -32,7 +31,7 @@ func TestSqlCacheIdProviderPHPContract(t *testing.T) {
 				t.Fatalf("unexpected Go cache ID error: %v", err)
 			}
 
-			goResult := testhelper.CanonicalJSONValue(t, sqlCacheIDProviderContractResult{
+			goResult := helper.CanonicalJSONValue(t, sqlCacheIDProviderContractResult{
 				CacheID: cacheID,
 				Parts:   cacheIDParts,
 			})
@@ -41,7 +40,7 @@ func TestSqlCacheIdProviderPHPContract(t *testing.T) {
 				t.Fatalf("missing PHP contract result for case %q", fixtureCase.Name)
 			}
 			if !reflect.DeepEqual(goResult, phpResult) {
-				t.Fatalf("PHP and Go SQL cache ID differ\nGo:  %s\nPHP: %s", testhelper.PrettyJSON(t, goResult), testhelper.PrettyJSON(t, phpResult))
+				t.Fatalf("PHP and Go SQL cache ID differ\nGo:  %s\nPHP: %s", helper.PrettyJSON(t, goResult), helper.PrettyJSON(t, phpResult))
 			}
 		})
 	}
@@ -104,7 +103,7 @@ func runPHPSqlCacheIDProviderContract(t *testing.T, fixturePath string) (map[str
 	if err != nil {
 		t.Fatalf("failed to build module root path: %v", err)
 	}
-	magentoRoot := testhelper.FindMagentoRoot(t)
+	magentoRoot := helper.FindMagentoRoot(t)
 
 	cmd := exec.Command("php", runnerPath, absFixturePath, magentoRoot, moduleRoot)
 	output, err := cmd.CombinedOutput()

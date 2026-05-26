@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"testing"
 
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 func TestSystemEntitiesProviderProvide(t *testing.T) {
-	db, state := testhelper.OpenQuerySequenceTestDB(t, []testhelper.QuerySequenceTestQuery{
+	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
 			Query: "SELECT entity_type_id, attribute_code, attribute_id FROM `mage_eav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",
 			Args: []driver.Value{
@@ -98,7 +98,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 }
 
 func TestSystemEntitiesProviderRejectsInvalidTablePrefix(t *testing.T) {
-	db, _ := testhelper.OpenQuerySequenceTestDB(t, nil)
+	db, _ := helper.OpenQuerySequenceTestDB(t, nil)
 	defer db.Close()
 
 	provider := &SystemEntitiesProvider{DB: db, TablePrefix: "mage;_"}

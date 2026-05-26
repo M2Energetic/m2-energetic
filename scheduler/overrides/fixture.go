@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 type SystemEntitiesProviderFixture struct {
@@ -28,7 +28,7 @@ type SystemEntitiesProviderFixtureCatalogEntry struct {
 	UsedInProductListing int64 `json:"used_in_product_listing"`
 }
 
-func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []testhelper.QuerySequenceTestQuery {
+func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []helper.QuerySequenceTestQuery {
 	attributeCodes := append([]string{}, systemCategoryAttributeCodes...)
 	attributeCodes = append(attributeCodes, systemProductAttributeCodes...)
 
@@ -40,7 +40,7 @@ func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []testh
 		args = append(args, attributeCode)
 	}
 
-	return []testhelper.QuerySequenceTestQuery{
+	return []helper.QuerySequenceTestQuery{
 		{
 			Query: fmt.Sprintf(
 				"SELECT entity_type_id, attribute_code, attribute_id FROM `%seav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",

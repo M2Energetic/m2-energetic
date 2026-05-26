@@ -16,6 +16,7 @@ import (
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
 	"github.com/PCODE-pl/M2Energetic/scheduler/db"
+	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 	"github.com/PCODE-pl/M2Energetic/scheduler/overrides"
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline"
 	"github.com/PCODE-pl/M2Energetic/scheduler/schedule"
@@ -54,7 +55,7 @@ func main() {
 	// disable logging output
 	// log.SetOutput(io.Discard)
 
-	scheduleDir := filepath.Join(".", "schedules")
+	scheduleDir := filepath.Join(magento.FindMagentoRoot(), "var", "energetic", "schedules")
 	initialSchedulePaths, err := schedule.DiscoverSchedules(scheduleDir)
 	if err != nil {
 		log.Fatalf("failed to discover schedules: %v", err)

@@ -1,0 +1,35 @@
+#!/usr/bin/env php
+<?php
+
+$os = PHP_OS_FAMILY;
+$arch = php_uname('m');
+
+$map = [
+    'Linux:x86_64' => 'm2energetic-scheduler-linux-amd64',
+    # 'Linux:aarch64' => 'm2energetic-scheduler-linux-arm64',
+    # 'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
+    'Windows:AMD64' => 'm2energetic-scheduler-windows-amd64.exe',
+];
+
+$key = $os . ':' . $arch;
+
+if (!isset($map[$key])) {
+    fwrite(STDERR, "Unsupported platform: {$key}\n");
+    exit(1);
+}
+
+$binary = __DIR__ . '/' . $map[$key];
+
+if (!is_file($binary)) {
+    fwrite(STDERR, "Binary not found: {$binary}\n");
+    exit(1);
+}
+
+$cmd = escapeshellarg($binary);
+
+foreach (array_slice($argv, 1) as $arg) {
+    $cmd .= ' ' . escapeshellarg($arg);
+}
+
+passthru($cmd, $exitCode);
+exit($exitCode);

@@ -7,11 +7,11 @@ import (
 	"reflect"
 	"testing"
 
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 )
 
 func TestCurrentProductProviderProvide(t *testing.T) {
-	db, state := testhelper.OpenQuerySequenceTestDB(t, []testhelper.QuerySequenceTestQuery{
+	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
 			Query:   "SELECT attribute_set_id, type_id, sku FROM `mage_catalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(1234)},
@@ -162,7 +162,7 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 	fixturePath := filepath.Join("..", "testdata", "current_product_provider", "fixture.json")
 	fixture := loadCurrentProductProviderFixture(t, fixturePath)
 
-	db, state := testhelper.OpenQuerySequenceTestDB(t, currentProductFixtureQueries(fixture))
+	db, state := helper.OpenQuerySequenceTestDB(t, currentProductFixtureQueries(fixture))
 	defer db.Close()
 
 	contextOverrides := ContextOverrides{
@@ -201,7 +201,7 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 }
 
 func TestCurrentProductProviderRejectsInvalidTablePrefix(t *testing.T) {
-	db, _ := testhelper.OpenQuerySequenceTestDB(t, nil)
+	db, _ := helper.OpenQuerySequenceTestDB(t, nil)
 	defer db.Close()
 
 	provider := &CurrentProductProvider{DB: db, TablePrefix: "mage;_"}

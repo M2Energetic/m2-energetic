@@ -1,5 +1,9 @@
 request_attributes:
   uri: /joust-duffle-bag.html
+  full_action_name: catalog_product_view
+  product_type: simple
+  is_guest: true
+  is_cold_request: false
 inputs:
 - name: any.entity_id.current_product
   value: 1

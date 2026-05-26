@@ -2,6 +2,9 @@ package magento
 
 import (
 	"fmt"
+	"log"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -63,4 +66,24 @@ func SplitCommaSeparatedValues(value string) []string {
 
 func SqlAndConditions(conditions []string) string {
 	return strings.Join(conditions, " AND ")
+}
+
+func FindMagentoRoot() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		log.Fatalf("failed to get working directory: %v", err)
+	}
+
+	for {
+		resourceConnectionPath := filepath.Join(dir, "vendor", "magento", "framework", "App", "ResourceConnection.php")
+		if _, err := os.Stat(resourceConnectionPath); err == nil {
+			return dir
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			log.Fatalf("failed to find Magento root with vendor/magento/framework/App/ResourceConnection.php")
+		}
+		dir = parent
+	}
 }

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
@@ -48,7 +47,7 @@ func TestParsePHPSessionValuesAllowsTrailingWhitespace(t *testing.T) {
 }
 
 func TestCurrentCustomerDataFromSessionBytesLoadsCustomerEmailFromDB(t *testing.T) {
-	db, _ := testhelper.OpenQuerySequenceTestDB(t, []testhelper.QuerySequenceTestQuery{
+	db, _ := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
 			Query:   "SELECT group_id, email FROM `mage_customer_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(123)},

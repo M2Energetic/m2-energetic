@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	testhelper "github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
@@ -26,7 +26,7 @@ func TestCurrentProductProviderPHPContract(t *testing.T) {
 	fixturePath := filepath.Join("..", "testdata", "current_product_provider", "fixture.json")
 	fixture := loadCurrentProductProviderFixture(t, fixturePath)
 
-	db, state := testhelper.OpenQuerySequenceTestDB(t, currentProductFixtureQueries(fixture))
+	db, state := helper.OpenQuerySequenceTestDB(t, currentProductFixtureQueries(fixture))
 	defer db.Close()
 
 	goProvider := &CurrentProductProvider{DB: db, TablePrefix: fixture.TablePrefix}
@@ -37,9 +37,9 @@ func TestCurrentProductProviderPHPContract(t *testing.T) {
 	state.AssertConsumed(t)
 
 	phpResult := runPHPCurrentProductProviderContract(t, fixturePath)
-	goJSONResult := testhelper.CanonicalJSONValue(t, goResult)
+	goJSONResult := helper.CanonicalJSONValue(t, goResult)
 	if !reflect.DeepEqual(goJSONResult, phpResult) {
-		t.Fatalf("PHP and Go current product differ\nGo:  %s\nPHP: %s", testhelper.PrettyJSON(t, goJSONResult), testhelper.PrettyJSON(t, phpResult))
+		t.Fatalf("PHP and Go current product differ\nGo:  %s\nPHP: %s", helper.PrettyJSON(t, goJSONResult), helper.PrettyJSON(t, phpResult))
 	}
 }
 
@@ -58,7 +58,7 @@ func runPHPCurrentProductProviderContract(t *testing.T, fixturePath string) inte
 	if err != nil {
 		t.Fatalf("failed to build module root path: %v", err)
 	}
-	magentoRoot := testhelper.FindMagentoRoot(t)
+	magentoRoot := helper.FindMagentoRoot(t)
 
 	cmd := exec.Command("php", runnerPath, absFixturePath, magentoRoot, moduleRoot)
 	output, err := cmd.CombinedOutput()
@@ -144,9 +144,9 @@ func loadCurrentProductProviderFixture(t *testing.T, path string) currentProduct
 	return fixture
 }
 
-func currentProductFixtureQueries(fixture currentProductProviderFixture) []testhelper.QuerySequenceTestQuery {
+func currentProductFixtureQueries(fixture currentProductProviderFixture) []helper.QuerySequenceTestQuery {
 	categoryIDs := currentProductFixtureCategoryIDStrings(fixture)
-	queries := []testhelper.QuerySequenceTestQuery{
+	queries := []helper.QuerySequenceTestQuery{
 		{
 			Query: fmt.Sprintf(
 				"SELECT attribute_set_id, type_id, sku FROM `%scatalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
@@ -175,7 +175,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []testh
 			args = append(args, categoryID)
 		}
 
-		queries = append(queries, testhelper.QuerySequenceTestQuery{
+		queries = append(queries, helper.QuerySequenceTestQuery{
 			Query: fmt.Sprintf(
 				"SELECT entity_id, path FROM `%scatalog_category_entity` WHERE entity_id IN (%s) -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
@@ -189,7 +189,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []testh
 
 	attributeSetID := currentProductFixtureAttributeSetID(fixture)
 	queries = append(queries,
-		testhelper.QuerySequenceTestQuery{
+		helper.QuerySequenceTestQuery{
 			Query: fmt.Sprintf(
 				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
@@ -199,7 +199,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []testh
 			Columns: []string{"root_category_id"},
 			Rows:    currentProductFixtureRootCategoryRows(fixture),
 		},
-		testhelper.QuerySequenceTestQuery{
+		helper.QuerySequenceTestQuery{
 			Query: fmt.Sprintf(
 				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_entity_attribute` AS eea JOIN `%seav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 				fixture.TablePrefix,
@@ -214,7 +214,7 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []testh
 	queries = append(queries, SystemEntitiesFixtureQueries(fixture.systemEntitiesFixture())...)
 
 	manufacturerAttributeID := currentProductFixtureProductAttributeID(fixture, SystemProductAttributeCodeManufacturer)
-	queries = append(queries, testhelper.QuerySequenceTestQuery{
+	queries = append(queries, helper.QuerySequenceTestQuery{
 		Query: fmt.Sprintf(
 			"SELECT value FROM `%scatalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
 			fixture.TablePrefix,

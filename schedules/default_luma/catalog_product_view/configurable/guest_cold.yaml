@@ -1,5 +1,9 @@
 request_attributes:
   uri: /olivia-1-4-zip-light-jacket.html
+  full_action_name: catalog_product_view
+  product_type: configurable
+  is_guest: true
+  is_cold_request: true
 inputs:
 - name: any.entity_id.current_product
   value: 1402

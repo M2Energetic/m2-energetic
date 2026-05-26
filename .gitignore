@@ -1,5 +1,3 @@
-/scheduler/compile_musl.sh
-/scheduler/myapp
 /scheduler/queries_blacklisted.yaml
 /scheduler/queries.yaml
 /scheduler/trace.out
