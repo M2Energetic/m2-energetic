@@ -40,6 +40,9 @@ type ParsedPayload struct {
 	WebsiteID          *int64
 	StoreID            *int64
 	CurrentProductID   *int64
+	ProductType        string
+	IsGuest            bool
+	IsColdRequest      bool
 }
 
 func normalizeScheduleName(name string) string {
@@ -166,8 +169,8 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 		return result, fmt.Errorf("session_id must be a string")
 	}
 
-	// schedule - required, string
-	scheduleNameRaw, ok := raw["schedule"]
+	// schedule_name - required, string
+	scheduleNameRaw, ok := raw["schedule_name"]
 	if !ok {
 		return result, fmt.Errorf("schedule required in payload")
 	}
@@ -378,6 +381,18 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 	}
 	result.CacheHashAlgorithm = normalizedCacheHashAlgorithm
 	delete(raw, "cache_hash_algorithm")
+
+	// is_cold_request - required, bool
+	isColdRequestRaw, ok := raw["is_cold_request"]
+	if !ok {
+		return result, fmt.Errorf("is_cold_request required in payload")
+	}
+	isColdRequest, ok := isColdRequestRaw.(bool)
+	if !ok {
+		return result, fmt.Errorf("is_cold_request must be a boolean")
+	}
+	result.IsColdRequest = isColdRequest
+	delete(raw, "is_cold_request")
 
 	result.ContextOverrides = raw
 	return result, nil

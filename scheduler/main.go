@@ -242,16 +242,16 @@ func main() {
 
 			contextOverrides := overrides.ContextOverrides(parsedPayload.ContextOverrides)
 
-			scheduleMu.RLock()
-			scheduleData, ok := schedules[parsedPayload.ScheduleName]
-			scheduleMu.RUnlock()
-
-			if !ok {
-				if consts.LogPrint {
-					log.Printf("unknown schedule %q requested by %s (available: %s)", parsedPayload.ScheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
-				}
-				return
-			}
+			// TODO: remove me
+			// scheduleMu.RLock()
+			// scheduleData, ok := schedules[parsedPayload.ScheduleName]
+			// scheduleMu.RUnlock()
+			// if !ok {
+			// 	if consts.LogPrint {
+			// 		log.Printf("unknown schedule %q requested by %s (available: %s)", parsedPayload.ScheduleName, addr.String(), strings.Join(getAvailableSchedules(), ", "))
+			// 	}
+			// 	return
+			// }
 
 			if consts.LogPrint {
 				log.Printf("getting shared MySQL connection pool")
@@ -267,30 +267,40 @@ func main() {
 				defer db.LogMySQLPoolStats(addr.String(), runDB)
 			}
 
-			if err := overrides.ApplyCurrentWebsiteOverrides(contextOverrides, parsedPayload.WebsiteID); err != nil {
+			if err := overrides.ApplyCurrentWebsiteOverrides(contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to apply current website override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := overrides.ApplyCurrentStoreOverrides(contextOverrides, parsedPayload.StoreID); err != nil {
+			if err := overrides.ApplyCurrentStoreOverrides(contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to apply current store override for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, parsedPayload.CurrentProductID, parsedPayload.TablePrefix); err != nil {
+			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to resolve current product for %s: %v", addr.String(), err)
 				}
 				return
 			}
 
-			if err := overrides.ApplyCurrentCustomerOverrides(runCtx, runDB, contextOverrides, parsedPayload.SessionConnection, parsedPayload.TablePrefix); err != nil {
+			if err := overrides.ApplyCurrentCustomerOverrides(runCtx, runDB, contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to resolve current customer for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
+			scheduleMu.RLock()
+			scheduleData, ok := schedules[parsedPayload.ScheduleName]
+			scheduleMu.RUnlock()
+			if !ok {
+				if consts.LogPrint {
+					log.Printf("unknown schedule %q requested by %s", parsedPayload.ScheduleName, addr.String())
 				}
 				return
 			}

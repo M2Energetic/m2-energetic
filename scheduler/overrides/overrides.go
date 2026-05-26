@@ -6,7 +6,8 @@ import (
 
 type ContextOverrides map[string]interface{}
 
-func ApplyCurrentWebsiteOverrides(overrides ContextOverrides, websiteID *int64) error {
+func ApplyCurrentWebsiteOverrides(overrides ContextOverrides, parsedPayload *ParsedPayload) error {
+	websiteID := parsedPayload.WebsiteID
 	if websiteID == nil {
 		return nil
 	}
@@ -18,7 +19,8 @@ func ApplyCurrentWebsiteOverrides(overrides ContextOverrides, websiteID *int64) 
 	return nil
 }
 
-func ApplyCurrentStoreOverrides(overrides ContextOverrides, storeID *int64) error {
+func ApplyCurrentStoreOverrides(overrides ContextOverrides, parsedPayload *ParsedPayload) error {
+	storeID := parsedPayload.StoreID
 	if storeID == nil {
 		return nil
 	}

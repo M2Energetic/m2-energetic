@@ -419,8 +419,9 @@ SQL
 
         return [
             'session_id' => $energeticSessionId, // required
-            'schedule_name' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_NAME)
-            .($isColdRequest ? '_cold' : ''), // required
+            'schedule_name' => $this->energeticConfigProvider->getConfig(
+                ConfigMetadataInterface::SCHEDULE_NAME
+            ), // required
             'mysql_connection' => sprintf(
                 '%s:%s@tcp(%s:%s)/%s',
                 $mysqlConnectionConfig['username'],
@@ -448,6 +449,7 @@ SQL
             'current_product_id' => $currentProductId, // optional
             'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required
             'cache_hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(), // required
+            'is_cold_request' => $isColdRequest, // required
 
             // overrides
             'any.date.current' => date('Y-m-d'), // required

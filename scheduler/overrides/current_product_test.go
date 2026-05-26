@@ -169,14 +169,23 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 		"existing": "value",
 	}
 
-	if err := ApplyCurrentStoreOverrides(contextOverrides, &fixture.StoreID); err != nil {
+	parsedPayload := ParsedPayload{
+		CurrentProductID: &fixture.ProductID,
+		StoreID:          &fixture.StoreID,
+		TablePrefix:      fixture.TablePrefix,
+	}
+
+	if err := ApplyCurrentStoreOverrides(contextOverrides, &parsedPayload); err != nil {
 		t.Fatalf("unexpected current store override error: %v", err)
 	}
 
-	if err := ApplyCurrentProductOverrides(context.Background(), db, contextOverrides, &fixture.ProductID, fixture.TablePrefix); err != nil {
+	if err := ApplyCurrentProductOverrides(context.Background(), db, contextOverrides, &parsedPayload); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	state.AssertConsumed(t)
+	if parsedPayload.ProductType != "simple" {
+		t.Fatalf("unexpected product type in parsed payload: %q", parsedPayload.ProductType)
+	}
 
 	if contextOverrides["existing"] != "value" {
 		t.Fatalf("expected existing override to be preserved, got %#v", contextOverrides["existing"])

@@ -92,16 +92,17 @@ func (data CurrentCustomerData) ToOverrides() map[string]interface{} {
 	}
 }
 
-func ApplyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides map[string]interface{}, sessionConfig *SessionConnectionConfig, tablePrefix string) error {
+func ApplyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides map[string]interface{}, parsedPayload *ParsedPayload) error {
 	overrides["any.current_customer_id"] = nil
 	overrides["any.current_customer_group_id"] = nil
 	overrides["any.current_customer_email"] = nil
 
+	sessionConfig := parsedPayload.SessionConnection
 	if sessionConfig == nil {
 		return nil
 	}
 
-	provider := CurrentCustomerProvider{DB: db, TablePrefix: tablePrefix}
+	provider := CurrentCustomerProvider{DB: db, TablePrefix: parsedPayload.TablePrefix}
 	var sessionRedisClient *redis.Client
 	switch sessionConfig.SaveHandler {
 	case "redis":
@@ -135,6 +136,8 @@ func ApplyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides ma
 		}
 		overrides[key] = value
 	}
+
+	parsedPayload.IsGuest = currentCustomerData.CustomerID == nil
 
 	return nil
 }

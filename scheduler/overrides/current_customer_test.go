@@ -163,7 +163,7 @@ func TestSessionIDFromCookieHeader(t *testing.T) {
 func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	payload := `{
 		"session_id": "abc1234567890def",
-		"schedule": "output.yaml",
+		"schedule_name": "output.yaml",
 		"full_action_name": "catalog_product_view",
 		"cache_hash_algorithm": "xxh3",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
@@ -183,7 +183,8 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		"cookie_header": "PHPSESSID=abc1234567890def",
 		"current_product_id": 1234,
 		"website_id": 1,
-		"store_id": 1
+		"store_id": 1,
+		"is_cold_request": false
 	}`
 
 	parsedPayload, err := ParsePayload(payload)
@@ -248,7 +249,7 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	if parsedPayload.StoreID == nil || *parsedPayload.StoreID != int64(1) {
 		t.Fatalf("unexpected current store id value: %#v", parsedPayload.StoreID)
 	}
-	if err := ApplyCurrentStoreOverrides(parsedPayload.ContextOverrides, parsedPayload.StoreID); err != nil {
+	if err := ApplyCurrentStoreOverrides(parsedPayload.ContextOverrides, &parsedPayload); err != nil {
 		t.Fatalf("unexpected current store override error: %v", err)
 	}
 	if parsedPayload.ContextOverrides["any.current_store_id"] != int64(1) {
@@ -259,7 +260,7 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	payload := `{
 		"session_id": "abc1234567890def",
-		"schedule": "output",
+		"schedule_name": "output",
 		"full_action_name": "catalog_product_view",
 		"cache_hash_algorithm": "md5",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
@@ -275,7 +276,8 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 		},
 		"CookieHeader": "frontend=abc1234567890def",
 		"website_id": 1,
-		"store_id": 1
+		"store_id": 1,
+		"is_cold_request": false
 	}`
 
 	parsedPayload, err := ParsePayload(payload)

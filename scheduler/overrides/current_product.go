@@ -107,7 +107,8 @@ func UpdateTriggerPayloadWithCurrentProduct(payload map[string]interface{}, data
 	return payload
 }
 
-func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map[string]interface{}, productID *int64, tablePrefix string) error {
+func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map[string]interface{}, parsedPayload *ParsedPayload) error {
+	productID := parsedPayload.CurrentProductID
 	if productID == nil {
 		return nil
 	}
@@ -126,12 +127,14 @@ func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map
 
 	provider := &CurrentProductProvider{
 		DB:          db,
-		TablePrefix: tablePrefix,
+		TablePrefix: parsedPayload.TablePrefix,
 	}
 	currentProductData, err := provider.Provide(ctx, storeID, *productID)
 	if err != nil {
 		return err
 	}
+
+	parsedPayload.ProductType = currentProductData.ProductType
 
 	for key, value := range currentProductData.ToOverrides() {
 		overrides[key] = value
