@@ -16,8 +16,6 @@ import (
 func saveRedisCacheValue(ctx context.Context, redisClient *redis.Client, key string, lifetimeSec int, value interface{}) error {
 	normalized := normalizeCacheValue(value)
 
-	// TODO: check if json.Marshal() would be faster
-	// serialized, err := json.Marshal(normalized)
 	serialized, err := phpserialize.Marshal(normalized, nil)
 	if err != nil {
 		return err

@@ -18,6 +18,7 @@ interface CollectMetadataInterface
         '@@version',
         '`tsv`.`value` from `eav_attribute_option`',
         'weee_min_price',
+        'config_hash',
     ];
 
     public const OUTPUT_DIRECTORY = 'energetic/samples';

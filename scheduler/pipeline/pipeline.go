@@ -466,16 +466,6 @@ func RunPipeline(
 				}
 
 				querySql := queryData.SQL
-				if strings.Contains(querySql, "config_hash") {
-					resultsChan <- QueryResult{
-						QueryData:  queryData,
-						Rows:       nil,
-						RealSQL:    querySql,
-						IsSyntetic: true,
-						Err:        nil,
-					}
-					continue
-				}
 
 				querySql = regexp.MustCompile(`''`).ReplaceAllString(querySql, `'`)
 				querySql = regexp.MustCompile(`\(\s*'\s*\)`).ReplaceAllString(querySql, "('')")
@@ -569,10 +559,6 @@ func RunPipeline(
 			if consts.LogPrint {
 				log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
 			}
-			continue
-		}
-		// TODO: make setting for this
-		if strings.Contains(queryData.SQL, "config_hash") {
 			continue
 		}
 
