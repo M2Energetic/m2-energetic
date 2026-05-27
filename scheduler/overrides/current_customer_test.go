@@ -187,7 +187,8 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		"website_code": "base",
 		"store_id": 1,
 		"store_code": "default",
-		"is_cold_request": false
+		"is_cold_request": false,
+		"is_tables_blacklist_enabled": false
 	}`
 
 	parsedPayload, err := ParsePayload(payload)
@@ -252,6 +253,12 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	if _, ok := parsedPayload.ContextOverrides["full_action_name"]; ok {
 		t.Fatal("full_action_name should not remain in overrides")
 	}
+	if _, ok := parsedPayload.ContextOverrides["is_tables_blacklist_enabled"]; ok {
+		t.Fatal("is_tables_blacklist_enabled should not remain in overrides")
+	}
+	if parsedPayload.IsTablesBlacklistEnabled {
+		t.Fatal("unexpected enabled tables blacklist flag")
+	}
 	if _, ok := parsedPayload.ContextOverrides["any.current_store_id"]; ok {
 		t.Fatal("any.current_store_id should be added later by ApplyCurrentStoreOverrides")
 	}
@@ -315,7 +322,8 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 		"website_code": "base",
 		"store_id": 1,
 		"store_code": "default",
-		"is_cold_request": false
+		"is_cold_request": false,
+		"is_tables_blacklist_enabled": true
 	}`
 
 	parsedPayload, err := ParsePayload(payload)
@@ -327,6 +335,9 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	}
 	if parsedPayload.CacheHashAlgorithm != helper.CacheHashAlgorithmMD5 {
 		t.Fatalf("unexpected default cache hash algorithm: %q", parsedPayload.CacheHashAlgorithm)
+	}
+	if !parsedPayload.IsTablesBlacklistEnabled {
+		t.Fatal("expected enabled tables blacklist flag")
 	}
 	if parsedPayload.SessionConnection == nil {
 		t.Fatal("expected session connection")

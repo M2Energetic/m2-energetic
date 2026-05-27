@@ -60,6 +60,12 @@ func normalizeCacheValue(v interface{}) interface{} {
 			arr[i] = normalizeCacheValue(v2)
 		}
 		return arr
+	case []string:
+		arr := make([]interface{}, len(val))
+		for i, v2 := range val {
+			arr[i] = v2
+		}
+		return arr
 	case []map[string]interface{}:
 		arr := make([]interface{}, len(val))
 		for i, v2 := range val {

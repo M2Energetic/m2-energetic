@@ -28,23 +28,24 @@ type SessionConnectionConfig struct {
 }
 
 type ParsedPayload struct {
-	ScheduleName       string
-	FullActionName     string
-	ContextOverrides   map[string]interface{}
-	MySQLConnection    string
-	TablePrefix        string
-	RedisConnection    *RedisConnectionConfig
-	RedisCachePrefix   string
-	CacheHashAlgorithm string
-	SessionConnection  *SessionConnectionConfig
-	WebsiteID          *int64
-	WebsiteCode        string
-	StoreID            *int64
-	StoreCode          string
-	CurrentProductID   *int64
-	ProductType        string
-	IsGuest            bool
-	IsColdRequest      bool
+	ScheduleName             string
+	FullActionName           string
+	ContextOverrides         map[string]interface{}
+	MySQLConnection          string
+	TablePrefix              string
+	RedisConnection          *RedisConnectionConfig
+	RedisCachePrefix         string
+	CacheHashAlgorithm       string
+	SessionConnection        *SessionConnectionConfig
+	WebsiteID                *int64
+	WebsiteCode              string
+	StoreID                  *int64
+	StoreCode                string
+	CurrentProductID         *int64
+	ProductType              string
+	IsGuest                  bool
+	IsColdRequest            bool
+	IsTablesBlacklistEnabled bool
 }
 
 func normalizeScheduleName(name string) string {
@@ -419,6 +420,18 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 	}
 	result.IsColdRequest = isColdRequest
 	delete(raw, "is_cold_request")
+
+	// is_tables_blacklist_enabled - required, bool
+	isTablesBlacklistEnabledRaw, ok := raw["is_tables_blacklist_enabled"]
+	if !ok {
+		return result, fmt.Errorf("is_tables_blacklist_enabled required in payload")
+	}
+	isTablesBlacklistEnabled, ok := isTablesBlacklistEnabledRaw.(bool)
+	if !ok {
+		return result, fmt.Errorf("is_tables_blacklist_enabled must be a boolean")
+	}
+	result.IsTablesBlacklistEnabled = isTablesBlacklistEnabled
+	delete(raw, "is_tables_blacklist_enabled")
 
 	result.ContextOverrides = raw
 	return result, nil

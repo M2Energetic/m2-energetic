@@ -370,6 +370,7 @@ func main() {
 				contextOverrides,
 				parsedPayload.RedisCachePrefix,
 				parsedPayload.CacheHashAlgorithm,
+				parsedPayload.IsTablesBlacklistEnabled,
 			)
 			if err != nil {
 				if consts.LogPrint {

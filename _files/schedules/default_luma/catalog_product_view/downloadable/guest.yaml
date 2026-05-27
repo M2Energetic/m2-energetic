@@ -86,32 +86,24 @@ inputs:
   value: 0
 - name: any.current_website_id
   value: 3
+- name: any.current_store_code
+  value: energetic_de
 - name: any.stock_id.1
   value: 1
-- name: any.option_id.current_product_manufacturer_attribute_option_id
-  value: 0
 - name: any.entity_code.product
   value: product
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-05-25'
-- name: any.is_active.1
-  value: 1
+  value: '2026-05-27'
 - name: any.ip.client
   value: 99.99.99.99
+- name: any.is_active.1
+  value: 1
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
 - name: any.entity_type_id.4
   value: 4
-- name: any.category_id.default_root
-  value: 2
-- name: any.catalog_product_link.link_type_id.relation
-  value: 1
-- name: store.visibilities.2_and_4
-  value:
-  - '2'
-  - '4'
 queries:
 - index: 0
   parent_indexes: []
@@ -547,9 +539,12 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `inventory_stock_sales_channel`.`stock_id` FROM `inventory_stock_sales_channel` WHERE (type = 'website') AND (code = 'energetic_de')
+    SELECT `inventory_stock_sales_channel`.`stock_id` FROM `inventory_stock_sales_channel` WHERE (type = 'website') AND (code = '%[input:any.current_store_code]')
   bind_template: {}
-  placeholders: []
+  placeholders:
+  - placeholder: '%[input:any.current_store_code]'
+    type: input
+    name: any.current_store_code
   all_tables:
   - inventory_stock_sales_channel
   all_columns:
@@ -613,24 +608,6 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `catalog_category_product_index_store3`.`product_id` FROM `catalog_category_product_index_store3` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.option_id.current_product_manufacturer_attribute_option_id])
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.option_id.current_product_manufacturer_attribute_option_id]'
-    type: input
-    name: any.option_id.current_product_manufacturer_attribute_option_id
-  all_tables:
-  - catalog_category_product_index_store3
-  all_columns:
-  - product_id
-  result_type: fetchOne
-- index: 18
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
     SELECT `catalog_product_website`.`website_id` FROM `catalog_product_website` WHERE (product_id = %[input:any.entity_id.current_product])
   bind_template: {}
   placeholders:
@@ -642,43 +619,7 @@ queries:
   all_columns:
   - website_id
   result_type: fetchCol
-- index: 19
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `catalog_category_product_index_store3`.`product_id` FROM `catalog_category_product_index_store3` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.option_id.current_product_manufacturer_attribute_option_id])
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.option_id.current_product_manufacturer_attribute_option_id]'
-    type: input
-    name: any.option_id.current_product_manufacturer_attribute_option_id
-  all_tables:
-  - catalog_category_product_index_store3
-  all_columns:
-  - product_id
-  result_type: fetchOne
-- index: 20
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `catalog_category_product_index_store3`.`product_id` FROM `catalog_category_product_index_store3` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.option_id.current_product_manufacturer_attribute_option_id])
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.option_id.current_product_manufacturer_attribute_option_id]'
-    type: input
-    name: any.option_id.current_product_manufacturer_attribute_option_id
-  all_tables:
-  - catalog_category_product_index_store3
-  all_columns:
-  - product_id
-  result_type: fetchOne
-- index: 21
+- index: 18
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -705,7 +646,7 @@ queries:
   all_columns:
   - COUNT(*)
   result_type: fetchOne
-- index: 22
+- index: 19
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -738,8 +679,9 @@ queries:
   - store_id
   - target_path
   - url_rewrite_id
+  html_block: opengraph.general
   result_type: fetchAll
-- index: 23
+- index: 20
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -763,8 +705,9 @@ queries:
   all_columns:
   - product_id
   - rule_price
+  html_block: opengraph.general
   result_type: fetchPairs
-- index: 24
+- index: 21
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -779,34 +722,9 @@ queries:
   all_columns:
   - currency_to
   - rate
+  html_block: currency
   result_type: fetchAll
-- index: 25
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `main_table`.* FROM `checkout_agreement` AS `main_table` INNER JOIN `checkout_agreement_store` AS `store_table_3` ON main_table.agreement_id = store_table_3.agreement_id WHERE (store_table_3.store_id IN (%[input_multiple:store.store_ids.current_and_0])) AND ((`is_active` = %[input:any.is_active.1])) GROUP BY `main_table`.`agreement_id`
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input_multiple:store.store_ids.current_and_0]'
-    type: input
-    name: store.store_ids.current_and_0
-  - placeholder: '%[input:any.is_active.1]'
-    type: input
-    name: any.is_active.1
-  all_tables:
-  - checkout_agreement
-  - checkout_agreement_store
-  all_columns:
-  - agreement_id
-  - checkbox_text
-  - content
-  - content_height
-  - is_active
-  - is_html
-  - mode
-  - name
-  result_type: fetchAll
-- index: 26
+- index: 22
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -824,7 +742,7 @@ queries:
   all_columns:
   - count
   result_type: fetchOne
-- index: 27
+- index: 23
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -842,24 +760,24 @@ queries:
   all_columns:
   - count
   result_type: fetchOne
-- index: 28
+- index: 24
   parent_indexes:
-  - 24
+  - 21
   has_children: false
   sql_template: !sql |-
-    SELECT `directory_currency_rate`.`currency_to`, `directory_currency_rate`.`rate` FROM `directory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN ('%[item_index:0 index:24 column:currency_to]'))
+    SELECT `directory_currency_rate`.`currency_to`, `directory_currency_rate`.`rate` FROM `directory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN ('%[item_index:0 index:21 column:currency_to]'))
   bind_template:
     currency_from:
       type: row
-      value: '%[item_index:1 index:24 row:1 column:currency_to]'
+      value: '%[item_index:1 index:21 row:1 column:currency_to]'
   placeholders:
-  - placeholder: '%[item_index:0 index:24 column:currency_to]'
+  - placeholder: '%[item_index:0 index:21 column:currency_to]'
     type: rows
-    index: 24
+    index: 21
     column: currency_to
-  - placeholder: '%[item_index:1 index:24 row:1 column:currency_to]'
+  - placeholder: '%[item_index:1 index:21 row:1 column:currency_to]'
     type: row
-    index: 24
+    index: 21
     row: 1
     column: currency_to
   all_tables:
@@ -867,8 +785,9 @@ queries:
   all_columns:
   - currency_to
   - rate
+  html_block: store.settings.currency
   result_type: fetchAll
-- index: 29
+- index: 25
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -895,8 +814,9 @@ queries:
   - rating_summary
   - reviews_count
   - store_id
+  html_block: product.info.review
   result_type: fetchAll
-- index: 30
+- index: 26
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -940,8 +860,9 @@ queries:
   - use_config_notify_stock_qty
   - use_config_qty_increments
   - website_id
+  html_block: product.info.downloadable.extra
   result_type: fetchAll
-- index: 31
+- index: 27
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -967,8 +888,9 @@ queries:
   - sort_order
   - store_default_value
   - value
+  html_block: product.attributes
   result_type: fetchAll
-- index: 32
+- index: 28
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -994,8 +916,9 @@ queries:
   - sort_order
   - store_default_value
   - value
+  html_block: product.attributes
   result_type: fetchAll
-- index: 33
+- index: 29
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1027,7 +950,7 @@ queries:
   - rating_code
   - rating_id
   result_type: fetchAll
-- index: 34
+- index: 30
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1059,7 +982,7 @@ queries:
   - rating_code
   - rating_id
   result_type: fetchAll
-- index: 35
+- index: 31
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1086,7 +1009,7 @@ queries:
   all_columns:
   - COUNT(*)
   result_type: fetchOne
-- index: 36
+- index: 32
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1115,8 +1038,9 @@ queries:
   - increment_per_store
   - is_data_sharing
   - value_table_prefix
+  html_block: product_viewed_counter
   result_type: fetchRow
-- index: 37
+- index: 33
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1149,8 +1073,9 @@ queries:
   - is_user_defined
   - note
   - source_model
+  html_block: product_viewed_counter
   result_type: fetchRow
-- index: 38
+- index: 34
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1167,21 +1092,22 @@ queries:
   - eav_entity_type
   all_columns:
   - additional_attribute_table
+  html_block: product_viewed_counter
   result_type: fetchOne
-- index: 39
+- index: 35
   parent_indexes:
-  - 37
+  - 33
   has_children: false
   sql_template: !sql |-
     SELECT `catalog_eav_attribute`.* FROM `catalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:37 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:33 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:37 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:33 row:0 column:attribute_id]'
     type: row
-    index: 37
+    index: 33
     row: 0
     column: attribute_id
   all_tables:
@@ -1212,8 +1138,9 @@ queries:
   - search_weight
   - used_for_sort_by
   - used_in_product_listing
+  html_block: product_viewed_counter
   result_type: fetchRow
-- index: 40
+- index: 36
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1240,8 +1167,9 @@ queries:
   - rating_summary
   - reviews_count
   - store_id
+  html_block: product_viewed_counter
   result_type: fetchAll
-- index: 41
+- index: 37
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1257,74 +1185,9 @@ queries:
   - id
   - code
   - type
+  html_block: catalog.product.related
   result_type: fetchAll
-- index: 42
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `e`.*, `stock_status_index`.`stock_status` AS `is_salable`, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position` FROM `catalog_product_entity` AS `e` INNER JOIN `cataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `catalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = %[input:any.customer_group_id.0] AND price_index.website_id = '%[input:any.current_website_id]' INNER JOIN `catalog_category_product_index_store3` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = %[input:any.current_store_id] AND cat_index.visibility IN (%[input_multiple:store.visibilities.2_and_4]) AND cat_index.category_id = %[input:any.category_id.default_root] INNER JOIN `catalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.stock_id.1] LEFT JOIN `catalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.relation]' INNER JOIN `catalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (links.product_id IN (%[input:any.entity_id.current_product])) AND (`e`.`entity_id` <> '%[input:any.entity_id.current_product]') ORDER BY `position` ASC
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.current_website_id]'
-    type: input
-    name: any.current_website_id
-  - placeholder: '%[input:any.category_id.default_root]'
-    type: input
-    name: any.category_id.default_root
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  - placeholder: '%[input:any.catalog_product_link.link_type_id.relation]'
-    type: input
-    name: any.catalog_product_link.link_type_id.relation
-  - placeholder: '%[input:any.customer_group_id.0]'
-    type: input
-    name: any.customer_group_id.0
-  - placeholder: '%[input_multiple:store.visibilities.2_and_4]'
-    type: input
-    name: store.visibilities.2_and_4
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.current_store_id]'
-    type: input
-    name: any.current_store_id
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  all_tables:
-  - catalog_category_product_index_store3
-  - catalog_product_entity
-  - catalog_product_index_price
-  - catalog_product_link
-  - catalog_product_link_attribute_int
-  - cataloginventory_stock_status
-  all_columns:
-  - _linked_to_product_id
-  - attribute_set_id
-  - cat_index_position
-  - created_at
-  - entity_id
-  - final_price
-  - has_options
-  - is_salable
-  - link_id
-  - max_price
-  - min_price
-  - minimal_price
-  - position
-  - price
-  - required_options
-  - sku
-  - tax_class_id
-  - tier_price
-  - type_id
-  - updated_at
-  result_type: fetchAll
-- index: 43
+- index: 38
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1354,51 +1217,9 @@ queries:
   - store_id
   - target_path
   - url_rewrite_id
+  html_block: catalog.product.related
   result_type: fetchAll
-- index: 44
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT COUNT(DISTINCT e.entity_id) FROM `catalog_product_entity` AS `e` INNER JOIN `cataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `catalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = %[input:any.customer_group_id.0] AND price_index.website_id = '%[input:any.current_website_id]' INNER JOIN `catalog_category_product_index_store3` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = %[input:any.current_store_id] AND cat_index.visibility IN (%[input_multiple:store.visibilities.2_and_4]) AND cat_index.category_id = %[input:any.category_id.default_root] INNER JOIN `catalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.stock_id.1] INNER JOIN `catalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (links.product_id IN (%[input:any.entity_id.current_product])) AND (`e`.`entity_id` <> '%[input:any.entity_id.current_product]')
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.current_website_id]'
-    type: input
-    name: any.current_website_id
-  - placeholder: '%[input:any.category_id.default_root]'
-    type: input
-    name: any.category_id.default_root
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  - placeholder: '%[input:any.customer_group_id.0]'
-    type: input
-    name: any.customer_group_id.0
-  - placeholder: '%[input_multiple:store.visibilities.2_and_4]'
-    type: input
-    name: store.visibilities.2_and_4
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.current_store_id]'
-    type: input
-    name: any.current_store_id
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  all_tables:
-  - catalog_category_product_index_store3
-  - catalog_product_entity
-  - catalog_product_index_price
-  - catalog_product_link
-  - cataloginventory_stock_status
-  all_columns:
-  - COUNT(DISTINCT e.entity_id)
-  result_type: fetchOne
-- index: 45
+- index: 39
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1414,74 +1235,9 @@ queries:
   - id
   - code
   - type
+  html_block: product.info.upsell
   result_type: fetchAll
-- index: 46
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `e`.*, `stock_status_index`.`stock_status` AS `is_salable`, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position` FROM `catalog_product_entity` AS `e` INNER JOIN `cataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `catalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = %[input:any.customer_group_id.0] AND price_index.website_id = '%[input:any.current_website_id]' INNER JOIN `catalog_category_product_index_store3` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = %[input:any.current_store_id] AND cat_index.visibility IN (%[input_multiple:store.visibilities.2_and_4]) AND cat_index.category_id = %[input:any.category_id.default_root] INNER JOIN `catalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.entity_type_id.4] LEFT JOIN `catalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.category_id.default_root]' INNER JOIN `catalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (links.product_id IN (%[input:any.entity_id.current_product])) AND (`e`.`entity_id` <> '%[input:any.entity_id.current_product]') ORDER BY `position` ASC
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.current_website_id]'
-    type: input
-    name: any.current_website_id
-  - placeholder: '%[input:any.category_id.default_root]'
-    type: input
-    name: any.category_id.default_root
-  - placeholder: '%[input:any.entity_type_id.4]'
-    type: input
-    name: any.entity_type_id.4
-  - placeholder: '%[input:any.category_id.default_root]'
-    type: input
-    name: any.category_id.default_root
-  - placeholder: '%[input:any.customer_group_id.0]'
-    type: input
-    name: any.customer_group_id.0
-  - placeholder: '%[input_multiple:store.visibilities.2_and_4]'
-    type: input
-    name: store.visibilities.2_and_4
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.current_store_id]'
-    type: input
-    name: any.current_store_id
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  all_tables:
-  - catalog_category_product_index_store3
-  - catalog_product_entity
-  - catalog_product_index_price
-  - catalog_product_link
-  - catalog_product_link_attribute_int
-  - cataloginventory_stock_status
-  all_columns:
-  - _linked_to_product_id
-  - attribute_set_id
-  - cat_index_position
-  - created_at
-  - entity_id
-  - final_price
-  - has_options
-  - is_salable
-  - link_id
-  - max_price
-  - min_price
-  - minimal_price
-  - position
-  - price
-  - required_options
-  - sku
-  - tax_class_id
-  - tier_price
-  - type_id
-  - updated_at
-  result_type: fetchAll
-- index: 47
+- index: 40
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1511,8 +1267,9 @@ queries:
   - store_id
   - target_path
   - url_rewrite_id
+  html_block: product.info.upsell
   result_type: fetchAll
-- index: 48
+- index: 41
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1533,8 +1290,9 @@ queries:
   - cms_block_store
   all_columns:
   - block_id
+  html_block: XuaZC0YusVVEuu7Wf5KYVuNc8ACXjWvF
   result_type: fetchCol
-- index: 49
+- index: 42
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1554,8 +1312,9 @@ queries:
   - is_active
   - title
   - update_time
+  html_block: XuaZC0YusVVEuu7Wf5KYVuNc8ACXjWvF
   result_type: fetchRow
-- index: 50
+- index: 43
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1573,5 +1332,6 @@ queries:
   - cms_block_store
   all_columns:
   - store_id
+  html_block: XuaZC0YusVVEuu7Wf5KYVuNc8ACXjWvF
   result_type: fetchCol
 queries_periods_templates: []

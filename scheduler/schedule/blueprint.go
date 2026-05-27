@@ -11,7 +11,13 @@ import (
 
 var FilterScheduleQueriesIndexes = []int{}
 
-func BuildBlueprint(scheduleData Schedule, contextOverrides overrides.ContextOverrides, redisCachePrefix string, cacheHashAlgorithm string) (pipeline.PipelineBlueprint, error) {
+func BuildBlueprint(
+	scheduleData Schedule,
+	contextOverrides overrides.ContextOverrides,
+	redisCachePrefix string,
+	cacheHashAlgorithm string,
+	isTablesBlacklistEnabled bool,
+) (pipeline.PipelineBlueprint, error) {
 	filteredOverrides := overrides.ContextOverrides{}
 	for k, v := range contextOverrides {
 		filteredOverrides[k] = v
@@ -203,12 +209,13 @@ func BuildBlueprint(scheduleData Schedule, contextOverrides overrides.ContextOve
 	}
 
 	blueprint := pipeline.PipelineBlueprint{
-		Queries:            globalQueries,
-		Dependants:         globalDependants,
-		GlobalInputs:       globalInputs,
-		RedisCachePrefix:   redisCachePrefix,
-		CacheHashAlgorithm: cacheHashAlgorithm,
-		BaseLastQueryIndex: globalLastQueryIndex,
+		Queries:                  globalQueries,
+		Dependants:               globalDependants,
+		GlobalInputs:             globalInputs,
+		RedisCachePrefix:         redisCachePrefix,
+		CacheHashAlgorithm:       cacheHashAlgorithm,
+		IsTablesBlacklistEnabled: isTablesBlacklistEnabled,
+		BaseLastQueryIndex:       globalLastQueryIndex,
 	}
 
 	return blueprint, nil

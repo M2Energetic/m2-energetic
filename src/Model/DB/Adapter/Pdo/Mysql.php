@@ -422,154 +422,116 @@ class Mysql extends CoreMysql
         }
     }
 
-    ///////////////////////////////////
-    // TODO: reimplement this part
-    // /**
-    //  */
-    // public function insertForce($table, array $bind)
-    // {
-    //     $this->blacklistTable($table);
+    /**
+     * @param string $table
+     * @param array $bind
+     *
+     * @return int
+     */
+    public function insertForce($table, array $bind)
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
+        return parent::insertForce($table, $bind);
+    }
 
-    //     return parent::insertForce($table, $bind);
-    // }
+    /**
+     * @param string $table
+     * @param array $data
+     * @param array $fields
+     *
+     * @return int
+     */
+    public function insertOnDuplicate($table, array $data, array $fields = [])
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    // /**
-    //  */
-    // public function insertOnDuplicate($table, array $data, array $fields = [])
-    // {
-    //     $this->blacklistTable($table);
+        return parent::insertOnDuplicate($table, $data, $fields);
+    }
 
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
+    /**
+     * @param string|\Zend_Db_Expr $table
+     * @param array $data
+     *
+     * @return int
+     */
+    public function insertMultiple($table, array $data)
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    //     return parent::insertOnDuplicate($table, $data, $fields);
-    // }
+        return parent::insertMultiple($table, $data);
+    }
 
-    // /**
-    //  */
-    // public function insertMultiple($table, array $data)
-    // {
-    //     $this->blacklistTable($table);
+    /**
+     * @param string $table
+     * @param string[] $columns
+     * @param array $data
+     * @param int $strategy
+     *
+     * @return int
+     */
+    public function insertArray($table, array $columns, array $data, $strategy = 0)
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
+        return parent::insertArray($table, $columns, $data, $strategy);
+    }
 
-    //     return parent::insertMultiple($table, $data);
-    // }
+    /**
+     * @param mixed $table
+     * @param array $bind
+     *
+     * @return int
+     */
+    public function insert($table, array $bind)
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    // /**
-    //  */
-    // public function insertArray($table, array $columns, array $data, $strategy = 0)
-    // {
-    //     $this->blacklistTable($table);
+        return parent::insert($table, $bind);
+    }
 
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
+    /**
+     * @param mixed $table
+     * @param array $bind
+     * @param mixed $where
+     *
+     * @return int
+     */
+    public function update($table, array $bind, $where = '')
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    //     return parent::insertArray($table, $columns, $data, $strategy);
-    // }
+        return parent::update($table, $bind, $where);
+    }
 
-    // /**
-    //  */
-    // public function insert($table, array $bind)
-    // {
-    //     $this->blacklistTable($table);
+    /**
+     * @param mixed $table
+     * @param mixed $where
+     *
+     * @return int
+     */
+    public function delete($table, $where = '')
+    {
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $this->blacklistTable($table);
+        }
 
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
+        return parent::delete($table, $where);
+    }
 
-    //     return parent::insert($table, $bind);
-    // }
-
-    // /**
-    //  */
-    // public function update($table, array $bind, $where = '')
-    // {
-    //     $this->blacklistTable($table);
-
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
-
-    //     return parent::update($table, $bind, $where);
-    // }
-
-    // /**
-    //  */
-    // public function delete($table, $where = '')
-    // {
-    //     $this->blacklistTable($table);
-
-    //     // TODO: remove me
-    //     if (self::CLEAN_CACHE_BY_TAG) {
-    //         $this->getCache()->clean(
-    //             // Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG,
-    //             $this->getTablesCacheTags([$table])
-    //         );
-    //     }
-
-    //     return parent::delete($table, $where);
-    // }
-
-    // /**
-    //  * @return CacheInterface
-    //  */
-    // private function getCache()
-    // {
-    //     if (null === $this->cache) {
-    //         $this->cache = ObjectManager::getInstance()
-    //             ->get(CacheInterface::class);
-    //     }
-
-    //     return $this->cache;
-    // }
-
-    // /**
-    //  * @param string $sql
-    //  *
-    //  * @return string[]
-    //  */
-    // private function getSqlCacheTags($sql)
-    // {
-    //     return [];
-
-    //     $tables = $this->getSqlTables($sql);
-
-    //     return $this->getTablesCacheTags($tables);
-    // }
-
+    // TODO: remove
     // /**
     //  * @param string|Zend_Db_Select $sql
     //  * @return string[]
@@ -595,34 +557,20 @@ class Mysql extends CoreMysql
     //     );
     // }
 
-    // /**
-    //  * @param string[] $tables
-    //  * @return string[]
-    //  */
-    // private function getTablesCacheTags($tables)
-    // {
-    //     $result = [];
-    //     foreach ($tables as $table) {
-    //         $result[] = CacheMetadataInterface::CACHE_TAG.'_'.$table;
-    //     }
+    /**
+     * @param string|\Zend_Db_Expr $table
+     *
+     * @return void
+     */
+    private function blacklistTable($table)
+    {
+        $registryKey = RegistryMetadataInterface::BLACKLISTED_TABLES;
+        $data = $this->energeticRegistry->get($registryKey) ?? [];
+        $data[] = (string) $table;
+        $this->energeticRegistry->set($registryKey, array_unique($data));
+    }
 
-    //     return $result;
-    // }
-
-    // /**
-    //  * @param string $table
-    //  *
-    //  * @return void
-    //  */
-    // private function blacklistTable($table)
-    // {
-    //     $registryKey = RegistryMetadataInterface::BLACKLISTED_TABLES;
-    //     $registry = $this->getEnergeticRegistry();
-    //     $data = $registry->get($registryKey) ?? [];
-    //     $data[] = $table;
-    //     $registry->set($registryKey, array_unique($data));
-    // }
-
+    // TODO: remove
     // /**
     //  * @return LightSQLParser
     //  */

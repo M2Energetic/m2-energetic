@@ -87,12 +87,13 @@ type Dependant struct {
 }
 
 type PipelineBlueprint struct {
-	Queries            []*QueryData
-	Dependants         []Dependant
-	GlobalInputs       map[string]interface{}
-	RedisCachePrefix   string
-	CacheHashAlgorithm string
-	BaseLastQueryIndex int
+	Queries                  []*QueryData
+	Dependants               []Dependant
+	GlobalInputs             map[string]interface{}
+	RedisCachePrefix         string
+	CacheHashAlgorithm       string
+	IsTablesBlacklistEnabled bool
+	BaseLastQueryIndex       int
 }
 
 type QueryOutput struct {
@@ -414,6 +415,17 @@ func keys(m map[int][]map[string]interface{}) []int {
 	return result
 }
 
+func buildPartCacheValue(isTablesBlacklistEnabled bool, queryData *QueryData, cacheValue interface{}) interface{} {
+	if !isTablesBlacklistEnabled {
+		return cacheValue
+	}
+
+	return map[string]interface{}{
+		"cache_value": cacheValue,
+		"all_tables":  append([]string{}, queryData.AllTables...),
+	}
+}
+
 func RunPipeline(
 	ctx context.Context,
 	db *sql.DB,
@@ -620,7 +632,7 @@ func RunPipeline(
 
 		// only overwrite data if cacheId does not exist
 		if _, ok := resultDataByCacheId[cacheId]; !ok {
-			partCachePartData[cacheId] = cacheValue
+			partCachePartData[cacheId] = buildPartCacheValue(blueprint.IsTablesBlacklistEnabled, queryData, cacheValue)
 			resultDataByCacheId[cacheId] = resultData
 		}
 

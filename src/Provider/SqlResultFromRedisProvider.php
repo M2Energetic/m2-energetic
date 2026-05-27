@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider;
 
+use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
@@ -123,6 +124,7 @@ class SqlResultFromRedisProvider
                         if (false === $partData) {
                             break;
                         }
+
                         $partsDatas[] = $partData;
                     }
 
@@ -155,7 +157,7 @@ class SqlResultFromRedisProvider
                     );
                 }
 
-                return $this->allData[$cacheId];
+                return $this->lookupWithBlacklist($cacheId);
             }
 
             return false;
@@ -167,5 +169,29 @@ class SqlResultFromRedisProvider
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
+    }
+
+    /**
+     * @param string $cacheId
+     *
+     * @return mixed|false
+     */
+    private function lookupWithBlacklist($cacheId)
+    {
+        $data = $this->allData[$cacheId];
+
+        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            $blacklistedTables = $this->energeticRegistry->get(
+                RegistryMetadataInterface::BLACKLISTED_TABLES
+            ) ?? [];
+
+            if (array_intersect($data['all_tables'], $blacklistedTables)) {
+                return false;
+            }
+
+            return $data['cache_value'];
+        }
+
+        return $data;
     }
 }

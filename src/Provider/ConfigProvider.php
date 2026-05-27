@@ -110,6 +110,7 @@ class ConfigProvider
 
                 $cachedConfig = [
                     ConfigMetadataInterface::IS_ENABLED => $this->isEnabled(),
+                    ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED => $this->isTablesBlacklistEnabled(),
                     ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
                     ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
                     ConfigMetadataInterface::CACHE_ID_PREFIX => $this->getCacheIdPrefix(),
@@ -163,6 +164,17 @@ class ConfigProvider
     {
         return (bool) $this->getFromDeploymentData(
             'energetic/enabled',
+            true
+        );
+    }
+
+    /**
+     * @return bool
+     */
+    private function isTablesBlacklistEnabled()
+    {
+        return (bool) $this->getFromDeploymentData(
+            'energetic/tables_blacklist_enabled',
             true
         );
     }

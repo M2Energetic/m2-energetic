@@ -7,6 +7,7 @@ namespace PCODE\M2Energetic\Api;
 interface ConfigMetadataInterface
 {
     public const IS_ENABLED = 'is_enabled';
+    public const IS_TABLES_BLACKLIST_ENABLED = 'is_tables_blacklist_enabled';
     public const CONNECTIONS_CONFIG = 'connections_config';
     public const PHP_SESSION_CONFIG = 'php_session_config';
     public const CACHE_ID_PREFIX = 'cache_id_prefix';

@@ -459,9 +459,12 @@ SQL
         );
 
         return [
-            'session_id' => $energeticSessionId, // required
+            // config
             'schedule_name' => $this->energeticConfigProvider->getConfig(
                 ConfigMetadataInterface::SCHEDULE_NAME
+            ), // required
+            'is_tables_blacklist_enabled' => $this->energeticConfigProvider->getConfig(
+                ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED
             ), // required
             'mysql_connection' => sprintf(
                 '%s:%s@tcp(%s:%s)/%s',
@@ -483,6 +486,10 @@ SQL
                 'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),
             ], // required
             'php_session_config' => $phpSessionPayloadConfig, // required
+            'cache_hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(), // required
+
+            // request data
+            'session_id' => $energeticSessionId, // required
 
             'website_id' => $websiteId, // required
             'website_code' => $websiteCode, // required
@@ -493,7 +500,6 @@ SQL
             'full_action_name' => $fullActionName, // required
             'current_product_id' => $currentProductId, // optional
             'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required
-            'cache_hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(), // required
             'is_cold_request' => $isColdRequest, // required
 
             // overrides
