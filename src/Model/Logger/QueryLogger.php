@@ -61,11 +61,15 @@ EOT
     /**
      * @param string|\Zend_Db_Select $sql
      * @param mixed $bind
+     * @param bool $isUncacheable
      *
      * @return void
      */
-    public function logUncachedQuery($sql, $bind)
-    {
+    public function logUncachedQuery(
+        $sql,
+        $bind,
+        $isUncacheable
+    ) {
         $systemEntities = null;
         $currentProductData = null;
         if ($this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID)
@@ -79,7 +83,7 @@ EOT
 
                 // SystemEntitiesProvider is used only during collect or logging
                 // pull it from deferred dependencies
-                $systemEntities = $this->getSystemEntitiesProvider()->provide();
+                $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
 
                 // CurrentProductProvider is used only during collect or logging
                 // pull it from deferred dependencies
@@ -140,6 +144,7 @@ uri: %s
 has_request_attributes: %s
 is_energetic_query: %s
 is_energetic_log_query: %s
+is_uncacheable: %s
 html_block: %s
 trace: %s
 bind: %s
@@ -156,6 +161,7 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY)
                         ? 'true'
                         : 'false',
+            $isUncacheable ? 'true' : 'false',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
             $enableBacktrace ? PHP_EOL . $backtrace : '',
             var_export($bind, true),

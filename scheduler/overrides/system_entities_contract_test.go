@@ -24,7 +24,7 @@ func TestSystemEntitiesProviderPHPContract(t *testing.T) {
 	defer db.Close()
 
 	goProvider := &SystemEntitiesProvider{DB: db, TablePrefix: fixture.TablePrefix}
-	goResult, err := goProvider.Provide(context.Background())
+	goResult, err := goProvider.Provide(context.Background(), fixture.StoreID)
 	if err != nil {
 		t.Fatalf("unexpected Go provider error: %v", err)
 	}

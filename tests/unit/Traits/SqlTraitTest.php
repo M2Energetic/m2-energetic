@@ -12,19 +12,19 @@ final class SqlTraitTest extends TestCase
     {
         $subject = $this->createSubject();
 
-        $this->assertTrue($subject->isOptimizable('SELECT * FROM catalog_product_entity'));
+        $this->assertTrue($subject->isCacheable('SELECT * FROM catalog_product_entity'));
     }
 
     public function testItRejectsShowStatements()
     {
         $subject = $this->createSubject();
 
-        $this->assertFalse($subject->isOptimizable('SHOW TABLES'));
-        $this->assertFalse($subject->isOptimizable(" \n\tSHOW VARIABLES"));
-        $this->assertFalse($subject->isOptimizable('show status'));
+        $this->assertFalse($subject->isCacheable('SHOW TABLES'));
+        $this->assertFalse($subject->isCacheable(" \n\tSHOW VARIABLES"));
+        $this->assertFalse($subject->isCacheable('show status'));
     }
 
-    public function testItRejectsUnoptimizableSubstringsOutsideTestMode()
+    public function testItRejectsUncacheableSubstringsOutsideTestMode()
     {
         $subject = $this->createSubject();
 
@@ -38,24 +38,24 @@ final class SqlTraitTest extends TestCase
 
         foreach ($cases as $index => $sql) {
             $this->assertFalse(
-                $subject->isOptimizable($sql),
-                sprintf('SQL with unoptimizable substring should be rejected #%d', $index)
+                $subject->isCacheable($sql),
+                sprintf('SQL with uncacheable substring should be rejected #%d', $index)
             );
         }
     }
 
-    public function testItIgnoresUnoptimizableSubstringsInTestMode()
+    public function testItIgnoresUncacheableSubstringsInTestMode()
     {
         $subject = $this->createSubject();
 
-        $this->assertTrue($subject->isOptimizable('SELECT @@session.sql_mode', false, true));
+        $this->assertTrue($subject->isCacheable('SELECT @@session.sql_mode', false, true));
     }
 
     public function testTestModeStillRejectsShowStatements()
     {
         $subject = $this->createSubject();
 
-        $this->assertFalse($subject->isOptimizable('SHOW TABLES', false, true));
+        $this->assertFalse($subject->isCacheable('SHOW TABLES', false, true));
     }
 
     public function testItCanStripCommentsBeforeCheckingSql()
@@ -63,22 +63,22 @@ final class SqlTraitTest extends TestCase
         $subject = $this->createSubject();
 
         $this->assertTrue(
-            $subject->isOptimizable('/* hidden */ SHOW TABLES', false),
+            $subject->isCacheable('/* hidden */ SHOW TABLES', false),
             'without comment stripping, leading block comment hides SHOW'
         );
         $this->assertFalse(
-            $subject->isOptimizable('/* hidden */ SHOW TABLES', true),
+            $subject->isCacheable('/* hidden */ SHOW TABLES', true),
             'with comment stripping, SHOW is rejected'
         );
     }
 
-    public function testItCanStripUnoptimizableSubstringsFromComments()
+    public function testItCanStripUncacheableSubstringsFromComments()
     {
         $subject = $this->createSubject();
         $sql = 'SELECT * FROM catalog_product_entity /* @@session in comment */';
 
-        $this->assertFalse($subject->isOptimizable($sql, false));
-        $this->assertTrue($subject->isOptimizable($sql, true));
+        $this->assertFalse($subject->isCacheable($sql, false));
+        $this->assertTrue($subject->isCacheable($sql, true));
     }
 
     private function createSubject()
@@ -101,8 +101,8 @@ final class SqlTraitTestSubject
         $this->mySqlComments = $mySqlComments;
     }
 
-    public function isOptimizable($sql, $stripComments = false, $isInTest = false)
+    public function isCacheable($sql, $stripComments = false, $isInTest = false)
     {
-        return $this->isOptimizableSql($sql, $stripComments, $isInTest);
+        return $this->isCacheableSql($sql, $stripComments, $isInTest);
     }
 }

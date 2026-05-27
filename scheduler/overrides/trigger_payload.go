@@ -38,7 +38,9 @@ type ParsedPayload struct {
 	CacheHashAlgorithm string
 	SessionConnection  *SessionConnectionConfig
 	WebsiteID          *int64
+	WebsiteCode        string
 	StoreID            *int64
+	StoreCode          string
 	CurrentProductID   *int64
 	ProductType        string
 	IsGuest            bool
@@ -322,6 +324,18 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 	result.WebsiteID = &parsedWebsiteID
 	delete(raw, "website_id")
 
+	// website_code - required, string
+	websiteCodeRaw, ok := raw["website_code"]
+	if !ok {
+		return result, fmt.Errorf("website_code required in payload")
+	}
+	websiteCodeValue, ok := websiteCodeRaw.(string)
+	if !ok {
+		return result, fmt.Errorf("website_code must be a string")
+	}
+	result.WebsiteCode = websiteCodeValue
+	delete(raw, "website_code")
+
 	// store_id - required, int
 	storeIDRaw, ok := raw["store_id"]
 	if !ok {
@@ -336,6 +350,18 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 	}
 	result.StoreID = &parsedStoreID
 	delete(raw, "store_id")
+
+	// store_code - required, string
+	storeCodeRaw, ok := raw["store_code"]
+	if !ok {
+		return result, fmt.Errorf("store_code required in payload")
+	}
+	storeCodeValue, ok := storeCodeRaw.(string)
+	if !ok {
+		return result, fmt.Errorf("store_code must be a string")
+	}
+	result.StoreCode = storeCodeValue
+	delete(raw, "store_code")
 
 	// full_action_name - required, string
 	fullActionNameRaw, ok := raw["full_action_name"]

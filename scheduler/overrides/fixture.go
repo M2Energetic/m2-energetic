@@ -12,8 +12,11 @@ import (
 
 type SystemEntitiesProviderFixture struct {
 	TablePrefix         string                                      `json:"table_prefix"`
+	StoreID             int64                                       `json:"store_id"`
 	EAVAttribute        []SystemEntitiesProviderFixtureAttribute    `json:"eav_attribute"`
 	CatalogEAVAttribute []SystemEntitiesProviderFixtureCatalogEntry `json:"catalog_eav_attribute"`
+	Store               []SystemEntitiesProviderFixtureStore        `json:"store"`
+	StoreGroup          []SystemEntitiesProviderFixtureStoreGroup   `json:"store_group"`
 }
 
 type SystemEntitiesProviderFixtureAttribute struct {
@@ -26,6 +29,16 @@ type SystemEntitiesProviderFixtureAttribute struct {
 type SystemEntitiesProviderFixtureCatalogEntry struct {
 	AttributeID          int64 `json:"attribute_id"`
 	UsedInProductListing int64 `json:"used_in_product_listing"`
+}
+
+type SystemEntitiesProviderFixtureStore struct {
+	StoreID int64 `json:"store_id"`
+	GroupID int64 `json:"group_id"`
+}
+
+type SystemEntitiesProviderFixtureStoreGroup struct {
+	GroupID        int64 `json:"group_id"`
+	RootCategoryID int64 `json:"root_category_id"`
 }
 
 func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []helper.QuerySequenceTestQuery {
@@ -70,7 +83,40 @@ func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []helpe
 			Columns: []string{"backend_type", "attribute_ids"},
 			Rows:    systemEntitiesUsedInProductListingRows(fixture, systemProductAttributeCodePrice),
 		},
+		{
+			Query: fmt.Sprintf(
+				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
+				fixture.TablePrefix,
+				fixture.TablePrefix,
+			),
+			Args:    []driver.Value{fixture.StoreID},
+			Columns: []string{"root_category_id"},
+			Rows:    systemEntitiesRootCategoryRows(fixture),
+		},
 	}
+}
+
+func systemEntitiesRootCategoryRows(fixture SystemEntitiesProviderFixture) [][]driver.Value {
+	var groupID int64
+	foundStore := false
+	for _, row := range fixture.Store {
+		if row.StoreID == fixture.StoreID {
+			groupID = row.GroupID
+			foundStore = true
+			break
+		}
+	}
+	if !foundStore {
+		return nil
+	}
+
+	for _, row := range fixture.StoreGroup {
+		if row.GroupID == groupID {
+			return [][]driver.Value{{row.RootCategoryID}}
+		}
+	}
+
+	return nil
 }
 
 func systemEntitiesKnownAttributeRows(fixture SystemEntitiesProviderFixture) [][]driver.Value {

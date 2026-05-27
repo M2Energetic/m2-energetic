@@ -130,6 +130,29 @@ final class SystemEntitiesFixtureConnection
     }
 
     /**
+     * @param string|array $modelEntity
+     *
+     * @return string
+     */
+    public function getTableName($modelEntity)
+    {
+        $tableSuffix = null;
+        if (is_array($modelEntity)) {
+            [$modelEntity, $tableSuffix] = $modelEntity;
+        }
+
+        $tableName = (string) $modelEntity;
+        if ($this->tablePrefix !== '' && strpos($tableName, $this->tablePrefix) !== 0) {
+            $tableName = $this->tablePrefix . $tableName;
+        }
+        if ($tableSuffix) {
+            $tableName .= '_' . $tableSuffix;
+        }
+
+        return $tableName;
+    }
+
+    /**
      * @param string $sql
      * @param mixed $value
      *
@@ -158,6 +181,22 @@ final class SystemEntitiesFixtureConnection
             $this->assertTableInSQL($sql, 'catalog_eav_attribute');
             $excludePrice = strpos($sql, "ea.attribute_code <> 'price'") !== false;
             return $this->fetchUsedInProductListingRows($excludePrice);
+        }
+
+        throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
+    }
+
+    /**
+     * @param string $sql
+     *
+     * @return int|null
+     */
+    public function fetchOne($sql)
+    {
+        if (strpos($sql, 'SELECT sg.root_category_id') !== false) {
+            $this->assertTableInSQL($sql, 'store');
+            $this->assertTableInSQL($sql, 'store_group');
+            return $this->fetchStoreRootCategoryId();
         }
 
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
@@ -273,6 +312,32 @@ final class SystemEntitiesFixtureConnection
     }
 
     /**
+     * @return int|null
+     */
+    private function fetchStoreRootCategoryId(): ?int
+    {
+        $storeId = (int) $this->fixture['store_id'];
+        $groupId = null;
+        foreach ($this->fixture['store'] as $row) {
+            if ((int) $row['store_id'] === $storeId) {
+                $groupId = (int) $row['group_id'];
+                break;
+            }
+        }
+        if ($groupId === null) {
+            return null;
+        }
+
+        foreach ($this->fixture['store_group'] as $row) {
+            if ((int) $row['group_id'] === $groupId) {
+                return (int) $row['root_category_id'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param string $sql
      * @param string $table
      *
@@ -298,4 +363,7 @@ initializeM2EnergeticContractRegistry($registry);
 $util = new Util();
 $provider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
 
-echo encodeM2EnergeticContractJson($provider->provide(), JSON_UNESCAPED_SLASHES) . PHP_EOL;
+echo encodeM2EnergeticContractJson(
+    $provider->provide((int) $fixture['store_id']),
+    JSON_UNESCAPED_SLASHES
+) . PHP_EOL;

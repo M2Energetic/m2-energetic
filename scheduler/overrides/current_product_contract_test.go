@@ -145,6 +145,14 @@ func loadCurrentProductProviderFixture(t *testing.T, path string) currentProduct
 }
 
 func currentProductFixtureQueries(fixture currentProductProviderFixture) []helper.QuerySequenceTestQuery {
+	return currentProductFixtureQueriesWithSystemEntities(fixture, true)
+}
+
+func currentProductFixtureQueriesWithoutSystemEntities(fixture currentProductProviderFixture) []helper.QuerySequenceTestQuery {
+	return currentProductFixtureQueriesWithSystemEntities(fixture, false)
+}
+
+func currentProductFixtureQueriesWithSystemEntities(fixture currentProductProviderFixture, includeSystemEntities bool) []helper.QuerySequenceTestQuery {
 	categoryIDs := currentProductFixtureCategoryIDStrings(fixture)
 	queries := []helper.QuerySequenceTestQuery{
 		{
@@ -187,18 +195,12 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []helpe
 		})
 	}
 
+	if includeSystemEntities {
+		queries = append(queries, SystemEntitiesFixtureQueries(fixture.systemEntitiesFixture())...)
+	}
+
 	attributeSetID := currentProductFixtureAttributeSetID(fixture)
 	queries = append(queries,
-		helper.QuerySequenceTestQuery{
-			Query: fmt.Sprintf(
-				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-				fixture.TablePrefix,
-			),
-			Args:    []driver.Value{fixture.StoreID},
-			Columns: []string{"root_category_id"},
-			Rows:    currentProductFixtureRootCategoryRows(fixture),
-		},
 		helper.QuerySequenceTestQuery{
 			Query: fmt.Sprintf(
 				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_entity_attribute` AS eea JOIN `%seav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
@@ -210,8 +212,6 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []helpe
 			Rows:    currentProductFixtureAttributesIDsPerBackendRows(fixture, attributeSetID),
 		},
 	)
-
-	queries = append(queries, SystemEntitiesFixtureQueries(fixture.systemEntitiesFixture())...)
 
 	manufacturerAttributeID := currentProductFixtureProductAttributeID(fixture, SystemProductAttributeCodeManufacturer)
 	queries = append(queries, helper.QuerySequenceTestQuery{
@@ -230,9 +230,34 @@ func currentProductFixtureQueries(fixture currentProductProviderFixture) []helpe
 func (fixture currentProductProviderFixture) systemEntitiesFixture() SystemEntitiesProviderFixture {
 	return SystemEntitiesProviderFixture{
 		TablePrefix:         fixture.TablePrefix,
+		StoreID:             fixture.StoreID,
 		EAVAttribute:        fixture.EAVAttribute,
 		CatalogEAVAttribute: fixture.CatalogEAVAttribute,
+		Store:               currentProductFixtureSystemEntitiesStores(fixture),
+		StoreGroup:          currentProductFixtureSystemEntitiesStoreGroups(fixture),
 	}
+}
+
+func currentProductFixtureSystemEntitiesStores(fixture currentProductProviderFixture) []SystemEntitiesProviderFixtureStore {
+	result := make([]SystemEntitiesProviderFixtureStore, 0, len(fixture.Store))
+	for _, row := range fixture.Store {
+		result = append(result, SystemEntitiesProviderFixtureStore{
+			StoreID: row.StoreID,
+			GroupID: row.GroupID,
+		})
+	}
+	return result
+}
+
+func currentProductFixtureSystemEntitiesStoreGroups(fixture currentProductProviderFixture) []SystemEntitiesProviderFixtureStoreGroup {
+	result := make([]SystemEntitiesProviderFixtureStoreGroup, 0, len(fixture.StoreGroup))
+	for _, row := range fixture.StoreGroup {
+		result = append(result, SystemEntitiesProviderFixtureStoreGroup{
+			GroupID:        row.GroupID,
+			RootCategoryID: row.RootCategoryID,
+		})
+	}
+	return result
 }
 
 func currentProductFixtureCategoryIDStrings(fixture currentProductProviderFixture) []string {
@@ -265,29 +290,6 @@ func currentProductFixtureCategoryRows(fixture currentProductProviderFixture, ca
 	}
 
 	return rows
-}
-
-func currentProductFixtureRootCategoryRows(fixture currentProductProviderFixture) [][]driver.Value {
-	var groupID int64
-	foundStore := false
-	for _, row := range fixture.Store {
-		if row.StoreID == fixture.StoreID {
-			groupID = row.GroupID
-			foundStore = true
-			break
-		}
-	}
-	if !foundStore {
-		return nil
-	}
-
-	for _, row := range fixture.StoreGroup {
-		if row.GroupID == groupID {
-			return [][]driver.Value{{row.RootCategoryID}}
-		}
-	}
-
-	return nil
 }
 
 func currentProductFixtureAttributeSetID(fixture currentProductProviderFixture) int64 {

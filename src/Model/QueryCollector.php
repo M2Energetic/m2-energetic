@@ -147,7 +147,7 @@ class QueryCollector
             // pull it from deferred dependencies
             'trace' => $this->getBacktraceProvider()->provide(),
 
-            'is_optimizable' => $this->isOptimizableSql($sqlStr, true),
+            'is_cacheable' => $this->isCacheableSql($sqlStr, true),
         ];
 
         $collectedQueries[] = $data;

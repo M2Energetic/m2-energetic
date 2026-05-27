@@ -308,7 +308,19 @@ func main() {
 				return
 			}
 
-			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, contextOverrides, &parsedPayload); err != nil {
+			systemEntitiesProvider := &overrides.SystemEntitiesProvider{
+				DB:          runDB,
+				TablePrefix: parsedPayload.TablePrefix,
+			}
+
+			if err := overrides.ApplySystemEntitiesOverrides(runCtx, systemEntitiesProvider, contextOverrides, &parsedPayload); err != nil {
+				if consts.LogPrint {
+					log.Printf("failed to resolve system entities for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
+			if err := overrides.ApplyCurrentProductOverrides(runCtx, runDB, systemEntitiesProvider, contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to resolve current product for %s: %v", addr.String(), err)
 				}

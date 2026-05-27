@@ -135,7 +135,9 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 
                 // SystemEntitiesProvider is used only during collect or logging
                 // pull it from deferred dependencies
-                'system_entities' => $this->getSystemEntitiesProvider()->provide(),
+                'system_entities' => $this->getSystemEntitiesProvider()->provide(
+                    $requestAttributes['store_id']
+                ),
 
                 'collected_queries' => $collectedQueriesYaml,
                 'db_schema' => [

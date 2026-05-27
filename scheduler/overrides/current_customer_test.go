@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -183,7 +184,9 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		"cookie_header": "PHPSESSID=abc1234567890def",
 		"current_product_id": 1234,
 		"website_id": 1,
+		"website_code": "base",
 		"store_id": 1,
+		"store_code": "default",
 		"is_cold_request": false
 	}`
 
@@ -237,6 +240,15 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	if _, ok := parsedPayload.ContextOverrides["store_id"]; ok {
 		t.Fatal("store_id should not remain in overrides")
 	}
+	if _, ok := parsedPayload.ContextOverrides["store_code"]; ok {
+		t.Fatal("store_code should not remain in overrides")
+	}
+	if _, ok := parsedPayload.ContextOverrides["website_id"]; ok {
+		t.Fatal("website_id should not remain in overrides")
+	}
+	if _, ok := parsedPayload.ContextOverrides["website_code"]; ok {
+		t.Fatal("website_code should not remain in overrides")
+	}
 	if _, ok := parsedPayload.ContextOverrides["full_action_name"]; ok {
 		t.Fatal("full_action_name should not remain in overrides")
 	}
@@ -249,11 +261,35 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	if parsedPayload.StoreID == nil || *parsedPayload.StoreID != int64(1) {
 		t.Fatalf("unexpected current store id value: %#v", parsedPayload.StoreID)
 	}
+	if parsedPayload.WebsiteCode != "base" {
+		t.Fatalf("unexpected current website code value: %#v", parsedPayload.WebsiteCode)
+	}
+	if parsedPayload.StoreCode != "default" {
+		t.Fatalf("unexpected current store code value: %#v", parsedPayload.StoreCode)
+	}
+	if err := ApplyCurrentWebsiteOverrides(parsedPayload.ContextOverrides, &parsedPayload); err != nil {
+		t.Fatalf("unexpected current website override error: %v", err)
+	}
+	if parsedPayload.ContextOverrides["any.current_website_id"] != int64(1) {
+		t.Fatalf("unexpected current website override value: %#v", parsedPayload.ContextOverrides["any.current_website_id"])
+	}
+	if parsedPayload.ContextOverrides["any.current_website_code"] != "base" {
+		t.Fatalf("unexpected current website code override value: %#v", parsedPayload.ContextOverrides["any.current_website_code"])
+	}
 	if err := ApplyCurrentStoreOverrides(parsedPayload.ContextOverrides, &parsedPayload); err != nil {
 		t.Fatalf("unexpected current store override error: %v", err)
 	}
 	if parsedPayload.ContextOverrides["any.current_store_id"] != int64(1) {
 		t.Fatalf("unexpected current store override value: %#v", parsedPayload.ContextOverrides["any.current_store_id"])
+	}
+	if parsedPayload.ContextOverrides["any.current_store_code"] != "default" {
+		t.Fatalf("unexpected current store code override value: %#v", parsedPayload.ContextOverrides["any.current_store_code"])
+	}
+	if !reflect.DeepEqual(parsedPayload.ContextOverrides["store.store_ids.0_and_current"], []int64{0, 1}) {
+		t.Fatalf("unexpected 0 and current store ids override value: %#v", parsedPayload.ContextOverrides["store.store_ids.0_and_current"])
+	}
+	if !reflect.DeepEqual(parsedPayload.ContextOverrides["store.store_ids.current_and_0"], []int64{1, 0}) {
+		t.Fatalf("unexpected current and 0 store ids override value: %#v", parsedPayload.ContextOverrides["store.store_ids.current_and_0"])
 	}
 }
 
@@ -276,7 +312,9 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 		},
 		"CookieHeader": "frontend=abc1234567890def",
 		"website_id": 1,
+		"website_code": "base",
 		"store_id": 1,
+		"store_code": "default",
 		"is_cold_request": false
 	}`
 

@@ -3,6 +3,7 @@ package overrides
 import (
 	"context"
 	"database/sql/driver"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -55,11 +56,19 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 				{"decimal", "90"},
 			},
 		},
+		{
+			Query:   "SELECT sg.root_category_id FROM `mage_store` AS s JOIN `mage_store_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
+			Args:    []driver.Value{int64(1)},
+			Columns: []string{"root_category_id"},
+			Rows: [][]driver.Value{
+				{int64(2)},
+			},
+		},
 	})
 	defer db.Close()
 
 	provider := &SystemEntitiesProvider{DB: db, TablePrefix: "mage_"}
-	result, err := provider.Provide(context.Background())
+	result, err := provider.Provide(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -82,12 +91,13 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 			UsedInProductListingDecimalAttributesWithoutPriceIDs: []string{"90"},
 		},
+		RootCategoryID: 2,
 	}
 	if !reflect.DeepEqual(result, expected) {
 		t.Fatalf("unexpected system entities:\nexpected: %#v\nactual:   %#v", expected, result)
 	}
 
-	cachedResult, err := provider.Provide(context.Background())
+	cachedResult, err := provider.Provide(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("unexpected cache read error: %v", err)
 	}
@@ -102,7 +112,39 @@ func TestSystemEntitiesProviderRejectsInvalidTablePrefix(t *testing.T) {
 	defer db.Close()
 
 	provider := &SystemEntitiesProvider{DB: db, TablePrefix: "mage;_"}
-	if _, err := provider.Provide(context.Background()); err == nil {
+	if _, err := provider.Provide(context.Background(), 1); err == nil {
 		t.Fatal("expected invalid table prefix error")
+	}
+}
+
+func TestApplySystemEntitiesOverrides(t *testing.T) {
+	fixturePath := filepath.Join("..", "testdata", "system_entities_provider", "fixture.json")
+	fixture := loadSystemEntitiesProviderFixture(t, fixturePath)
+
+	db, state := helper.OpenQuerySequenceTestDB(t, SystemEntitiesFixtureQueries(fixture))
+	defer db.Close()
+
+	contextOverrides := ContextOverrides{
+		"existing": "value",
+	}
+	parsedPayload := ParsedPayload{
+		StoreID:     &fixture.StoreID,
+		TablePrefix: fixture.TablePrefix,
+	}
+
+	provider := &SystemEntitiesProvider{
+		DB:          db,
+		TablePrefix: fixture.TablePrefix,
+	}
+	if err := ApplySystemEntitiesOverrides(context.Background(), provider, contextOverrides, &parsedPayload); err != nil {
+		t.Fatalf("unexpected system entities override error: %v", err)
+	}
+	state.AssertConsumed(t)
+
+	if contextOverrides["existing"] != "value" {
+		t.Fatalf("expected existing override to be preserved, got %#v", contextOverrides["existing"])
+	}
+	if contextOverrides["any.category_id.default_root"] != int64(2) {
+		t.Fatalf("unexpected root category override: %#v", contextOverrides["any.category_id.default_root"])
 	}
 }

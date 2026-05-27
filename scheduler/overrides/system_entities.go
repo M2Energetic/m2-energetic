@@ -37,7 +37,8 @@ type SystemEntitiesProvider struct {
 }
 
 type SystemEntitiesData struct {
-	Attributes SystemEntitiesAttributes `json:"attributes"`
+	Attributes     SystemEntitiesAttributes `json:"attributes"`
+	RootCategoryID int64                    `json:"root_category_id"`
 }
 
 type SystemEntitiesAttributes struct {
@@ -47,7 +48,35 @@ type SystemEntitiesAttributes struct {
 	UsedInProductListingDecimalAttributesWithoutPriceIDs []string            `json:"used_in_product_listing_decimal_attributes_without_price_ids"`
 }
 
-func (provider *SystemEntitiesProvider) Provide(ctx context.Context) (SystemEntitiesData, error) {
+func (data SystemEntitiesData) ToOverrides() map[string]interface{} {
+	overrides := map[string]interface{}{}
+	overrides["any.category_id.default_root"] = data.RootCategoryID
+
+	return overrides
+}
+
+func ApplySystemEntitiesOverrides(ctx context.Context, provider *SystemEntitiesProvider, overrides map[string]interface{}, parsedPayload *ParsedPayload) error {
+	storeID := parsedPayload.StoreID
+	if storeID == nil {
+		return nil
+	}
+	if *storeID <= 0 {
+		return fmt.Errorf("store_id must be greater than 0")
+	}
+
+	systemEntitiesData, err := provider.Provide(ctx, *storeID)
+	if err != nil {
+		return err
+	}
+
+	for key, value := range systemEntitiesData.ToOverrides() {
+		overrides[key] = value
+	}
+
+	return nil
+}
+
+func (provider *SystemEntitiesProvider) Provide(ctx context.Context, storeID int64) (SystemEntitiesData, error) {
 	if provider == nil || provider.DB == nil {
 		return SystemEntitiesData{}, fmt.Errorf("db is required")
 	}
@@ -117,6 +146,11 @@ func (provider *SystemEntitiesProvider) Provide(ctx context.Context) (SystemEnti
 		return SystemEntitiesData{}, err
 	}
 
+	rootCategoryID, err := provider.getStoreRootCategoryID(ctx, storeID)
+	if err != nil {
+		return SystemEntitiesData{}, err
+	}
+
 	data := SystemEntitiesData{
 		Attributes: SystemEntitiesAttributes{
 			Product:  productData,
@@ -124,6 +158,7 @@ func (provider *SystemEntitiesProvider) Provide(ctx context.Context) (SystemEnti
 			UsedInProductListingAttributesIDsPerBackend:          usedInProductListingAttributesIDsPerBackend,
 			UsedInProductListingDecimalAttributesWithoutPriceIDs: usedInProductListingDecimalAttributesWithoutPriceIDsPerBackend[systemBackendTypeDecimal],
 		},
+		RootCategoryID: rootCategoryID,
 	}
 	if data.Attributes.UsedInProductListingDecimalAttributesWithoutPriceIDs == nil {
 		data.Attributes.UsedInProductListingDecimalAttributesWithoutPriceIDs = []string{}
@@ -131,6 +166,39 @@ func (provider *SystemEntitiesProvider) Provide(ctx context.Context) (SystemEnti
 
 	provider.Cache = &data
 	return data, nil
+}
+
+func (provider *SystemEntitiesProvider) getStoreRootCategoryID(ctx context.Context, storeID int64) (int64, error) {
+	storeTable, err := magento.MagentoTableName(provider.TablePrefix, "store")
+	if err != nil {
+		return 0, err
+	}
+	storeGroupTable, err := magento.MagentoTableName(provider.TablePrefix, "store_group")
+	if err != nil {
+		return 0, err
+	}
+
+	var rootCategoryID sql.NullInt64
+	err = provider.DB.QueryRowContext(
+		ctx,
+		fmt.Sprintf(
+			"SELECT sg.root_category_id FROM %s AS s JOIN %s AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
+			storeTable,
+			storeGroupTable,
+		),
+		storeID,
+	).Scan(&rootCategoryID)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !rootCategoryID.Valid {
+		return 0, nil
+	}
+
+	return rootCategoryID.Int64, nil
 }
 
 func (provider *SystemEntitiesProvider) getUsedInProductListingAttributesIDsPerBackend(

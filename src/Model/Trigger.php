@@ -8,6 +8,7 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
@@ -158,6 +159,7 @@ class Trigger
             }
             try {
                 $store = $this->storeManager->getStore();
+                $website = $this->storeManager->getWebsite();
             } finally {
                 if ($isLogStats) {
                     $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
@@ -185,6 +187,7 @@ class Trigger
             $payload = $this->generatePayload(
                 $uri,
                 $store,
+                $website,
                 CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
                 $currentProductId
             );
@@ -400,6 +403,7 @@ SQL
     /**
      * @param string $uri
      * @param StoreInterface $store
+     * @param WebsiteInterface $website
      * @param string $fullActionName
      * @param int $currentProductId
      *
@@ -408,6 +412,7 @@ SQL
     private function generatePayload(
         $uri,
         $store,
+        $website,
         $fullActionName,
         $currentProductId
     ) {
@@ -442,7 +447,10 @@ SQL
         }
 
         $websiteId = (int) $store->getWebsiteId();
+        $websiteCode = $website->getCode();
+
         $storeId = (int) $store->getId();
+        $storeCode = $store->getCode();
 
         $energeticSessionId = $this->generateSessionId(
             $storeId,
@@ -477,7 +485,11 @@ SQL
             'php_session_config' => $phpSessionPayloadConfig, // required
 
             'website_id' => $websiteId, // required
+            'website_code' => $websiteCode, // required
+
             'store_id' => $storeId, // required
+            'store_code' => $storeCode, // required
+
             'full_action_name' => $fullActionName, // required
             'current_product_id' => $currentProductId, // optional
             'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required

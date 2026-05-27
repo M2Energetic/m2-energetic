@@ -15,7 +15,7 @@ trait SqlTrait
      *
      * @return bool
      */
-    private function isOptimizableSql(
+    private function isCacheableSql(
         $sqlStr,
         $stripComments,
         $isInTest = false
@@ -28,14 +28,14 @@ trait SqlTrait
         $sqlStrLower = strtolower($sqlStr);
 
         if (!$isInTest) {
-            foreach (CollectMetadataInterface::UNOPTIMIZABLE_SQL_SUBSTRINGS as $substr) {
+            foreach (CollectMetadataInterface::UNCACHEABLE_SQL_SUBSTRINGS as $substr) {
                 if (strpos($sqlStrLower, $substr) !== false) {
                     return false;
                 }
             }
         }
 
-        // MySQL "SHOW ..." statements are out of scope of optimization
+        // MySQL "SHOW ..." statements are not cacheable
         if (strpos($sqlStrLower, 'show ') === 0) {
             return false;
         }

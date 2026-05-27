@@ -74,9 +74,11 @@ class SystemEntitiesProvider
     }
 
     /**
+     * @param int $storeId
+     *
      * @return array
      */
-    public function provide()
+    public function provide($storeId)
     {
         if (null === $this->cache) {
             $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
@@ -100,7 +102,7 @@ SQL
                             ', ',
                             [self::ENTITY_TYPE_ID_CATEGORY, self::ENTITY_TYPE_ID_PRODUCT]
                         ),
-                        '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
+                        '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
                     ]
                 );
                 $sql = $connection->quoteInto(
@@ -143,6 +145,7 @@ SQL
                             self::PRODUCT_ATTRIBUTE_CODE_PRICE
                         ),
                     ],
+                    'root_category_id' => $this->getStoreRootCategoryID($storeId),
                 ];
 
             } finally {
@@ -183,8 +186,8 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
+                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
+                '{catalog_eav_attribute_table}' => $connection->getTableName('catalog_eav_attribute'),
                 '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
                 '{exclude_clause}' => $excludeAttributeCode ? "AND ea.attribute_code <> '$excludeAttributeCode'" : '',
             ]
@@ -204,5 +207,37 @@ SQL
         }
 
         return $result;
+    }
+
+    /**
+     * @param int $storeId
+     *
+     * @return int
+     */
+    private function getStoreRootCategoryID($storeId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT sg.root_category_id
+                FROM {store_table} AS s
+                JOIN {store_group_table} AS sg
+                    ON sg.group_id = s.group_id
+                WHERE s.store_id = {store_id}
+SQL
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
+            [
+                '{store_table}' => $connection->getTableName('store'),
+                '{store_group_table}' => $connection->getTableName('store_group'),
+                '{store_id}' => $storeId,
+            ]
+        );
+
+        return (int) $connection->fetchOne(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+        );
     }
 }

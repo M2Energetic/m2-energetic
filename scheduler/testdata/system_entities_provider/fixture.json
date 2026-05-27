@@ -1,5 +1,6 @@
 {
   "table_prefix": "mage_",
+  "store_id": 1,
   "eav_attribute": [
     {
       "entity_type_id": 3,
@@ -94,6 +95,18 @@
     {
       "attribute_id": 73,
       "used_in_product_listing": 1
+    }
+  ],
+  "store": [
+    {
+      "store_id": 1,
+      "group_id": 1
+    }
+  ],
+  "store_group": [
+    {
+      "group_id": 1,
+      "root_category_id": 2
     }
   ]
 }

@@ -112,7 +112,7 @@ class SqlCacheIdProvider
 
             $selectStr = $this->mySqlComments->stripComments($selectStr);
 
-            if (!$this->isOptimizableSql($selectStr, false, $isInTest)) {
+            if (!$this->isCacheableSql($selectStr, false, $isInTest)) {
                 return [self::UNCACHEABLE_MARKER, []];
             }
 

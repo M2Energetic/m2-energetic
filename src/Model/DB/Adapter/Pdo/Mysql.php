@@ -340,9 +340,15 @@ class Mysql extends CoreMysql
             );
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
+                $isUncacheable = EnergeticSqlCacheIdProvider::UNCACHEABLE_MARKER === $cacheId;
+
                 // QueryLogger is used only during logging
                 // pull it from deferred dependencies
-                $this->getQueryLogger()->logUncachedQuery($sql, $bind);
+                $this->getQueryLogger()->logUncachedQuery(
+                    $sql,
+                    $bind,
+                    $isUncacheable
+                );
             }
         }
 

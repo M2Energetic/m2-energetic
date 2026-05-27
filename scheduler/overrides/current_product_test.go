@@ -38,14 +38,6 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT sg.root_category_id FROM `mage_store` AS s JOIN `mage_store_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
-			Args:    []driver.Value{int64(1)},
-			Columns: []string{"root_category_id"},
-			Rows: [][]driver.Value{
-				{int64(2)},
-			},
-		},
-		{
 			Query:   "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(4), int64(SystemEntityTypeIDProduct)},
 			Columns: []string{"backend_type", "attribute_ids"},
@@ -75,6 +67,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 					SystemProductAttributeCodeManufacturer: 83,
 				},
 			},
+			RootCategoryID: 2,
 		},
 	}
 	provider := &CurrentProductProvider{
@@ -147,7 +140,7 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 		t.Fatalf("unexpected current product overrides:\nexpected: %#v\nactual:   %#v", expected, overrides)
 	}
 
-	payload := UpdateTriggerPayloadWithCurrentProduct(map[string]interface{}{"existing": "value"}, data)
+	payload := updateTriggerPayloadWithCurrentProduct(map[string]interface{}{"existing": "value"}, data)
 	if payload["existing"] != "value" {
 		t.Fatalf("expected existing payload value to be preserved, got %#v", payload["existing"])
 	}
@@ -179,7 +172,11 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 		t.Fatalf("unexpected current store override error: %v", err)
 	}
 
-	if err := ApplyCurrentProductOverrides(context.Background(), db, contextOverrides, &parsedPayload); err != nil {
+	systemEntitiesProvider := &SystemEntitiesProvider{
+		DB:          db,
+		TablePrefix: fixture.TablePrefix,
+	}
+	if err := ApplyCurrentProductOverrides(context.Background(), db, systemEntitiesProvider, contextOverrides, &parsedPayload); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	state.AssertConsumed(t)
@@ -193,6 +190,8 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 
 	expected := map[string]interface{}{
 		"any.current_store_id":                                           int64(1),
+		"store.store_ids.0_and_current":                                  []int64{0, 1},
+		"store.store_ids.current_and_0":                                  []int64{1, 0},
 		"any.entity_id.current_product":                                  int64(1234),
 		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
 		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
@@ -206,6 +205,44 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 		if !reflect.DeepEqual(contextOverrides[key], expectedValue) {
 			t.Fatalf("unexpected override value for %s: expected %#v, got %#v", key, expectedValue, contextOverrides[key])
 		}
+	}
+}
+
+func TestApplySystemEntitiesAndCurrentProductOverridesShareSystemEntitiesCache(t *testing.T) {
+	fixturePath := filepath.Join("..", "testdata", "current_product_provider", "fixture.json")
+	fixture := loadCurrentProductProviderFixture(t, fixturePath)
+
+	queries := append(
+		SystemEntitiesFixtureQueries(fixture.systemEntitiesFixture()),
+		currentProductFixtureQueriesWithoutSystemEntities(fixture)...,
+	)
+	db, state := helper.OpenQuerySequenceTestDB(t, queries)
+	defer db.Close()
+
+	contextOverrides := ContextOverrides{}
+	parsedPayload := ParsedPayload{
+		CurrentProductID: &fixture.ProductID,
+		StoreID:          &fixture.StoreID,
+		TablePrefix:      fixture.TablePrefix,
+	}
+	systemEntitiesProvider := &SystemEntitiesProvider{
+		DB:          db,
+		TablePrefix: fixture.TablePrefix,
+	}
+
+	if err := ApplySystemEntitiesOverrides(context.Background(), systemEntitiesProvider, contextOverrides, &parsedPayload); err != nil {
+		t.Fatalf("unexpected system entities override error: %v", err)
+	}
+	if err := ApplyCurrentProductOverrides(context.Background(), db, systemEntitiesProvider, contextOverrides, &parsedPayload); err != nil {
+		t.Fatalf("unexpected current product override error: %v", err)
+	}
+	state.AssertConsumed(t)
+
+	if contextOverrides["any.category_id.default_root"] != int64(2) {
+		t.Fatalf("unexpected root category override: %#v", contextOverrides["any.category_id.default_root"])
+	}
+	if contextOverrides["any.entity_id.current_product"] != int64(1234) {
+		t.Fatalf("unexpected current product override: %#v", contextOverrides["any.entity_id.current_product"])
 	}
 }
 

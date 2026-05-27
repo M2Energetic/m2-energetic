@@ -1,5 +1,6 @@
 /scheduler/queries_blacklisted.yaml
 /scheduler/queries.yaml
 /scheduler/trace.out
+/tests/benchmark/targets.txt
 /.phpunit.result.cache
 *.swp

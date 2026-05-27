@@ -16,6 +16,8 @@ func ApplyCurrentWebsiteOverrides(overrides ContextOverrides, parsedPayload *Par
 	}
 
 	overrides["any.current_website_id"] = *websiteID
+	overrides["any.current_website_code"] = parsedPayload.WebsiteCode
+
 	return nil
 }
 
@@ -29,5 +31,9 @@ func ApplyCurrentStoreOverrides(overrides ContextOverrides, parsedPayload *Parse
 	}
 
 	overrides["any.current_store_id"] = *storeID
+	overrides["store.store_ids.0_and_current"] = []int64{0, *storeID}
+	overrides["store.store_ids.current_and_0"] = []int64{*storeID, 0}
+	overrides["any.current_store_code"] = parsedPayload.StoreCode
+
 	return nil
 }

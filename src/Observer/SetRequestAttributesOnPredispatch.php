@@ -119,15 +119,27 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     ) {
         $params = $request->getParams();
 
+        $website = $this->storeManager->getWebsite();
+        $websiteId = (int) $website->getId();
+        $websiteCode = $website->getCode();
+
         $productId = $params['id'];
-        $storeId = (int) $this->storeManager->getStore()->getId();
+
+        $store = $this->storeManager->getStore();
+        $storeId = (int) $store->getId();
+        $storeCode = $store->getCode();
 
         $requestAttributes = [
             'session_id' => $this->energeticSessionIdProvider->provide(),
             'date' => date('Y-m-d'),
             'client_ip' => $request->getServerValue('REMOTE_ADDR'),
-            'website_id' => (int) $this->storeManager->getWebsite()->getId(),
+
+            'website_id' => $websiteId,
+            'website_code' => $websiteCode,
+
             'store_id' => $storeId,
+            'store_code' => $storeCode,
+
             'locale' => $this->localeResolver->getLocale(),
 
             // CurrentCustomerProvider is used only during collect

@@ -39,6 +39,12 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 	if provider == nil || provider.DB == nil {
 		return CurrentProductData{}, fmt.Errorf("db is required")
 	}
+	if provider.SystemEntitiesProvider == nil {
+		provider.SystemEntitiesProvider = &SystemEntitiesProvider{
+			DB:          provider.DB,
+			TablePrefix: provider.TablePrefix,
+		}
+	}
 	if provider.cache != nil {
 		return *provider.cache, nil
 	}
@@ -96,7 +102,7 @@ func (data CurrentProductData) ToOverrides() map[string]interface{} {
 	return overrides
 }
 
-func UpdateTriggerPayloadWithCurrentProduct(payload map[string]interface{}, data CurrentProductData) map[string]interface{} {
+func updateTriggerPayloadWithCurrentProduct(payload map[string]interface{}, data CurrentProductData) map[string]interface{} {
 	if payload == nil {
 		payload = map[string]interface{}{}
 	}
@@ -107,7 +113,7 @@ func UpdateTriggerPayloadWithCurrentProduct(payload map[string]interface{}, data
 	return payload
 }
 
-func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map[string]interface{}, parsedPayload *ParsedPayload) error {
+func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, systemEntitiesProvider *SystemEntitiesProvider, overrides map[string]interface{}, parsedPayload *ParsedPayload) error {
 	productID := parsedPayload.CurrentProductID
 	if productID == nil {
 		return nil
@@ -116,20 +122,20 @@ func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, overrides map
 		return fmt.Errorf("product_id must be greater than 0")
 	}
 
-	storeIDRaw, ok := overrides["any.current_store_id"]
-	if !ok {
-		return fmt.Errorf("any.current_store_id required for current product")
+	storeID := parsedPayload.StoreID
+	if storeID == nil {
+		return nil
 	}
-	storeID, err := PayloadInt64Value(storeIDRaw, "any.current_store_id")
-	if err != nil {
-		return err
+	if *storeID <= 0 {
+		return fmt.Errorf("store_id must be greater than 0")
 	}
 
 	provider := &CurrentProductProvider{
-		DB:          db,
-		TablePrefix: parsedPayload.TablePrefix,
+		DB:                     db,
+		TablePrefix:            parsedPayload.TablePrefix,
+		SystemEntitiesProvider: systemEntitiesProvider,
 	}
-	currentProductData, err := provider.Provide(ctx, storeID, *productID)
+	currentProductData, err := provider.Provide(ctx, *storeID, *productID)
 	if err != nil {
 		return err
 	}
@@ -236,7 +242,7 @@ func (provider *CurrentProductProvider) getProductAttributeOptionID(
 		}
 	}
 
-	systemEntities, err := systemEntitiesProvider.Provide(ctx)
+	systemEntities, err := systemEntitiesProvider.Provide(ctx, storeID)
 	if err != nil {
 		return 0, err
 	}
@@ -335,10 +341,18 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 		}
 	}
 
-	rootCategoryID, err := provider.getStoreRootCategoryID(ctx, storeID)
+	systemEntitiesProvider := provider.SystemEntitiesProvider
+	if systemEntitiesProvider == nil {
+		systemEntitiesProvider = &SystemEntitiesProvider{
+			DB:          provider.DB,
+			TablePrefix: provider.TablePrefix,
+		}
+	}
+	systemEntities, err := systemEntitiesProvider.Provide(ctx, storeID)
 	if err != nil {
 		return nil, nil, err
 	}
+	rootCategoryID := systemEntities.RootCategoryID
 
 	resultIDs := make([]int64, 0, len(categoryRows))
 	resultPaths := map[int64][]string{}
@@ -348,39 +362,6 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 	}
 
 	return resultIDs, resultPaths, nil
-}
-
-func (provider *CurrentProductProvider) getStoreRootCategoryID(ctx context.Context, storeID int64) (int64, error) {
-	storeTable, err := magento.MagentoTableName(provider.TablePrefix, "store")
-	if err != nil {
-		return 0, err
-	}
-	storeGroupTable, err := magento.MagentoTableName(provider.TablePrefix, "store_group")
-	if err != nil {
-		return 0, err
-	}
-
-	var rootCategoryID sql.NullInt64
-	err = provider.DB.QueryRowContext(
-		ctx,
-		fmt.Sprintf(
-			"SELECT sg.root_category_id FROM %s AS s JOIN %s AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
-			storeTable,
-			storeGroupTable,
-		),
-		storeID,
-	).Scan(&rootCategoryID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	if !rootCategoryID.Valid {
-		return 0, nil
-	}
-
-	return rootCategoryID.Int64, nil
 }
 
 type currentProductCategoryRow struct {

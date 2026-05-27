@@ -102,7 +102,10 @@ func ApplyCurrentCustomerOverrides(ctx context.Context, db *sql.DB, overrides ma
 		return nil
 	}
 
-	provider := CurrentCustomerProvider{DB: db, TablePrefix: parsedPayload.TablePrefix}
+	provider := CurrentCustomerProvider{
+		DB:          db,
+		TablePrefix: parsedPayload.TablePrefix,
+	}
 	var sessionRedisClient *redis.Client
 	switch sessionConfig.SaveHandler {
 	case "redis":
