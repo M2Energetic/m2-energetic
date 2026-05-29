@@ -378,6 +378,9 @@ func main() {
 				}
 				return
 			}
+			runBlueprint.SystemEntitiesProvider = systemEntitiesProvider
+			runBlueprint.ParsedPayload = &parsedPayload
+
 			// if LogPrint {
 			log.Printf(
 				"override blueprint built in %f seconds for %s, inputs overridden: %d, overrides: %v",

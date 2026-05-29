@@ -18,84 +18,20 @@ import (
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
+	prepipeline "github.com/PCODE-pl/M2Energetic/scheduler/pipeline/pre_pipeline"
 )
 
-type SQLBuilderArgs struct {
-	SQLTemplate  string
-	BindTemplate map[string]BindTemplateEntry
-	Placeholders []PlaceholderData
-}
-
-type PlaceholderData struct {
-	Placeholder   string      `yaml:"placeholder"`
-	Type          string      `yaml:"type"`
-	Name          string      `yaml:"name"`
-	Index         int         `yaml:"index"`
-	Row           int         `yaml:"row"`
-	Column        string      `yaml:"column"`
-	SegmentColumn string      `yaml:"segment_column"`
-	SegmentValue  interface{} `yaml:"segment_value"`
-}
-
-type BindTemplateEntry struct {
-	Type  string      `yaml:"type"`
-	Value interface{} `yaml:"value"`
-}
-
-type CacheIdParts struct {
-	SessionId string `yaml:"session_id" json:"session_id"`
-	CacheId   string `yaml:"cache_id" json:"cache_id"`
-	BindJson  string `yaml:"bind_json" json:"bind_json"`
-}
-
-type QueryData struct {
-	Index        int
-	SQLTemplate  string
-	SQL          string
-	Bind         map[string]interface{}
-	AllTables    []string
-	AllColumns   []string
-	ResultType   string
-	HasChildren  bool
-	CacheId      string
-	CacheIdParts CacheIdParts
-}
-
-type TemplateQueryData struct {
-	Index          int
-	MissingIndexes []int
-	SQLBuilderArgs SQLBuilderArgs
-	AllTables      []string
-	AllColumns     []string
-	ResultType     string
-	HasChildren    bool
-}
-
-type Dependant struct {
-	IsPeriod             bool
-	Index                int
-	MissingIndexes       []int
-	SQLBuilderArgs       SQLBuilderArgs
-	AllTables            []string
-	AllColumns           []string
-	ResultType           string
-	HasChildren          bool
-	Period               int
-	DriverIndex          int
-	PeriodQueriesIndexes []int
-	TemplateQueriesData  []TemplateQueryData
-}
-
-type PipelineBlueprint struct {
-	Queries                       []*QueryData
-	Dependants                    []Dependant
-	GlobalInputs                  map[string]interface{}
-	RedisCachePrefix              string
-	CacheHashAlgorithm            string
-	IsTablesBlacklistEnabled      bool
-	BaseLastQueryIndex            int
-	HasProductAttributesHtmlBlock bool
-}
+type SQLBuilderArgs = model.SQLBuilderArgs
+type PlaceholderData = model.PlaceholderData
+type BindTemplateEntry = model.BindTemplateEntry
+type CacheIdParts = model.CacheIdParts
+type ResultProcessor = model.ResultProcessor
+type QueryData = model.QueryData
+type QueryResult = model.QueryResult
+type TemplateQueryData = model.TemplateQueryData
+type Dependant = model.Dependant
+type PipelineBlueprint = model.PipelineBlueprint
 
 type QueryOutput struct {
 	Index              int                    `yaml:"index"`
@@ -107,15 +43,6 @@ type QueryOutput struct {
 	CacheIdParts       CacheIdParts           `yaml:"cache_id_parts"`
 	CacheValue         interface{}            `yaml:"cache_value"`
 	ResultColumnValues *ResultColumnValues    `yaml:"result_column_values"`
-}
-
-type QueryResult struct {
-	QueryData  *QueryData
-	Rows       []map[string]interface{}
-	Columns    []string
-	RealSQL    string
-	IsSyntetic bool
-	Err        error
 }
 
 type ResultColumnValues map[string]FlowList
@@ -466,6 +393,7 @@ func RunPipeline(
 
 	tasksChan := make(chan *QueryData, consts.Concurrency)
 	resultsChan := make(chan []QueryResult, consts.Concurrency)
+
 	var wg sync.WaitGroup
 	for i := 0; i < consts.Concurrency; i++ {
 		wg.Add(1)
@@ -486,25 +414,38 @@ func RunPipeline(
 
 				querySql = applyBindValues(querySql, queryData.Bind)
 
-				if consts.LogPrint {
-					// log.Printf("Running query: %s\n", query)
-					log.Printf("Running query: %d\n", queryData.Index)
-				}
+				// if consts.LogPrint {
+				log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
+				log.Printf("Running query: %d\n", queryData.Index)
+				// }
 				result, columns, err := fetchRows(ctx, db, querySql)
 				if consts.LogPrint {
 					log.Printf("Done query: %d\n", queryData.Index)
 				}
 
-				resultsChan <- []QueryResult{
-					{
-						QueryData:  queryData,
-						Rows:       result,
-						Columns:    columns,
-						RealSQL:    querySql,
-						IsSyntetic: false,
-						Err:        err,
-					},
+				var results []QueryResult
+				if queryData.ProcessResult != nil {
+					results = queryData.ProcessResult(
+						queryData,
+						result,
+						columns,
+						querySql,
+						err,
+					)
+				} else {
+					results = []QueryResult{
+						{
+							QueryData:  queryData,
+							Rows:       result,
+							Columns:    columns,
+							RealSQL:    querySql,
+							IsSyntetic: false,
+							Err:        err,
+						},
+					}
 				}
+
+				resultsChan <- results
 			}
 		}()
 	}
@@ -512,6 +453,48 @@ func RunPipeline(
 	inflight := 0
 	stopDispatch := false
 	var pipelineErr error
+
+	preparePrePipelineQuery := func(queryData *model.QueryData) error {
+		if queryData == nil {
+			return fmt.Errorf("prepipeline query data is nil")
+		}
+		if queryData.Index < 0 {
+			globalLastQueryIndex++
+			queryData.Index = globalLastQueryIndex
+		}
+
+		cacheId, cacheIdParts, err := buildCacheID(
+			queryData,
+			sessionId,
+			false,
+			blueprint.CacheHashAlgorithm,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to build prepipeline cache ID: %w", err)
+		}
+
+		queryData.CacheId = cacheId
+		queryData.CacheIdParts = cacheIdParts
+
+		return nil
+	}
+
+	if blueprint.HasProductAttributesHtmlBlock &&
+		blueprint.SystemEntitiesProvider != nil &&
+		blueprint.ParsedPayload != nil {
+		enqueued, err := prepipeline.TestFunction(
+			ctx,
+			db,
+			blueprint,
+			tasksChan,
+			preparePrePipelineQuery,
+		)
+		if err != nil {
+			pipelineErr = err
+		} else {
+			inflight += enqueued
+		}
+	}
 
 	dispatch := func() {
 		for !stopDispatch && inflight < consts.Concurrency && len(clonedQueries) > 0 {
@@ -652,11 +635,13 @@ MAIN_LOOP:
 
 			// only overwrite data if cacheId does not exist
 			if _, ok := resultDataByCacheId[cacheId]; !ok {
-				partCachePartData[cacheId] = buildPartCacheValue(
-					blueprint.IsTablesBlacklistEnabled,
-					queryData,
-					cacheValue,
-				)
+				if !queryData.SkipPartCache {
+					partCachePartData[cacheId] = buildPartCacheValue(
+						blueprint.IsTablesBlacklistEnabled,
+						queryData,
+						cacheValue,
+					)
+				}
 				resultDataByCacheId[cacheId] = resultData
 			}
 
