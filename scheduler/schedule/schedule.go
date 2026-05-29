@@ -20,6 +20,7 @@ type Schedule struct {
 	Inputs                  []ScheduleInput           `yaml:"inputs"`
 	Queries                 []ScheduleQuery           `yaml:"queries"`
 	QueriesPeriodsTemplates []QueriesPeriodTemplate   `yaml:"queries_periods_templates"`
+	QueriesAttributes       QueriesAttributes         `yaml:"queries_attributes"`
 }
 
 type ScheduleRequestAttributes struct {
@@ -78,6 +79,10 @@ type QueriesPeriodTemplate struct {
 	Period      int   `yaml:"period"`
 	Indexes     []int `yaml:"indexes"`
 	DriverIndex int   `yaml:"driver_index"`
+}
+
+type QueriesAttributes struct {
+	HasProductAttributesHtmlBlock bool `yaml:"has_product_attributes_html_block"`
 }
 
 func DiscoverSchedules(dir string) (map[ScheduleKey]string, error) {

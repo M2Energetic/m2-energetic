@@ -129,6 +129,10 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $storeId = (int) $store->getId();
         $storeCode = $store->getCode();
 
+        $currentProductData = $this->getCurrentProductProvider()->provide($storeId, $productId);
+        // 'attribute_option_ids' is not used used in samples, only in logging
+        unset($currentProductData['attribute_option_ids']);
+
         $requestAttributes = [
             'session_id' => $this->energeticSessionIdProvider->provide(),
             'date' => date('Y-m-d'),
@@ -157,7 +161,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
 
             // CurrentProductProvider is used only during collect or logging
             // pull it from deferred dependencies
-            'current_product' => $this->getCurrentProductProvider()->provide($storeId, $productId),
+            'current_product' => $currentProductData,
         ];
         $this->energeticRegistry->set(
             RegistryMetadataInterface::REQUEST_ATTRIBUTES,

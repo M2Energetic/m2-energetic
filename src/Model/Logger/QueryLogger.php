@@ -98,27 +98,36 @@ EOT
         if ($systemEntities) {
             $data = $systemEntities['attributes']['used_in_product_listing_attributes_ids_per_backend'];
             foreach ($data as $backendType => $attributeIds) {
-                $sql = str_ireplace(
-                    '('.implode(', ', $attributeIds).')',
-                    'any.attributes_ids.used_in_product_listing_'.$backendType.'_attributes_ids',
-                    $sql
+                $sql = $this->replaceListValuesIgnoringOrder(
+                    $sql,
+                    $attributeIds,
+                    'any.attributes_ids.used_in_product_listing_' . $backendType . '_attributes_ids'
                 );
             }
             $data = $systemEntities['attributes']['used_in_product_listing_decimal_attributes_without_price_ids'];
-            $sql = str_ireplace(
-                '('.implode(', ', $data).')',
-                'any.attributes_ids.used_in_product_listing_decimal_attributes_without_price_ids',
-                $sql
+            $sql = $this->replaceListValuesIgnoringOrder(
+                $sql,
+                $data,
+                'any.attributes_ids.used_in_product_listing_decimal_attributes_without_price_ids'
             );
         }
 
         if ($currentProductData) {
             $data = $currentProductData['attributes_ids_per_backend'];
             foreach ($data as $backendType => $attributeIds) {
-                $sql = str_ireplace(
-                    '('.implode(', ', $attributeIds).')',
-                    'any.attributes_ids.current_product_'.$backendType.'_attributes_ids',
-                    $sql
+                $sql = $this->replaceListValuesIgnoringOrder(
+                    $sql,
+                    $attributeIds,
+                    'any.attributes_ids.current_product_' . $backendType . '_attributes_ids'
+                );
+            }
+
+            $data = $currentProductData['attribute_option_ids'] ?? [];
+            foreach ($data as $attributeId => $optionIds) {
+                $sql = $this->replaceCurrentProductAttributeOptionIds(
+                    $sql,
+                    (string) $attributeId,
+                    $optionIds
                 );
             }
         }
@@ -185,5 +194,101 @@ EOT
         $this->getFilesystem()->truncateVarFile(
             $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE)
         );
+    }
+
+    /**
+     * @param string $sql
+     * @param string $attributeId
+     * @param array $optionIds
+     *
+     * @return string
+     */
+    private function replaceCurrentProductAttributeOptionIds(
+        $sql,
+        $attributeId,
+        array $optionIds
+    ) {
+        if (!$optionIds) {
+            return $sql;
+        }
+
+        $expectedOptionIds = $this->normalizeSQLListValues($optionIds);
+        $replacement = '(any.option_ids.current_product_attribute_'
+            . $attributeId
+            . '_option_ids)';
+
+        return preg_replace_callback(
+            '/((?:`main_table`\.)?`?attribute_id`?\s*=\s*\'?'
+                . preg_quote($attributeId, '/')
+                . '\'?.*?(?:`main_table`\.)?`?option_id`?\s+IN\s*)\(\s*'
+                . '([^)]*)'
+                . '\s*\)/is',
+            function ($matches) use ($expectedOptionIds, $replacement) {
+                $actualOptionIds = $this->normalizeSQLListValues(
+                    explode(',', $matches[2])
+                );
+                if ($actualOptionIds !== $expectedOptionIds) {
+                    return $matches[0];
+                }
+
+                return $matches[1] . $replacement;
+            },
+            $sql
+        );
+    }
+
+    /**
+     * @param string $sql
+     * @param array $expectedValues
+     * @param string $replacement
+     *
+     * @return string
+     */
+    private function replaceListValuesIgnoringOrder(
+        $sql,
+        array $expectedValues,
+        $replacement
+    ) {
+        if (!$expectedValues) {
+            return $sql;
+        }
+
+        $expectedValues = $this->normalizeSQLListValues($expectedValues);
+
+        return preg_replace_callback(
+            '/\(([^()]*)\)/',
+            function ($matches) use ($expectedValues, $replacement) {
+                $actualValues = $this->normalizeSQLListValues(
+                    explode(',', $matches[1])
+                );
+                if ($actualValues !== $expectedValues) {
+                    return $matches[0];
+                }
+
+                return $replacement;
+            },
+            $sql
+        );
+    }
+
+    /**
+     * @param array $values
+     *
+     * @return array
+     */
+    private function normalizeSQLListValues(array $values)
+    {
+        $result = array_map(
+            function ($value) {
+                $value = trim((string) $value);
+                $value = trim($value, "'\"");
+
+                return ctype_digit($value) ? (string) ((int) $value) : $value;
+            },
+            $values
+        );
+        sort($result, SORT_STRING);
+
+        return $result;
     }
 }

@@ -24,11 +24,13 @@ type SystemEntitiesProviderFixtureAttribute struct {
 	AttributeCode string `json:"attribute_code"`
 	AttributeID   int64  `json:"attribute_id"`
 	BackendType   string `json:"backend_type"`
+	FrontendInput string `json:"frontend_input"`
 }
 
 type SystemEntitiesProviderFixtureCatalogEntry struct {
 	AttributeID          int64 `json:"attribute_id"`
 	UsedInProductListing int64 `json:"used_in_product_listing"`
+	IsVisibleOnFront     int64 `json:"is_visible_on_front"`
 }
 
 type SystemEntitiesProviderFixtureStore struct {

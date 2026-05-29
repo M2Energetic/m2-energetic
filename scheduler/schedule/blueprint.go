@@ -209,13 +209,14 @@ func BuildBlueprint(
 	}
 
 	blueprint := pipeline.PipelineBlueprint{
-		Queries:                  globalQueries,
-		Dependants:               globalDependants,
-		GlobalInputs:             globalInputs,
-		RedisCachePrefix:         redisCachePrefix,
-		CacheHashAlgorithm:       cacheHashAlgorithm,
-		IsTablesBlacklistEnabled: isTablesBlacklistEnabled,
-		BaseLastQueryIndex:       globalLastQueryIndex,
+		Queries:                       globalQueries,
+		Dependants:                    globalDependants,
+		GlobalInputs:                  globalInputs,
+		RedisCachePrefix:              redisCachePrefix,
+		CacheHashAlgorithm:            cacheHashAlgorithm,
+		IsTablesBlacklistEnabled:      isTablesBlacklistEnabled,
+		BaseLastQueryIndex:            globalLastQueryIndex,
+		HasProductAttributesHtmlBlock: scheduleData.QueriesAttributes.HasProductAttributesHtmlBlock,
 	}
 
 	return blueprint, nil

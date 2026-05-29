@@ -48,6 +48,16 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
+			Query:   "SELECT ea.attribute_id, values_by_attribute.value FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id LEFT JOIN (SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_int` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_text` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_varchar` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND cea.is_visible_on_front = 1 AND ea.frontend_input IN ('select', 'multiselect') ORDER BY ea.attribute_id -- initiator: M2Energetic scheduler",
+			Args:    []driver.Value{int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(4), int64(SystemEntityTypeIDProduct)},
+			Columns: []string{"attribute_id", "value"},
+			Rows: [][]driver.Value{
+				{int64(135), "9,16,5,11"},
+				{int64(137), "44,45,48"},
+				{int64(152), nil},
+			},
+		},
+		{
 			Query:   "SELECT value FROM `mage_catalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(0), int64(83), int64(1234)},
 			Columns: []string{"value"},
@@ -90,6 +100,11 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			"int":     {"83", "97"},
 			"varchar": {"90"},
 		},
+		AttributeOptionIDs: map[string][]string{
+			"135": {"9", "16", "5", "11"},
+			"137": {"44", "45", "48"},
+			"152": {""},
+		},
 		ManufacturerAttributeOptionID: 7,
 		CategoriesIDs:                 []int64{12, 15},
 		CategoriesPaths: map[int64][]string{
@@ -118,6 +133,11 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 			"decimal": {"77", "78"},
 			"int":     {"83", "97"},
 		},
+		AttributeOptionIDs: map[string][]string{
+			"135": {"9", "16", "5", "11"},
+			"137": {"44", "45", "48"},
+			"152": {""},
+		},
 		ManufacturerAttributeOptionID: 7,
 		CategoriesIDs:                 []int64{12, 15},
 		CategoriesPaths: map[int64][]string{
@@ -131,6 +151,9 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 		"any.entity_id.current_product":                                  int64(1234),
 		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
 		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
+		"any.option_ids.current_product_attribute_135_option_ids":        []string{"9", "16", "5", "11"},
+		"any.option_ids.current_product_attribute_137_option_ids":        []string{"44", "45", "48"},
+		"any.option_ids.current_product_attribute_152_option_ids":        []string{""},
 		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
 		"any.categories_ids.current_product_categories_ids":              []int64{12, 15},
 		"any.categories_ids.current_product_category_0_paths":            []string{"12"},
@@ -196,6 +219,10 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
 		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
 		"any.attributes_ids.current_product_varchar_attributes_ids":      []string{"90"},
+		"any.attributes_ids.current_product_text_attributes_ids":         []string{"135", "137", "152"},
+		"any.option_ids.current_product_attribute_135_option_ids":        []string{"9", "16", "5", "11"},
+		"any.option_ids.current_product_attribute_137_option_ids":        []string{"44", "45", "48"},
+		"any.option_ids.current_product_attribute_152_option_ids":        []string{""},
 		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
 		"any.categories_ids.current_product_categories_ids":              []int64{12, 15},
 		"any.categories_ids.current_product_category_0_paths":            []string{"12"},

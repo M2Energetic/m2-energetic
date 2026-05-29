@@ -234,6 +234,16 @@ final class CurrentProductFixtureConnection
      */
     public function fetchAll($sql)
     {
+        if (strpos($sql, 'values_by_attribute.value') !== false) {
+            $this->assertTableInSQL($sql, 'eav_entity_attribute');
+            $this->assertTableInSQL($sql, 'eav_attribute');
+            $this->assertTableInSQL($sql, 'catalog_eav_attribute');
+            $this->assertTableInSQL($sql, 'catalog_product_entity_int');
+            $this->assertTableInSQL($sql, 'catalog_product_entity_text');
+            $this->assertTableInSQL($sql, 'catalog_product_entity_varchar');
+            return $this->fetchFrontendAttributeOptionRows();
+        }
+
         if (strpos($sql, 'SELECT entity_type_id, attribute_code, attribute_id') !== false) {
             $this->assertTableInSQL($sql, 'eav_attribute');
             return $this->fetchKnownAttributeRows();
@@ -327,6 +337,82 @@ final class CurrentProductFixtureConnection
         }
 
         return $rows;
+    }
+
+    /**
+     * @return array
+     */
+    private function fetchFrontendAttributeOptionRows(): array
+    {
+        $values = [];
+        foreach ($this->fixture['catalog_product_entity_int'] ?? [] as $row) {
+            $this->setFrontendAttributeOptionValue($values, $row, (string) $row['value']);
+        }
+        foreach ($this->fixture['catalog_product_entity_text'] ?? [] as $row) {
+            $this->setFrontendAttributeOptionValue($values, $row, (string) $row['value']);
+        }
+        foreach ($this->fixture['catalog_product_entity_varchar'] ?? [] as $row) {
+            $this->setFrontendAttributeOptionValue($values, $row, (string) $row['value']);
+        }
+
+        $attributeSetId = $this->fetchProductAttributeSetId();
+        $attributeIds = [];
+        foreach ($this->fixture['eav_entity_attribute'] as $row) {
+            if ((int) $row['attribute_set_id'] !== $attributeSetId) {
+                continue;
+            }
+            $attributeId = (int) $row['attribute_id'];
+            $attribute = $this->findAttribute($attributeId);
+            if ($attribute === null) {
+                continue;
+            }
+            if ((int) $attribute['entity_type_id'] !== 4) {
+                continue;
+            }
+            if (!in_array((string) ($attribute['frontend_input'] ?? ''), ['select', 'multiselect'], true)) {
+                continue;
+            }
+            if (!$this->isVisibleOnFront($attributeId)) {
+                continue;
+            }
+            $attributeIds[] = $attributeId;
+        }
+
+        sort($attributeIds, SORT_NUMERIC);
+        $rows = [];
+        foreach ($attributeIds as $attributeId) {
+            $rows[] = [
+                'attribute_id' => (int) $attributeId,
+                'value' => $values[$attributeId] ?? null,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param array $values
+     * @param array $row
+     * @param string $value
+     *
+     * @return void
+     */
+    private function setFrontendAttributeOptionValue(array &$values, array $row, string $value): void
+    {
+        if ((int) $row['entity_id'] !== (int) $this->fixture['product_id']) {
+            return;
+        }
+        $storeId = (int) $row['store_id'];
+        if ($storeId !== 0 && $storeId !== (int) $this->fixture['store_id']) {
+            return;
+        }
+
+        $attributeId = (int) $row['attribute_id'];
+        if ($storeId === 0 && isset($values[$attributeId])) {
+            return;
+        }
+
+        $values[$attributeId] = $value;
     }
 
     /**
@@ -577,6 +663,22 @@ final class CurrentProductFixtureConnection
         foreach ($this->fixture['catalog_eav_attribute'] as $row) {
             if ((int) $row['attribute_id'] === $attributeId) {
                 return (int) $row['used_in_product_listing'] === 1;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param int $attributeId
+     *
+     * @return bool
+     */
+    private function isVisibleOnFront(int $attributeId): bool
+    {
+        foreach ($this->fixture['catalog_eav_attribute'] as $row) {
+            if ((int) $row['attribute_id'] === $attributeId) {
+                return (int) ($row['is_visible_on_front'] ?? 0) === 1;
             }
         }
 

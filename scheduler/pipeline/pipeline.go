@@ -87,13 +87,14 @@ type Dependant struct {
 }
 
 type PipelineBlueprint struct {
-	Queries                  []*QueryData
-	Dependants               []Dependant
-	GlobalInputs             map[string]interface{}
-	RedisCachePrefix         string
-	CacheHashAlgorithm       string
-	IsTablesBlacklistEnabled bool
-	BaseLastQueryIndex       int
+	Queries                       []*QueryData
+	Dependants                    []Dependant
+	GlobalInputs                  map[string]interface{}
+	RedisCachePrefix              string
+	CacheHashAlgorithm            string
+	IsTablesBlacklistEnabled      bool
+	BaseLastQueryIndex            int
+	HasProductAttributesHtmlBlock bool
 }
 
 type QueryOutput struct {
@@ -332,15 +333,7 @@ func applyBindValues(sql string, bind map[string]interface{}) string {
 	return result
 }
 
-// TODO: tags (used tables) calculation may be better handled by php side
-// func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) ([]string, interface{}, error) {
 func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (interface{}, error) {
-	// TODO: tags (used tables) calculation may be better handled by php side
-	// tags := []string{strings.ToUpper(sessionId)}
-	// for _, table := range queryData.AllTables {
-	// 	tags = append(tags, strings.ToUpper(table))
-	// }
-
 	cacheValue := interface{}(result)
 	switch queryData.ResultType {
 	case "fetchCol":
@@ -374,8 +367,6 @@ func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (int
 		}
 	}
 
-	// TODO: tags (used tables) calculation may be better handled by php side
-	// return tags, cacheValue, nil
 	return cacheValue, nil
 }
 
@@ -506,6 +497,7 @@ func RunPipeline(
 
 	dispatch := func() {
 		for !stopDispatch && inflight < consts.Concurrency && len(clonedQueries) > 0 {
+			// pop first query from clonedQueries
 			queryData := clonedQueries[0]
 			clonedQueries = clonedQueries[1:]
 			if queryData == nil {
@@ -588,20 +580,14 @@ func RunPipeline(
 		}
 
 		result := resultData.Rows
-
 		cacheId := queryData.CacheId
 
 		var cacheValue interface{}
-
-		// TODO: tags (used tables) calculation may be better handled by php side
-		// var tags []string
 
 		_, ok := resultDataByCacheId[cacheId]
 		if !ok {
 			var err error
 
-			// TODO: tags (used tables) calculation may be better handled by php side
-			// tags, cacheValue, err = buildCacheEntry(queryData, result)
 			cacheValue, err = buildCacheEntry(queryData, result)
 
 			if err != nil {

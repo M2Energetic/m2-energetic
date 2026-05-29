@@ -75,18 +75,20 @@ func runPHPCurrentProductProviderContract(t *testing.T, fixturePath string) inte
 }
 
 type currentProductProviderFixture struct {
-	TablePrefix             string                                      `json:"table_prefix"`
-	StoreID                 int64                                       `json:"store_id"`
-	ProductID               int64                                       `json:"product_id"`
-	CatalogProductEntity    []currentProductFixtureProductEntity        `json:"catalog_product_entity"`
-	EAVAttribute            []SystemEntitiesProviderFixtureAttribute    `json:"eav_attribute"`
-	CatalogEAVAttribute     []SystemEntitiesProviderFixtureCatalogEntry `json:"catalog_eav_attribute"`
-	EAVEntityAttribute      []currentProductFixtureEAVEntityAttribute   `json:"eav_entity_attribute"`
-	CatalogProductEntityInt []currentProductFixtureProductEntityInt     `json:"catalog_product_entity_int"`
-	CatalogCategoryProduct  []currentProductFixtureCategoryProduct      `json:"catalog_category_product"`
-	CatalogCategoryEntity   []currentProductFixtureCategoryEntity       `json:"catalog_category_entity"`
-	Store                   []currentProductFixtureStore                `json:"store"`
-	StoreGroup              []currentProductFixtureStoreGroup           `json:"store_group"`
+	TablePrefix                 string                                      `json:"table_prefix"`
+	StoreID                     int64                                       `json:"store_id"`
+	ProductID                   int64                                       `json:"product_id"`
+	CatalogProductEntity        []currentProductFixtureProductEntity        `json:"catalog_product_entity"`
+	EAVAttribute                []SystemEntitiesProviderFixtureAttribute    `json:"eav_attribute"`
+	CatalogEAVAttribute         []SystemEntitiesProviderFixtureCatalogEntry `json:"catalog_eav_attribute"`
+	EAVEntityAttribute          []currentProductFixtureEAVEntityAttribute   `json:"eav_entity_attribute"`
+	CatalogProductEntityInt     []currentProductFixtureProductEntityInt     `json:"catalog_product_entity_int"`
+	CatalogProductEntityText    []currentProductFixtureProductEntityString  `json:"catalog_product_entity_text"`
+	CatalogProductEntityVarchar []currentProductFixtureProductEntityString  `json:"catalog_product_entity_varchar"`
+	CatalogCategoryProduct      []currentProductFixtureCategoryProduct      `json:"catalog_category_product"`
+	CatalogCategoryEntity       []currentProductFixtureCategoryEntity       `json:"catalog_category_entity"`
+	Store                       []currentProductFixtureStore                `json:"store"`
+	StoreGroup                  []currentProductFixtureStoreGroup           `json:"store_group"`
 }
 
 type currentProductFixtureProductEntity struct {
@@ -106,6 +108,13 @@ type currentProductFixtureProductEntityInt struct {
 	AttributeID int64 `json:"attribute_id"`
 	EntityID    int64 `json:"entity_id"`
 	Value       int64 `json:"value"`
+}
+
+type currentProductFixtureProductEntityString struct {
+	StoreID     int64  `json:"store_id"`
+	AttributeID int64  `json:"attribute_id"`
+	EntityID    int64  `json:"entity_id"`
+	Value       string `json:"value"`
 }
 
 type currentProductFixtureCategoryProduct struct {
@@ -211,6 +220,12 @@ func currentProductFixtureQueriesWithSystemEntities(fixture currentProductProvid
 			Columns: []string{"backend_type", "attribute_ids"},
 			Rows:    currentProductFixtureAttributesIDsPerBackendRows(fixture, attributeSetID),
 		},
+		helper.QuerySequenceTestQuery{
+			Query:   currentProductFrontendAttributeOptionIDsQuery(fixture.TablePrefix),
+			Args:    []driver.Value{fixture.StoreID, fixture.ProductID, fixture.StoreID, fixture.StoreID, fixture.ProductID, fixture.StoreID, fixture.StoreID, fixture.ProductID, fixture.StoreID, attributeSetID, int64(SystemEntityTypeIDProduct)},
+			Columns: []string{"attribute_id", "value"},
+			Rows:    currentProductFixtureFrontendAttributeOptionRows(fixture),
+		},
 	)
 
 	manufacturerAttributeID := currentProductFixtureProductAttributeID(fixture, SystemProductAttributeCodeManufacturer)
@@ -227,6 +242,18 @@ func currentProductFixtureQueriesWithSystemEntities(fixture currentProductProvid
 	return queries
 }
 
+func currentProductFrontendAttributeOptionIDsQuery(tablePrefix string) string {
+	return fmt.Sprintf(
+		"SELECT ea.attribute_id, values_by_attribute.value FROM `%seav_entity_attribute` AS eea JOIN `%seav_attribute` AS ea ON ea.attribute_id = eea.attribute_id JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id LEFT JOIN (SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `%scatalog_product_entity_int` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `%scatalog_product_entity_text` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `%scatalog_product_entity_varchar` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND cea.is_visible_on_front = 1 AND ea.frontend_input IN ('select', 'multiselect') ORDER BY ea.attribute_id -- initiator: M2Energetic scheduler",
+		tablePrefix,
+		tablePrefix,
+		tablePrefix,
+		tablePrefix,
+		tablePrefix,
+		tablePrefix,
+	)
+}
+
 func (fixture currentProductProviderFixture) systemEntitiesFixture() SystemEntitiesProviderFixture {
 	return SystemEntitiesProviderFixture{
 		TablePrefix:         fixture.TablePrefix,
@@ -236,6 +263,75 @@ func (fixture currentProductProviderFixture) systemEntitiesFixture() SystemEntit
 		Store:               currentProductFixtureSystemEntitiesStores(fixture),
 		StoreGroup:          currentProductFixtureSystemEntitiesStoreGroups(fixture),
 	}
+}
+
+func currentProductFixtureFrontendAttributeOptionRows(fixture currentProductProviderFixture) [][]driver.Value {
+	rowsByAttributeID := map[int64]string{}
+	for _, row := range fixture.CatalogProductEntityInt {
+		if row.EntityID != fixture.ProductID {
+			continue
+		}
+		if row.StoreID != 0 && row.StoreID != fixture.StoreID {
+			continue
+		}
+		if row.StoreID == 0 {
+			if _, ok := rowsByAttributeID[row.AttributeID]; ok {
+				continue
+			}
+		}
+		rowsByAttributeID[row.AttributeID] = strconv.FormatInt(row.Value, 10)
+	}
+	for _, row := range append(fixture.CatalogProductEntityText, fixture.CatalogProductEntityVarchar...) {
+		if row.EntityID != fixture.ProductID {
+			continue
+		}
+		if row.StoreID != 0 && row.StoreID != fixture.StoreID {
+			continue
+		}
+		if row.StoreID == 0 {
+			if _, ok := rowsByAttributeID[row.AttributeID]; ok {
+				continue
+			}
+		}
+		rowsByAttributeID[row.AttributeID] = row.Value
+	}
+
+	attributeSetID := currentProductFixtureAttributeSetID(fixture)
+	attributeIDs := make([]int64, 0, len(fixture.EAVEntityAttribute))
+	for _, entityAttribute := range fixture.EAVEntityAttribute {
+		if entityAttribute.AttributeSetID != attributeSetID {
+			continue
+		}
+		attribute, ok := currentProductFixtureAttribute(fixture, entityAttribute.AttributeID)
+		if !ok {
+			continue
+		}
+		if attribute.EntityTypeID != SystemEntityTypeIDProduct {
+			continue
+		}
+		if attribute.FrontendInput != "select" && attribute.FrontendInput != "multiselect" {
+			continue
+		}
+		if !currentProductFixtureAttributeVisibleOnFront(fixture, entityAttribute.AttributeID) {
+			continue
+		}
+		attributeIDs = append(attributeIDs, entityAttribute.AttributeID)
+	}
+	sort.Slice(attributeIDs, func(i, j int) bool {
+		return attributeIDs[i] < attributeIDs[j]
+	})
+
+	rows := [][]driver.Value{}
+	for _, attributeID := range attributeIDs {
+		value, ok := rowsByAttributeID[attributeID]
+		if !ok {
+			rows = append(rows, []driver.Value{attributeID, nil})
+			continue
+		}
+		rows = append(rows, []driver.Value{attributeID, value})
+	}
+
+	return rows
 }
 
 func currentProductFixtureSystemEntitiesStores(fixture currentProductProviderFixture) []SystemEntitiesProviderFixtureStore {
@@ -405,4 +501,14 @@ func currentProductFixtureAttribute(
 	}
 
 	return SystemEntitiesProviderFixtureAttribute{}, false
+}
+
+func currentProductFixtureAttributeVisibleOnFront(fixture currentProductProviderFixture, attributeID int64) bool {
+	for _, row := range fixture.CatalogEAVAttribute {
+		if row.AttributeID == attributeID {
+			return row.IsVisibleOnFront == 1
+		}
+	}
+
+	return false
 }

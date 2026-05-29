@@ -87,6 +87,11 @@ class CurrentProductProvider
                     'attributes_ids_per_backend' => $this->getAttributesIdsPerBackend(
                         $baseData['attribute_set_id']
                     ),
+                    'attribute_option_ids' => $this->getFrontendAttributeOptionIds(
+                        $storeId,
+                        $productId,
+                        $baseData['attribute_set_id']
+                    ),
                     'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
                         0,
                         SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
@@ -178,6 +183,101 @@ SQL
             $result[$row['backend_type']] = array_filter(
                 explode(',', $row['attribute_ids'])
             );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param int $storeId
+     * @param int $productId
+     * @param int $attributeSetId
+     *
+     * @return array
+     */
+    private function getFrontendAttributeOptionIds($storeId, $productId, $attributeSetId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT
+                    ea.attribute_id,
+                    values_by_attribute.value
+                FROM {eav_entity_attribute_table} AS eea
+                JOIN {eav_attribute_table} AS ea
+                    ON ea.attribute_id = eea.attribute_id
+                JOIN {catalog_eav_attribute_table} AS cea
+                    ON cea.attribute_id = ea.attribute_id
+                LEFT JOIN (
+                    SELECT
+                        attribute_id,
+                        COALESCE(
+                            MAX(CASE WHEN store_id = {store_id} THEN value END),
+                            MAX(CASE WHEN store_id = 0 THEN value END)
+                        ) AS value
+                    FROM {catalog_product_entity_int_table}
+                    WHERE entity_id = {entity_id}
+                        AND store_id IN (0, {store_id})
+                    GROUP BY attribute_id
+                    UNION ALL
+                    SELECT
+                        attribute_id,
+                        COALESCE(
+                            MAX(CASE WHEN store_id = {store_id} THEN value END),
+                            MAX(CASE WHEN store_id = 0 THEN value END)
+                        ) AS value
+                    FROM {catalog_product_entity_text_table}
+                    WHERE entity_id = {entity_id}
+                        AND store_id IN (0, {store_id})
+                    GROUP BY attribute_id
+                    UNION ALL
+                    SELECT
+                        attribute_id,
+                        COALESCE(
+                            MAX(CASE WHEN store_id = {store_id} THEN value END),
+                            MAX(CASE WHEN store_id = 0 THEN value END)
+                        ) AS value
+                    FROM {catalog_product_entity_varchar_table}
+                    WHERE entity_id = {entity_id}
+                        AND store_id IN (0, {store_id})
+                    GROUP BY attribute_id
+                ) AS values_by_attribute
+                    ON values_by_attribute.attribute_id = ea.attribute_id
+                WHERE eea.attribute_set_id = {attribute_set_id}
+                    AND ea.entity_type_id = {entity_type_id_product}
+                    AND cea.is_visible_on_front = 1
+                    AND ea.frontend_input IN ('select', 'multiselect')
+                ORDER BY ea.attribute_id
+SQL
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
+            [
+                '{eav_entity_attribute_table}' => $connection->getTableName('eav_entity_attribute'),
+                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
+                '{catalog_eav_attribute_table}' => $connection->getTableName('catalog_eav_attribute'),
+                '{catalog_product_entity_int_table}' => $connection->getTableName('catalog_product_entity_int'),
+                '{catalog_product_entity_text_table}' => $connection->getTableName('catalog_product_entity_text'),
+                '{catalog_product_entity_varchar_table}' => $connection->getTableName('catalog_product_entity_varchar'),
+                '{store_id}' => $storeId,
+                '{entity_id}' => $productId,
+                '{attribute_set_id}' => $attributeSetId,
+                '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
+            ]
+        );
+
+        $data = $connection->fetchAll(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
+
+        $result = [];
+        foreach ($data as $row) {
+            $value = (string) ($row['value'] ?? '');
+            $optionIds = '' === $value
+                ? ['']
+                : array_filter(explode(',', $value), 'strlen');
+            $result[(string) $row['attribute_id']] = $optionIds;
         }
 
         return $result;

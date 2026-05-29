@@ -24,6 +24,7 @@ type CurrentProductData struct {
 	ProductType                   string              `json:"product_type"`
 	SKU                           string              `json:"sku"`
 	AttributesIDsPerBackend       map[string][]string `json:"attributes_ids_per_backend"`
+	AttributeOptionIDs            map[string][]string `json:"attribute_option_ids"`
 	ManufacturerAttributeOptionID int64               `json:"manufacturer_attribute_option_id"`
 	CategoriesIDs                 []int64             `json:"categories_ids"`
 	CategoriesPaths               map[int64][]string  `json:"categories_paths"`
@@ -61,6 +62,10 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 	if err != nil {
 		return CurrentProductData{}, err
 	}
+	attributeOptionIDs, err := provider.getFrontendAttributeOptionIDs(ctx, storeID, productID, baseData.AttributeSetID)
+	if err != nil {
+		return CurrentProductData{}, err
+	}
 	manufacturerAttributeOptionID, err := provider.getProductAttributeOptionID(
 		ctx,
 		0,
@@ -76,6 +81,7 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 		ProductType:                   baseData.ProductType,
 		SKU:                           baseData.SKU,
 		AttributesIDsPerBackend:       attributesIDsPerBackend,
+		AttributeOptionIDs:            attributeOptionIDs,
 		ManufacturerAttributeOptionID: manufacturerAttributeOptionID,
 		CategoriesIDs:                 categoriesIDs,
 		CategoriesPaths:               categoriesPaths,
@@ -92,6 +98,11 @@ func (data CurrentProductData) ToOverrides() map[string]interface{} {
 	for backendType, attributesIDs := range data.AttributesIDsPerBackend {
 		overrides["any.attributes_ids.current_product_"+backendType+"_attributes_ids"] = attributesIDs
 	}
+
+	// we don't have this override "any.option_ids.current_product_attribute_XXX_option_ids"
+	/* for attributeID, optionIDs := range data.AttributeOptionIDs {
+	 	overrides["any.option_ids.current_product_attribute_"+attributeID+"_option_ids"] = optionIDs
+	} */
 
 	overrides["any.option_id.current_product_manufacturer_attribute_option_id"] = data.ManufacturerAttributeOptionID
 	overrides["any.categories_ids.current_product_categories_ids"] = data.CategoriesIDs
@@ -220,6 +231,83 @@ func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.C
 			return nil, err
 		}
 		result[backendType] = magento.SplitCommaSeparatedValues(attributeIDs.String)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func (provider *CurrentProductProvider) getFrontendAttributeOptionIDs(ctx context.Context, storeID int64, productID int64, attributeSetID int64) (map[string][]string, error) {
+	eavEntityAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "eav_entity_attribute")
+	if err != nil {
+		return nil, err
+	}
+	eavAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "eav_attribute")
+	if err != nil {
+		return nil, err
+	}
+	catalogEAVAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_eav_attribute")
+	if err != nil {
+		return nil, err
+	}
+	catalogProductEntityIntTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity_int")
+	if err != nil {
+		return nil, err
+	}
+	catalogProductEntityTextTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity_text")
+	if err != nil {
+		return nil, err
+	}
+	catalogProductEntityVarcharTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity_varchar")
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := provider.DB.QueryContext(
+		ctx,
+		fmt.Sprintf(
+			"SELECT ea.attribute_id, values_by_attribute.value FROM %s AS eea JOIN %s AS ea ON ea.attribute_id = eea.attribute_id JOIN %s AS cea ON cea.attribute_id = ea.attribute_id LEFT JOIN (SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND cea.is_visible_on_front = 1 AND ea.frontend_input IN ('select', 'multiselect') ORDER BY ea.attribute_id -- initiator: M2Energetic scheduler",
+			eavEntityAttributeTable,
+			eavAttributeTable,
+			catalogEAVAttributeTable,
+			catalogProductEntityIntTable,
+			catalogProductEntityTextTable,
+			catalogProductEntityVarcharTable,
+		),
+		storeID,
+		productID,
+		storeID,
+		storeID,
+		productID,
+		storeID,
+		storeID,
+		productID,
+		storeID,
+		attributeSetID,
+		SystemEntityTypeIDProduct,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := map[string][]string{}
+	for rows.Next() {
+		var attributeID int64
+		var value sql.NullString
+		if err := rows.Scan(&attributeID, &value); err != nil {
+			return nil, err
+		}
+		optionIDs := []string{""}
+		if value.Valid && value.String != "" {
+			optionIDs = magento.SplitCommaSeparatedValues(value.String)
+		}
+		if len(optionIDs) == 0 {
+			optionIDs = []string{""}
+		}
+		result[strconv.FormatInt(attributeID, 10)] = optionIDs
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
