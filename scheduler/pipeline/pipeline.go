@@ -135,13 +135,7 @@ func fetchRows(
 	ctx context.Context,
 	db *sql.DB,
 	query string,
-	index int,
 ) ([]map[string]interface{}, []string, error) {
-	if consts.LogPrint {
-		// log.Printf("Running query: %s\n", query)
-		log.Printf("Running query: %d\n", index)
-	}
-
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, nil, err
@@ -151,10 +145,6 @@ func fetchRows(
 	columns, err := rows.Columns()
 	if err != nil {
 		return nil, nil, err
-	}
-
-	if consts.LogPrint {
-		log.Printf("Done query: %d\n", index)
 	}
 
 	// TODO: check if we still have problems with weee_min_price / remove
@@ -475,7 +465,7 @@ func RunPipeline(
 	clonedDependants := blueprint.Dependants
 
 	tasksChan := make(chan *QueryData, consts.Concurrency)
-	resultsChan := make(chan QueryResult, consts.Concurrency)
+	resultsChan := make(chan []QueryResult, consts.Concurrency)
 	var wg sync.WaitGroup
 	for i := 0; i < consts.Concurrency; i++ {
 		wg.Add(1)
@@ -496,14 +486,24 @@ func RunPipeline(
 
 				querySql = applyBindValues(querySql, queryData.Bind)
 
-				result, columns, err := fetchRows(ctx, db, querySql, queryData.Index)
-				resultsChan <- QueryResult{
-					QueryData:  queryData,
-					Rows:       result,
-					Columns:    columns,
-					RealSQL:    querySql,
-					IsSyntetic: false,
-					Err:        err,
+				if consts.LogPrint {
+					// log.Printf("Running query: %s\n", query)
+					log.Printf("Running query: %d\n", queryData.Index)
+				}
+				result, columns, err := fetchRows(ctx, db, querySql)
+				if consts.LogPrint {
+					log.Printf("Done query: %d\n", queryData.Index)
+				}
+
+				resultsChan <- []QueryResult{
+					{
+						QueryData:  queryData,
+						Rows:       result,
+						Columns:    columns,
+						RealSQL:    querySql,
+						IsSyntetic: false,
+						Err:        err,
+					},
 				}
 			}
 		}()
@@ -556,7 +556,7 @@ func RunPipeline(
 				newResultData.IsSyntetic = true
 
 				// send new result data to resultsChan
-				resultsChan <- newResultData
+				resultsChan <- []QueryResult{newResultData}
 				inflight++
 
 				continue
@@ -567,6 +567,7 @@ func RunPipeline(
 		}
 	}
 
+MAIN_LOOP:
 	for len(clonedQueries) > 0 || inflight > 0 {
 		if time.Since(runPipelineStartTime) > consts.MaxExecutionTime || pipelineErr != nil {
 			stopDispatch = true
@@ -575,155 +576,151 @@ func RunPipeline(
 		dispatch()
 
 		if inflight == 0 {
-			break
+			break MAIN_LOOP
 		}
 
-		resultData := <-resultsChan
+		resultDatas := <-resultsChan
 		inflight--
 
-		if !resultData.IsSyntetic {
-			totalQueriesCount++
-		}
-
-		queryData := resultData.QueryData
-		if queryData == nil {
-			if consts.LogPrint {
-				log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
-			}
-			continue
-		}
-
-		if pipelineErr != nil {
-			if consts.LogPrint {
-				log.Printf("pipeline error: %v", pipelineErr)
-			}
-			continue
-		}
-		if resultData.Err != nil {
-			if consts.LogPrint {
-				log.Printf(
-					"while executing query %d: %v query was: %s",
-					queryData.Index,
-					resultData.Err,
-					resultData.RealSQL,
-				)
-			}
-			continue
-		}
-
-		result := resultData.Rows
-		cacheId := queryData.CacheId
-
-		var cacheValue interface{}
-
-		_, ok := resultDataByCacheId[cacheId]
-		if !ok {
-			var err error
-
-			cacheValue, err = buildCacheEntry(queryData, result)
-
-			if err != nil {
-				pipelineErr = fmt.Errorf("failed to build cache entry: %w", err)
-				continue
+		for _, resultData := range resultDatas {
+			if !resultData.IsSyntetic {
+				totalQueriesCount++
 			}
 
-			if consts.DebugOutputQueriesYamls {
-				var resultColumnValues *ResultColumnValues
-				if queryData.ResultType == "fetchAll" {
-					values := buildResultColumnValues(resultData.Columns, result)
-					resultColumnValues = &values
+			queryData := resultData.QueryData
+			if queryData == nil {
+				if consts.LogPrint {
+					log.Printf("while executing query queryData is nil, query was: %s", resultData.RealSQL)
 				}
-
-				globalOutputQueries = append(globalOutputQueries, QueryOutput{
-					Index:              queryData.Index,
-					SQLTemplate:        queryData.SQLTemplate,
-					SQL:                queryData.SQL,
-					Bind:               queryData.Bind,
-					ResultType:         queryData.ResultType,
-					CacheId:            cacheId,
-					CacheIdParts:       queryData.CacheIdParts,
-					CacheValue:         cacheValue,
-					ResultColumnValues: resultColumnValues,
-				})
+				continue MAIN_LOOP
 			}
-		}
 
-		// only overwrite data if cacheId does not exist
-		if _, ok := resultDataByCacheId[cacheId]; !ok {
-			partCachePartData[cacheId] = buildPartCacheValue(
-				blueprint.IsTablesBlacklistEnabled,
-				queryData,
-				cacheValue,
-			)
-			resultDataByCacheId[cacheId] = resultData
-		}
-
-		if time.Since(lastPartCacheSaveTime) >= consts.PartCacheSaveInterval {
-			if err := saveVersionedPartCache(); err != nil {
-				pipelineErr = fmt.Errorf("failed to save partial aggregated cache: %w", err)
-				continue
+			if pipelineErr != nil {
+				if consts.LogPrint {
+					log.Printf("pipeline error: %v", pipelineErr)
+				}
+				continue MAIN_LOOP
 			}
-			lastPartCacheSaveTime = time.Now()
-		}
-
-		if len(result) > 0 {
-			// check, if we are not overwriting globalResults
-			if _, ok := globalResults[queryData.Index]; ok {
-				pipelineErr = fmt.Errorf("duplicate query index in results: %d", queryData.Index)
-				continue
-			}
-			globalResults[queryData.Index] = result
-		} else {
-			globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
-			if consts.DebugOutputQueriesYamls {
-				globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
-			}
-		}
-
-		for depIdx := 0; depIdx < len(clonedDependants); {
-			dependantData := clonedDependants[depIdx]
-			if helper.IntersectInts(dependantData.MissingIndexes, globalBlacklistedQueriesIndexes) {
-				if dependantData.Index != 0 {
-					globalBlacklistedQueriesIndexes = append(
-						globalBlacklistedQueriesIndexes,
-						dependantData.Index,
+			if resultData.Err != nil {
+				if consts.LogPrint {
+					log.Printf(
+						"while executing query %d: %v query was: %s",
+						queryData.Index,
+						resultData.Err,
+						resultData.RealSQL,
 					)
 				}
-				clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
-				continue
+				continue MAIN_LOOP
 			}
-			depIdx++
-		}
 
-		if queryData.HasChildren {
+			result := resultData.Rows
+			cacheId := queryData.CacheId
+
+			var cacheValue interface{}
+
+			_, ok := resultDataByCacheId[cacheId]
+			if !ok {
+				var err error
+
+				cacheValue, err = buildCacheEntry(queryData, result)
+
+				if err != nil {
+					pipelineErr = fmt.Errorf("failed to build cache entry: %w", err)
+					continue MAIN_LOOP
+				}
+
+				if consts.DebugOutputQueriesYamls {
+					var resultColumnValues *ResultColumnValues
+					if queryData.ResultType == "fetchAll" {
+						values := buildResultColumnValues(resultData.Columns, result)
+						resultColumnValues = &values
+					}
+
+					globalOutputQueries = append(globalOutputQueries, QueryOutput{
+						Index:              queryData.Index,
+						SQLTemplate:        queryData.SQLTemplate,
+						SQL:                queryData.SQL,
+						Bind:               queryData.Bind,
+						ResultType:         queryData.ResultType,
+						CacheId:            cacheId,
+						CacheIdParts:       queryData.CacheIdParts,
+						CacheValue:         cacheValue,
+						ResultColumnValues: resultColumnValues,
+					})
+				}
+			}
+
+			// only overwrite data if cacheId does not exist
+			if _, ok := resultDataByCacheId[cacheId]; !ok {
+				partCachePartData[cacheId] = buildPartCacheValue(
+					blueprint.IsTablesBlacklistEnabled,
+					queryData,
+					cacheValue,
+				)
+				resultDataByCacheId[cacheId] = resultData
+			}
+
+			if time.Since(lastPartCacheSaveTime) >= consts.PartCacheSaveInterval {
+				if err := saveVersionedPartCache(); err != nil {
+					pipelineErr = fmt.Errorf("failed to save partial aggregated cache: %w", err)
+					continue MAIN_LOOP
+				}
+				lastPartCacheSaveTime = time.Now()
+			}
+
+			if len(result) > 0 {
+				// check, if we are not overwriting globalResults
+				if _, ok := globalResults[queryData.Index]; ok {
+					pipelineErr = fmt.Errorf("duplicate query index in results: %d", queryData.Index)
+					continue MAIN_LOOP
+				}
+				globalResults[queryData.Index] = result
+			} else {
+				globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
+				if consts.DebugOutputQueriesYamls {
+					globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
+				}
+			}
+
+		PRUNE_BLACKLISTED_DEPENDANTS:
 			for depIdx := 0; depIdx < len(clonedDependants); {
 				dependantData := clonedDependants[depIdx]
-				dependantData.MissingIndexes = helper.DiffInts(
-					dependantData.MissingIndexes,
-					keys(globalResults),
-				)
-
-				if len(dependantData.MissingIndexes) == 0 {
-					if !dependantData.IsPeriod {
-						sqlBuilder, err := NewSQLBuilder(
-							dependantData.SQLBuilderArgs.SQLTemplate,
-							dependantData.SQLBuilderArgs.BindTemplate,
-							dependantData.SQLBuilderArgs.Placeholders,
-							blueprint.GlobalInputs,
-							globalResults,
+				if helper.IntersectInts(dependantData.MissingIndexes, globalBlacklistedQueriesIndexes) {
+					if dependantData.Index != 0 {
+						globalBlacklistedQueriesIndexes = append(
+							globalBlacklistedQueriesIndexes,
+							dependantData.Index,
 						)
-						if err != nil {
-							// log.Printf("sql builder error for dependant %d: %v", dependantData.Index, err)
-							globalBlacklistedQueriesIndexes = append(
-								globalBlacklistedQueriesIndexes,
-								dependantData.Index,
+					}
+					clonedDependants = append(
+						clonedDependants[:depIdx],
+						clonedDependants[depIdx+1:]...,
+					)
+					continue PRUNE_BLACKLISTED_DEPENDANTS
+				}
+				depIdx++
+			}
+
+			if queryData.HasChildren {
+			MATERIALIZE_DEPENDANTS:
+				for depIdx := 0; depIdx < len(clonedDependants); {
+					dependantData := clonedDependants[depIdx]
+					dependantData.MissingIndexes = helper.DiffInts(
+						dependantData.MissingIndexes,
+						keys(globalResults),
+					)
+
+					if len(dependantData.MissingIndexes) == 0 {
+						if !dependantData.IsPeriod {
+							sqlBuilder, err := NewSQLBuilder(
+								dependantData.SQLBuilderArgs.SQLTemplate,
+								dependantData.SQLBuilderArgs.BindTemplate,
+								dependantData.SQLBuilderArgs.Placeholders,
+								blueprint.GlobalInputs,
+								globalResults,
 							)
-							// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
-							// continue
-						} else {
-							sqlValue, err := sqlBuilder.RenderSQL()
 							if err != nil {
-								// log.Printf("sql render error for dependant %d: %v", dependantData.Index, err)
+								// log.Printf("sql builder error for dependant %d: %v", dependantData.Index, err)
 								globalBlacklistedQueriesIndexes = append(
 									globalBlacklistedQueriesIndexes,
 									dependantData.Index,
@@ -731,9 +728,9 @@ func RunPipeline(
 								// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 								// continue
 							} else {
-								bindValue, err := sqlBuilder.RenderBind()
+								sqlValue, err := sqlBuilder.RenderSQL()
 								if err != nil {
-									// log.Printf("bind render error for dependant %d: %v", dependantData.Index, err)
+									// log.Printf("sql render error for dependant %d: %v", dependantData.Index, err)
 									globalBlacklistedQueriesIndexes = append(
 										globalBlacklistedQueriesIndexes,
 										dependantData.Index,
@@ -741,121 +738,132 @@ func RunPipeline(
 									// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 									// continue
 								} else {
-									// changed to prepending
-									// clonedQueries = append(clonedQueries, &QueryData{
-									// 	Index:       dependantData.Index,
-									// 	SQL:         sqlValue,
-									// 	Bind:        bindValue,
-									// 	AllTables:   dependantData.AllTables,
-									// 	AllColumns:  dependantData.AllColumns,
-									// 	ResultType:  dependantData.ResultType,
-									// 	HasChildren: dependantData.HasChildren,
-									// })
-
-									// prepend
-									clonedQueries = append(
-										[]*QueryData{
-											{
-												Index:       dependantData.Index,
-												SQLTemplate: dependantData.SQLBuilderArgs.SQLTemplate,
-												SQL:         sqlValue,
-												Bind:        bindValue,
-												AllTables:   dependantData.AllTables,
-												AllColumns:  dependantData.AllColumns,
-												ResultType:  dependantData.ResultType,
-												HasChildren: dependantData.HasChildren,
-											},
-										}, clonedQueries...)
-								}
-							}
-						}
-					} else {
-						driverQueryIndex := dependantData.DriverIndex
-						templateQueriesData := dependantData.TemplateQueriesData
-						periodQueriesIndexes := dependantData.PeriodQueriesIndexes
-
-						templateQueriesPositionByIndex := map[int]int{}
-						for i, templateQueryData := range templateQueriesData {
-							templateQueriesPositionByIndex[templateQueryData.Index] = i
-						}
-
-						for driverRowIdx := range globalResults[driverQueryIndex] {
-							for _, templateQueryData := range templateQueriesData {
-								globalLastQueryIndex++
-
-								workingOnQueryIndex := templateQueryData.Index
-								workingOnQueryPosition := templateQueriesPositionByIndex[workingOnQueryIndex]
-
-								missingIndexes := templateQueryData.MissingIndexes
-								newMissingIndexes := []int{}
-								for _, missingIndex := range missingIndexes {
-									if helper.ContainsInt(periodQueriesIndexes, missingIndex) {
-										missingIndexPosition := templateQueriesPositionByIndex[missingIndex]
-										newMissingIndexes = append(
-											newMissingIndexes,
-											globalLastQueryIndex-(workingOnQueryPosition-missingIndexPosition),
+									bindValue, err := sqlBuilder.RenderBind()
+									if err != nil {
+										// log.Printf("bind render error for dependant %d: %v", dependantData.Index, err)
+										globalBlacklistedQueriesIndexes = append(
+											globalBlacklistedQueriesIndexes,
+											dependantData.Index,
 										)
+										// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
+										// continue
 									} else {
-										newMissingIndexes = append(newMissingIndexes, missingIndex)
-									}
-								}
+										// changed to prepending
+										// clonedQueries = append(clonedQueries, &QueryData{
+										// 	Index:       dependantData.Index,
+										// 	SQL:         sqlValue,
+										// 	Bind:        bindValue,
+										// 	AllTables:   dependantData.AllTables,
+										// 	AllColumns:  dependantData.AllColumns,
+										// 	ResultType:  dependantData.ResultType,
+										// 	HasChildren: dependantData.HasChildren,
+										// })
 
-								sqlBuilderArgBindTemplate := map[string]BindTemplateEntry{}
-								for bindKey, bindData := range templateQueryData.SQLBuilderArgs.BindTemplate {
-									newBind := bindData
-									if bindData.Type == "driver" {
-										newBind.Type = "row"
+										// prepend
+										clonedQueries = append(
+											[]*QueryData{
+												{
+													Index:       dependantData.Index,
+													SQLTemplate: dependantData.SQLBuilderArgs.SQLTemplate,
+													SQL:         sqlValue,
+													Bind:        bindValue,
+													AllTables:   dependantData.AllTables,
+													AllColumns:  dependantData.AllColumns,
+													ResultType:  dependantData.ResultType,
+													HasChildren: dependantData.HasChildren,
+												},
+											}, clonedQueries...)
 									}
-									sqlBuilderArgBindTemplate[bindKey] = newBind
 								}
-								sqlBuilderArgPlaceholdersData := []PlaceholderData{}
-								for _, placeholderData := range templateQueryData.SQLBuilderArgs.Placeholders {
-									newPlaceholder := placeholderData
-									if placeholderData.Type == "driver" {
-										newPlaceholder.Type = "row"
-										newPlaceholder.Row = driverRowIdx
-									}
-									if helper.ContainsInt(periodQueriesIndexes, newPlaceholder.Index) {
-										newPlaceholderIndexPosition :=
-											templateQueriesPositionByIndex[newPlaceholder.Index]
-										newPlaceholder.Index =
-											globalLastQueryIndex -
-												(workingOnQueryPosition - newPlaceholderIndexPosition)
-									}
-									sqlBuilderArgPlaceholdersData = append(
-										sqlBuilderArgPlaceholdersData,
-										newPlaceholder,
-									)
-								}
+							}
+						} else {
+							driverQueryIndex := dependantData.DriverIndex
+							templateQueriesData := dependantData.TemplateQueriesData
+							periodQueriesIndexes := dependantData.PeriodQueriesIndexes
 
-								clonedDependants = append(clonedDependants, Dependant{
-									IsPeriod:       false,
-									Index:          globalLastQueryIndex,
-									MissingIndexes: newMissingIndexes,
-									SQLBuilderArgs: SQLBuilderArgs{
-										SQLTemplate:  templateQueryData.SQLBuilderArgs.SQLTemplate,
-										BindTemplate: sqlBuilderArgBindTemplate,
-										Placeholders: sqlBuilderArgPlaceholdersData,
-									},
-									AllTables:   templateQueryData.AllTables,
-									AllColumns:  templateQueryData.AllColumns,
-									ResultType:  templateQueryData.ResultType,
-									HasChildren: templateQueryData.HasChildren,
-								})
+							templateQueriesPositionByIndex := map[int]int{}
+							for i, templateQueryData := range templateQueriesData {
+								templateQueriesPositionByIndex[templateQueryData.Index] = i
+							}
+
+							for driverRowIdx := range globalResults[driverQueryIndex] {
+								for _, templateQueryData := range templateQueriesData {
+									globalLastQueryIndex++
+
+									workingOnQueryIndex := templateQueryData.Index
+									workingOnQueryPosition := templateQueriesPositionByIndex[workingOnQueryIndex]
+
+									missingIndexes := templateQueryData.MissingIndexes
+									newMissingIndexes := []int{}
+									for _, missingIndex := range missingIndexes {
+										if helper.ContainsInt(periodQueriesIndexes, missingIndex) {
+											missingIndexPosition := templateQueriesPositionByIndex[missingIndex]
+											newMissingIndexes = append(
+												newMissingIndexes,
+												globalLastQueryIndex-(workingOnQueryPosition-missingIndexPosition),
+											)
+										} else {
+											newMissingIndexes = append(newMissingIndexes, missingIndex)
+										}
+									}
+
+									sqlBuilderArgBindTemplate := map[string]BindTemplateEntry{}
+									for bindKey, bindData := range templateQueryData.SQLBuilderArgs.BindTemplate {
+										newBind := bindData
+										if bindData.Type == "driver" {
+											newBind.Type = "row"
+										}
+										sqlBuilderArgBindTemplate[bindKey] = newBind
+									}
+									sqlBuilderArgPlaceholdersData := []PlaceholderData{}
+									for _, placeholderData := range templateQueryData.SQLBuilderArgs.Placeholders {
+										newPlaceholder := placeholderData
+										if placeholderData.Type == "driver" {
+											newPlaceholder.Type = "row"
+											newPlaceholder.Row = driverRowIdx
+										}
+										if helper.ContainsInt(periodQueriesIndexes, newPlaceholder.Index) {
+											newPlaceholderIndexPosition :=
+												templateQueriesPositionByIndex[newPlaceholder.Index]
+											newPlaceholder.Index =
+												globalLastQueryIndex -
+													(workingOnQueryPosition - newPlaceholderIndexPosition)
+										}
+										sqlBuilderArgPlaceholdersData = append(
+											sqlBuilderArgPlaceholdersData,
+											newPlaceholder,
+										)
+									}
+
+									clonedDependants = append(clonedDependants, Dependant{
+										IsPeriod:       false,
+										Index:          globalLastQueryIndex,
+										MissingIndexes: newMissingIndexes,
+										SQLBuilderArgs: SQLBuilderArgs{
+											SQLTemplate:  templateQueryData.SQLBuilderArgs.SQLTemplate,
+											BindTemplate: sqlBuilderArgBindTemplate,
+											Placeholders: sqlBuilderArgPlaceholdersData,
+										},
+										AllTables:   templateQueryData.AllTables,
+										AllColumns:  templateQueryData.AllColumns,
+										ResultType:  templateQueryData.ResultType,
+										HasChildren: templateQueryData.HasChildren,
+									})
+								}
 							}
 						}
+						clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
+						continue MATERIALIZE_DEPENDANTS
 					}
-					clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
-					continue
+
+					clonedDependants[depIdx].MissingIndexes = dependantData.MissingIndexes
+					depIdx++
 				}
-
-				clonedDependants[depIdx].MissingIndexes = dependantData.MissingIndexes
-				depIdx++
 			}
-		}
 
-		if len(clonedDependants) == 0 && len(clonedQueries) == 0 && inflight == 0 {
-			break
+			if len(clonedDependants) == 0 && len(clonedQueries) == 0 && inflight == 0 {
+				break MAIN_LOOP
+			}
 		}
 	}
 
