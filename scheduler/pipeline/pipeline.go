@@ -131,7 +131,12 @@ func (l FlowList) MarshalYAML() (interface{}, error) {
 	return node, nil
 }
 
-func fetchRows(ctx context.Context, db *sql.DB, query string, index int) ([]map[string]interface{}, []string, error) {
+func fetchRows(
+	ctx context.Context,
+	db *sql.DB,
+	query string,
+	index int,
+) ([]map[string]interface{}, []string, error) {
 	if consts.LogPrint {
 		// log.Printf("Running query: %s\n", query)
 		log.Printf("Running query: %d\n", index)
@@ -212,7 +217,10 @@ func normalizeValue(v interface{}) interface{} {
 	}
 }
 
-func buildResultColumnValues(columns []string, result []map[string]interface{}) ResultColumnValues {
+func buildResultColumnValues(
+	columns []string,
+	result []map[string]interface{},
+) ResultColumnValues {
 	columnValues := ResultColumnValues{}
 	for _, column := range helper.UniqueStrings(columns) {
 		values := make([]interface{}, 0, len(result))
@@ -324,7 +332,10 @@ func quoteValue(v interface{}) string {
 	}
 }
 
-func applyBindValues(sql string, bind map[string]interface{}) string {
+func applyBindValues(
+	sql string,
+	bind map[string]interface{},
+) string {
 	result := sql
 	for key, value := range bind {
 		placeholder := ":" + key
@@ -333,7 +344,10 @@ func applyBindValues(sql string, bind map[string]interface{}) string {
 	return result
 }
 
-func buildCacheEntry(queryData *QueryData, result []map[string]interface{}) (interface{}, error) {
+func buildCacheEntry(
+	queryData *QueryData,
+	result []map[string]interface{},
+) (interface{}, error) {
 	cacheValue := interface{}(result)
 	switch queryData.ResultType {
 	case "fetchCol":
@@ -406,7 +420,11 @@ func keys(m map[int][]map[string]interface{}) []int {
 	return result
 }
 
-func buildPartCacheValue(isTablesBlacklistEnabled bool, queryData *QueryData, cacheValue interface{}) interface{} {
+func buildPartCacheValue(
+	isTablesBlacklistEnabled bool,
+	queryData *QueryData,
+	cacheValue interface{},
+) interface{} {
 	if !isTablesBlacklistEnabled {
 		return cacheValue
 	}
@@ -504,7 +522,12 @@ func RunPipeline(
 				continue
 			}
 
-			cacheId, cacheIdParts, err := buildCacheID(queryData, sessionId, false, blueprint.CacheHashAlgorithm)
+			cacheId, cacheIdParts, err := buildCacheID(
+				queryData,
+				sessionId,
+				false,
+				blueprint.CacheHashAlgorithm,
+			)
 			if err != nil {
 				pipelineErr = fmt.Errorf("failed to build cache ID: %w", err)
 				continue
@@ -516,7 +539,11 @@ func RunPipeline(
 			// skip queries with existing cache ID in resultDataByCacheId
 			if _, ok := resultDataByCacheId[cacheId]; ok {
 				if consts.LogPrint {
-					log.Printf("Skipping query %d because cache ID %s exists in resultDataByCacheId", queryData.Index, cacheId)
+					log.Printf(
+						"Skipping query %d because cache ID %s exists in resultDataByCacheId",
+						queryData.Index,
+						cacheId,
+					)
 				}
 
 				existingResultData := resultDataByCacheId[cacheId]
@@ -574,7 +601,12 @@ func RunPipeline(
 		}
 		if resultData.Err != nil {
 			if consts.LogPrint {
-				log.Printf("while executing query %d: %v query was: %s", queryData.Index, resultData.Err, resultData.RealSQL)
+				log.Printf(
+					"while executing query %d: %v query was: %s",
+					queryData.Index,
+					resultData.Err,
+					resultData.RealSQL,
+				)
 			}
 			continue
 		}
@@ -618,7 +650,11 @@ func RunPipeline(
 
 		// only overwrite data if cacheId does not exist
 		if _, ok := resultDataByCacheId[cacheId]; !ok {
-			partCachePartData[cacheId] = buildPartCacheValue(blueprint.IsTablesBlacklistEnabled, queryData, cacheValue)
+			partCachePartData[cacheId] = buildPartCacheValue(
+				blueprint.IsTablesBlacklistEnabled,
+				queryData,
+				cacheValue,
+			)
 			resultDataByCacheId[cacheId] = resultData
 		}
 
@@ -648,7 +684,10 @@ func RunPipeline(
 			dependantData := clonedDependants[depIdx]
 			if helper.IntersectInts(dependantData.MissingIndexes, globalBlacklistedQueriesIndexes) {
 				if dependantData.Index != 0 {
-					globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
+					globalBlacklistedQueriesIndexes = append(
+						globalBlacklistedQueriesIndexes,
+						dependantData.Index,
+					)
 				}
 				clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 				continue
@@ -659,7 +698,10 @@ func RunPipeline(
 		if queryData.HasChildren {
 			for depIdx := 0; depIdx < len(clonedDependants); {
 				dependantData := clonedDependants[depIdx]
-				dependantData.MissingIndexes = helper.DiffInts(dependantData.MissingIndexes, keys(globalResults))
+				dependantData.MissingIndexes = helper.DiffInts(
+					dependantData.MissingIndexes,
+					keys(globalResults),
+				)
 
 				if len(dependantData.MissingIndexes) == 0 {
 					if !dependantData.IsPeriod {
@@ -672,21 +714,30 @@ func RunPipeline(
 						)
 						if err != nil {
 							// log.Printf("sql builder error for dependant %d: %v", dependantData.Index, err)
-							globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
+							globalBlacklistedQueriesIndexes = append(
+								globalBlacklistedQueriesIndexes,
+								dependantData.Index,
+							)
 							// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 							// continue
 						} else {
 							sqlValue, err := sqlBuilder.RenderSQL()
 							if err != nil {
 								// log.Printf("sql render error for dependant %d: %v", dependantData.Index, err)
-								globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
+								globalBlacklistedQueriesIndexes = append(
+									globalBlacklistedQueriesIndexes,
+									dependantData.Index,
+								)
 								// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 								// continue
 							} else {
 								bindValue, err := sqlBuilder.RenderBind()
 								if err != nil {
 									// log.Printf("bind render error for dependant %d: %v", dependantData.Index, err)
-									globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, dependantData.Index)
+									globalBlacklistedQueriesIndexes = append(
+										globalBlacklistedQueriesIndexes,
+										dependantData.Index,
+									)
 									// clonedDependants = append(clonedDependants[:depIdx], clonedDependants[depIdx+1:]...)
 									// continue
 								} else {
@@ -826,7 +877,10 @@ func RunPipeline(
 	log.Printf("%f seconds\n", time.Since(runPipelineStartTime).Seconds())
 	log.Printf("totalQueriesCount: %d\n", totalQueriesCount)
 	log.Printf("globalLastQueryIndex: %d\n", globalLastQueryIndex)
-	log.Printf("globalBlacklistedQueriesIndexes count: %d\n", len(helper.UniqueInts(globalBlacklistedQueriesIndexes)))
+	log.Printf(
+		"globalBlacklistedQueriesIndexes count: %d\n",
+		len(helper.UniqueInts(globalBlacklistedQueriesIndexes)),
+	)
 	// }
 
 	if consts.DebugOutputQueriesYamls {
