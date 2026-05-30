@@ -3,49 +3,33 @@ package prepipeline
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
-	"github.com/PCODE-pl/M2Energetic/scheduler/overrides"
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
-func provideCurrentProductData(
-	ctx context.Context,
-	db *sql.DB,
-	systemEntitiesProvider *overrides.SystemEntitiesProvider,
-	parsedPayload *overrides.ParsedPayload,
-) (overrides.CurrentProductData, error) {
-	if parsedPayload == nil {
-		return overrides.CurrentProductData{}, fmt.Errorf("parsed payload is required")
-	}
-	if parsedPayload.StoreID == nil {
-		return overrides.CurrentProductData{}, fmt.Errorf("store_id is required")
-	}
-	if parsedPayload.CurrentProductID == nil {
-		return overrides.CurrentProductData{}, fmt.Errorf("current_product_id is required")
-	}
+const ProductAttributesHtmlBlockQuery = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{table_prefix}eav_attribute_option` AS `main_table`" +
+	" INNER JOIN `{table_prefix}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
+	" LEFT JOIN `{table_prefix}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '2' WHERE (`main_table`.`attribute_id` = '135') AND (`main_table`.`option_id` IN('9', '16', '5', '11')) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC"
 
-	provider := &overrides.CurrentProductProvider{
-		DB:                     db,
-		TablePrefix:            parsedPayload.TablePrefix,
-		SystemEntitiesProvider: systemEntitiesProvider,
-	}
-
-	return provider.Provide(ctx, *parsedPayload.StoreID, *parsedPayload.CurrentProductID)
+func init() {
+	Register(productAttributesHTMLBlock)
 }
 
-func TestFunction(
+func productAttributesHTMLBlock(
 	ctx context.Context,
 	db *sql.DB,
 	blueprint model.PipelineBlueprint,
 	tasksChan chan<- *model.QueryData,
-	prepareQuery func(*model.QueryData) error,
+	prepareQuery PrepareQueryFunc,
 ) (int, error) {
+	if !blueprint.HasProductAttributesHtmlBlock {
+		return 0, nil
+	}
+
 	currentProductData, err := provideCurrentProductData(
 		ctx,
 		db,
-		blueprint.SystemEntitiesProvider,
-		blueprint.ParsedPayload,
+		blueprint,
 	)
 	if err != nil {
 		return 0, err
@@ -58,26 +42,9 @@ func TestFunction(
 		Bind: map[string]interface{}{
 			"entity_id": currentProductData.EntityID,
 		},
-		AllColumns: []string{"current_product_id"},
-		ResultType: "fetchOne",
-		ProcessResult: func(
-			queryData *model.QueryData,
-			result []map[string]interface{},
-			columns []string,
-			realSQL string,
-			err error,
-		) []model.QueryResult {
-			return []model.QueryResult{
-				{
-					QueryData:  queryData,
-					Rows:       result,
-					Columns:    columns,
-					RealSQL:    realSQL,
-					IsSyntetic: false,
-					Err:        err,
-				},
-			}
-		},
+		AllColumns:    []string{"current_product_id"},
+		ResultType:    "fetchOne",
+		ProcessResult: productAttributesHTMLBlockProcessResult,
 		// SkipPartCache: true,
 	}
 
@@ -90,4 +57,23 @@ func TestFunction(
 	tasksChan <- queryData
 
 	return 1, nil
+}
+
+func productAttributesHTMLBlockProcessResult(
+	queryData *model.QueryData,
+	result []map[string]interface{},
+	columns []string,
+	realSQL string,
+	err error,
+) []model.QueryResult {
+	return []model.QueryResult{
+		{
+			QueryData:  queryData,
+			Rows:       result,
+			Columns:    columns,
+			RealSQL:    realSQL,
+			IsSyntetic: false,
+			Err:        err,
+		},
+	}
 }

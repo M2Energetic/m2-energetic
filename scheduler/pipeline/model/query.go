@@ -25,7 +25,7 @@ type QueryData struct {
 	HasChildren   bool
 	CacheId       string
 	CacheIdParts  CacheIdParts
-	ProcessResult ResultProcessor
+	ProcessResult ResultProcessor `yaml:"-" json:"-"`
 	SkipPartCache bool
 }
 

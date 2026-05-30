@@ -55,6 +55,7 @@ func runPHPSystemEntitiesProviderContract(t *testing.T, fixturePath string) inte
 	magentoRoot := helper.FindMagentoRoot(t)
 
 	cmd := exec.Command("php", runnerPath, absFixturePath, magentoRoot, moduleRoot)
+	cmd.Env = append(os.Environ(), "XDEBUG_MODE=off")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("PHP contract runner failed: %v\n%s", err, output)

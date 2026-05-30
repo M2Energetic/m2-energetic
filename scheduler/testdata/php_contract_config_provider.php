@@ -24,12 +24,14 @@ final class M2EnergeticContractConfigProvider extends ConfigProvider
     {
         $config = [
             ConfigMetadataInterface::IS_ENABLED => true,
+            ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED => true,
             ConfigMetadataInterface::CONNECTIONS_CONFIG => [],
             ConfigMetadataInterface::PHP_SESSION_CONFIG => [],
             ConfigMetadataInterface::CACHE_ID_PREFIX => '',
             ConfigMetadataInterface::SCHEDULE_NAME => '',
             ConfigMetadataInterface::TRIGGER_HOST => '127.0.0.1',
             ConfigMetadataInterface::TRIGGER_PORT => 9444,
+            ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => 10,
             ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => false,
             ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => false,
             ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => false,

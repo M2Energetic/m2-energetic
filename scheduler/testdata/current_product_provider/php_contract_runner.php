@@ -710,7 +710,11 @@ $configProvider = createM2EnergeticContractConfigProvider();
 initializeM2EnergeticContractRegistry($registry);
 $util = new Util();
 $systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
-$provider = new CurrentProductProvider($resourceConnection, $systemEntitiesProvider, $registry, $configProvider, $util);
+$provider = new CurrentProductProvider($resourceConnection, $registry, $configProvider, $util);
+$reflection = new ReflectionClass($provider);
+$systemEntitiesProviderProperty = $reflection->getProperty('systemEntitiesProvider');
+$systemEntitiesProviderProperty->setAccessible(true);
+$systemEntitiesProviderProperty->setValue($provider, $systemEntitiesProvider);
 
 echo encodeM2EnergeticContractJson(
     $provider->provide((int) $fixture['store_id'], (int) $fixture['product_id']),

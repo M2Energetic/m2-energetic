@@ -28,7 +28,7 @@ const (
 	DebugExitAfterPipeline  = false
 	DebugExitAfterTime      = 0 * time.Second // set 0 to disable
 	DebugSkipSavePartCache  = false
-	DebugOutputQueriesYamls = false
+	DebugOutputQueriesYamls = true
 )
 
 var SupportedFullActionNames = []string{"catalog_product_view"}

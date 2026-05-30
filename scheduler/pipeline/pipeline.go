@@ -352,6 +352,29 @@ func buildPartCacheValue(
 	}
 }
 
+func runPrePipeline(
+	ctx context.Context,
+	db *sql.DB,
+	blueprint PipelineBlueprint,
+	tasksChan chan<- *QueryData,
+	prepareQuery prepipeline.PrepareQueryFunc,
+	inflight *int,
+) error {
+	enqueued, err := prepipeline.Run(
+		ctx,
+		db,
+		blueprint,
+		tasksChan,
+		prepareQuery,
+	)
+	if err != nil {
+		return err
+	}
+
+	*inflight += enqueued
+	return nil
+}
+
 func RunPipeline(
 	ctx context.Context,
 	db *sql.DB,
@@ -414,10 +437,10 @@ func RunPipeline(
 
 				querySql = applyBindValues(querySql, queryData.Bind)
 
-				// if consts.LogPrint {
-				log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
-				log.Printf("Running query: %d\n", queryData.Index)
-				// }
+				if consts.LogPrint {
+					log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
+					log.Printf("Running query: %d\n", queryData.Index)
+				}
 				result, columns, err := fetchRows(ctx, db, querySql)
 				if consts.LogPrint {
 					log.Printf("Done query: %d\n", queryData.Index)
@@ -479,21 +502,15 @@ func RunPipeline(
 		return nil
 	}
 
-	if blueprint.HasProductAttributesHtmlBlock &&
-		blueprint.SystemEntitiesProvider != nil &&
-		blueprint.ParsedPayload != nil {
-		enqueued, err := prepipeline.TestFunction(
-			ctx,
-			db,
-			blueprint,
-			tasksChan,
-			preparePrePipelineQuery,
-		)
-		if err != nil {
-			pipelineErr = err
-		} else {
-			inflight += enqueued
-		}
+	if err := runPrePipeline(
+		ctx,
+		db,
+		blueprint,
+		tasksChan,
+		preparePrePipelineQuery,
+		&inflight,
+	); err != nil {
+		pipelineErr = err
 	}
 
 	dispatch := func() {
