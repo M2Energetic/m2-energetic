@@ -39,6 +39,7 @@ type QueryOutput struct {
 	SQL                string                 `yaml:"sql"`
 	Bind               map[string]interface{} `yaml:"bind"`
 	ResultType         string                 `yaml:"result_type"`
+	QueryTimeSec       float64                `yaml:"query_time"`
 	CacheId            string                 `yaml:"cache_id"`
 	CacheIdParts       CacheIdParts           `yaml:"cache_id_parts"`
 	CacheValue         interface{}            `yaml:"cache_value"`
@@ -320,12 +321,13 @@ func copyResultData(resultData QueryResult) QueryResult {
 	copiedQueryData := copyQueryData(resultData.QueryData)
 
 	return QueryResult{
-		QueryData:  copiedQueryData,
-		Rows:       resultData.Rows,
-		Columns:    resultData.Columns,
-		RealSQL:    resultData.RealSQL,
-		IsSyntetic: resultData.IsSyntetic,
-		Err:        resultData.Err,
+		QueryData:    copiedQueryData,
+		Rows:         resultData.Rows,
+		Columns:      resultData.Columns,
+		RealSQL:      resultData.RealSQL,
+		QueryTimeSec: resultData.QueryTimeSec,
+		IsSyntetic:   resultData.IsSyntetic,
+		Err:          resultData.Err,
 	}
 }
 
@@ -441,7 +443,9 @@ func RunPipeline(
 					log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
 					log.Printf("Running query: %d\n", queryData.Index)
 				}
+				queryStartTime := time.Now()
 				result, columns, err := fetchRows(ctx, db, querySql)
+				queryTimeSec := time.Since(queryStartTime).Seconds()
 				if consts.LogPrint {
 					log.Printf("Done query: %d\n", queryData.Index)
 				}
@@ -453,17 +457,19 @@ func RunPipeline(
 						result,
 						columns,
 						querySql,
+						queryTimeSec,
 						err,
 					)
 				} else {
 					results = []QueryResult{
 						{
-							QueryData:  queryData,
-							Rows:       result,
-							Columns:    columns,
-							RealSQL:    querySql,
-							IsSyntetic: false,
-							Err:        err,
+							QueryData:    queryData,
+							Rows:         result,
+							Columns:      columns,
+							RealSQL:      querySql,
+							QueryTimeSec: queryTimeSec,
+							IsSyntetic:   false,
+							Err:          err,
 						},
 					}
 				}
@@ -629,7 +635,7 @@ MAIN_LOOP:
 					continue MAIN_LOOP
 				}
 
-				if consts.DebugOutputQueriesYamls {
+				if consts.DebugOutputQueriesYamls && !queryData.SkipDebugOutput {
 					var resultColumnValues *ResultColumnValues
 					if queryData.ResultType == "fetchAll" {
 						values := buildResultColumnValues(resultData.Columns, result)
@@ -642,6 +648,7 @@ MAIN_LOOP:
 						SQL:                queryData.SQL,
 						Bind:               queryData.Bind,
 						ResultType:         queryData.ResultType,
+						QueryTimeSec:       resultData.QueryTimeSec,
 						CacheId:            cacheId,
 						CacheIdParts:       queryData.CacheIdParts,
 						CacheValue:         cacheValue,
@@ -679,7 +686,7 @@ MAIN_LOOP:
 				globalResults[queryData.Index] = result
 			} else {
 				globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
-				if consts.DebugOutputQueriesYamls {
+				if consts.DebugOutputQueriesYamls && !queryData.SkipDebugOutput {
 					globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
 				}
 			}
