@@ -106,6 +106,7 @@ class ConfigProvider
     public function getConfig($key)
     {
         if (null === $this->cachedConfig) {
+            $isCollect = null;
             $mt = microtime(true);
             try {
                 $isCollect = $this->isCollect();
