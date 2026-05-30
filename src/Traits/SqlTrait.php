@@ -35,7 +35,8 @@ trait SqlTrait
             }
         }
 
-        // MySQL "SHOW ..." statements are not cacheable
+        // MySQL "SHOW ..." statements are not cacheable yet
+        // TODO: make them cacheable
         if (strpos($sqlStrLower, 'show ') === 0) {
             return false;
         }

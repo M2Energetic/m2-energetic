@@ -150,6 +150,22 @@ EOT
             $backtrace = implode(PHP_EOL, $this->getBacktraceProvider()->provide());
         }
 
+        $hasRequestAttributes = null !== $requestAttributes;
+        $isEnergeticQuery = $this->energeticRegistry->get(
+            RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY
+        );
+        $isEnergeticLogQuery = $this->energeticRegistry->get(
+            RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY
+        );
+
+        if (!$hasRequestAttributes
+            || $isEnergeticQuery
+            || $isEnergeticLogQuery
+        ) {
+            // energetic queries are uncacheable
+            $isUncacheable = true;
+        }
+
         $logRecord = sprintf(
             <<<EOT
 energetic_session_id: %s
@@ -169,13 +185,9 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
-            null === $requestAttributes ? 'false' : 'true',
-            $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY)
-                        ? 'true'
-                        : 'false',
-            $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_ENERGETIC_LOG_QUERY)
-                        ? 'true'
-                        : 'false',
+            $hasRequestAttributes ? 'true' : 'false',
+            $isEnergeticQuery ? 'true' : 'false',
+            $isEnergeticLogQuery ? 'true' : 'false',
             $isUncacheable ? 'true' : 'false',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
             $enableBacktrace ? PHP_EOL . $backtrace : '',
