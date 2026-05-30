@@ -114,10 +114,14 @@ func main() {
 		})
 	}
 
-	for _, path := range schedulePaths {
-		schedulePath := path
-		startScheduleWatch(schedulePath)
-		watchedSchedulePaths[schedulePath] = true
+	if consts.EnableScheduleWatch {
+		for _, path := range schedulePaths {
+			schedulePath := path
+			startScheduleWatch(schedulePath)
+			watchedSchedulePaths[schedulePath] = true
+		}
+	} else if consts.LogPrint {
+		log.Printf("schedule watch disabled")
 	}
 
 	getAvailableSchedules := func() []string {
@@ -138,65 +142,67 @@ func main() {
 		)
 	}
 
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-watchCtx.Done():
-				return
-			case <-ticker.C:
-				discovered, err := schedule.DiscoverSchedules(scheduleDir)
-				if err != nil {
-					if consts.LogPrint {
-						log.Printf("schedule rediscovery error: %v", err)
-					}
-					continue
-				}
-				for key, path := range discovered {
-					scheduleMu.RLock()
-					_, known := scheduleKeysByPath[path]
-					scheduleMu.RUnlock()
-					if known {
-						continue
-					}
-
-					loaded, err := schedule.LoadSchedule(path)
+	if consts.EnableScheduleWatch {
+		go func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-watchCtx.Done():
+					return
+				case <-ticker.C:
+					discovered, err := schedule.DiscoverSchedules(scheduleDir)
 					if err != nil {
 						if consts.LogPrint {
-							log.Printf("failed to load new schedule %s from %s: %v", key.String(), path, err)
+							log.Printf("schedule rediscovery error: %v", err)
 						}
 						continue
 					}
+					for key, path := range discovered {
+						scheduleMu.RLock()
+						_, known := scheduleKeysByPath[path]
+						scheduleMu.RUnlock()
+						if known {
+							continue
+						}
 
-					scheduleMu.Lock()
-					if existingPath, exists := schedulePaths[key]; exists && existingPath != path {
+						loaded, err := schedule.LoadSchedule(path)
+						if err != nil {
+							if consts.LogPrint {
+								log.Printf("failed to load new schedule %s from %s: %v", key.String(), path, err)
+							}
+							continue
+						}
+
+						scheduleMu.Lock()
+						if existingPath, exists := schedulePaths[key]; exists && existingPath != path {
+							scheduleMu.Unlock()
+							if consts.LogPrint {
+								log.Printf("skipping duplicate new schedule %s from %s, already loaded from %s", key.String(), path, existingPath)
+							}
+							continue
+						}
+						schedules[key] = loaded
+						schedulePaths[key] = path
+						scheduleKeysByPath[path] = key
+						alreadyWatched := watchedSchedulePaths[path]
+						if !alreadyWatched {
+							watchedSchedulePaths[path] = true
+							startScheduleWatch(path)
+						}
 						scheduleMu.Unlock()
 						if consts.LogPrint {
-							log.Printf("skipping duplicate new schedule %s from %s, already loaded from %s", key.String(), path, existingPath)
+							log.Printf(
+								"discovered new schedule %s (available: %s)",
+								key.String(),
+								strings.Join(getAvailableSchedules(), ", "),
+							)
 						}
-						continue
-					}
-					schedules[key] = loaded
-					schedulePaths[key] = path
-					scheduleKeysByPath[path] = key
-					alreadyWatched := watchedSchedulePaths[path]
-					if !alreadyWatched {
-						watchedSchedulePaths[path] = true
-						startScheduleWatch(path)
-					}
-					scheduleMu.Unlock()
-					if consts.LogPrint {
-						log.Printf(
-							"discovered new schedule %s (available: %s)",
-							key.String(),
-							strings.Join(getAvailableSchedules(), ", "),
-						)
 					}
 				}
 			}
-		}
-	}()
+		}()
+	}
 
 	// TODO: add configurable listening address/port
 	udpAddr := ":9444"

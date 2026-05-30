@@ -22,6 +22,7 @@ const (
 	MysqlConnMaxIdleTime = 5 * time.Second
 	CachedFalse          = "__CACHED_FALSE__"
 	ContextDeadline      = 2 * time.Minute
+	EnableScheduleWatch  = false
 
 	LogPrint                = false
 	DebugTrace              = false // if enabled also set DebugExitAfterTime to non-zero value to limit trace duration

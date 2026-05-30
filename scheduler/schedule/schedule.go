@@ -206,6 +206,10 @@ func scheduleNameFromPath(rootDir string, schedulePath string) (string, error) {
 }
 
 func WatchScheduleFile(ctx context.Context, schedulePath string, reload func() error) {
+	if !consts.EnableScheduleWatch {
+		return
+	}
+
 	currentHash, err := helper.FileHash(schedulePath)
 	if err != nil {
 		if consts.LogPrint {
