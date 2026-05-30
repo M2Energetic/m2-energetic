@@ -88,6 +88,8 @@ class UrlFetcherService
             $command[] = '--' . UrlRequesterCommand::OPTION_INTERNAL_REFRESH;
         }
 
+        // ProcessCreatorService is used only during collect
+        // pull it from deferred dependencies
         $process = $this->getProcessCreatorService()->execute($command, $magentoRoot);
         $process->setTimeout($processTimeout);
 

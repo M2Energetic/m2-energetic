@@ -282,6 +282,8 @@ SQL
     ) {
         $connection = $this->resourceConnection->getConnection();
 
+        // SystemEntitiesProvider is used only during logging or collect
+        // pull it from deferred dependencies
         $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
         $sql = strtr(
             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
@@ -364,6 +366,8 @@ SQL
             $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
         );
 
+        // SystemEntitiesProvider is used only during logging or collect
+        // pull it from deferred dependencies
         $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
         $rootCategoryId = $systemEntities['root_category_id'];
 

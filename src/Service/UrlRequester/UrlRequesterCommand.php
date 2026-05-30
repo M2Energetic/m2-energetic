@@ -95,6 +95,8 @@ class UrlRequesterCommand extends Command
             $path = substr($path, strlen(self::INDEX_PHP_PREFIX));
         }
 
+        // UrlRequesterService is used only during collect
+        // pull it from deferred dependencies
         $result = $this->getUrlRequesterService()->execute(
             $storeId,
             $path,

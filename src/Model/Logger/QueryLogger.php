@@ -52,6 +52,8 @@ EOT
             (string) $sql
         );
 
+        // Filesystem is used only during logging or collect
+        // pull it from deferred dependencies
         $this->getFilesystem()->appendVarFile(
             $this->getLogFileName(self::CACHED_QUERIES_LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL
@@ -177,6 +179,8 @@ EOT
             $sql
         );
 
+        // Filesystem is used only during logging or collect
+        // pull it from deferred dependencies
         $this->getFilesystem()->appendVarFile(
             $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE),
             trim($logRecord) . PHP_EOL . PHP_EOL
@@ -188,6 +192,8 @@ EOT
      */
     public function clearLogs()
     {
+        // Filesystem is used only during logging or collect
+        // pull it from deferred dependencies
         $this->getFilesystem()->truncateVarFile(
             $this->getLogFileName(self::UNCACHED_QUERIES_LOG_FILE_TEMPLATE)
         );

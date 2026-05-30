@@ -158,11 +158,15 @@ class UrlRequesterService
             $this->configLoader->load('frontend')
         );
 
+        // FlushCachesService is used only during collect
+        // pull it from deferred dependencies
         $this->getFlushCachesService()->execute();
         if (!$isInternalRefresh) {
             $this->internalRefresh(
                 $storeId,
                 $isColdRequest ?
+                    // HomePageUrlProvider is used only during collect
+                    // pull it from deferred dependencies
                     $this->getHomePageUrlProvider()->provide($storeId)
                     : $path,
                 $fullActionName,
@@ -316,6 +320,8 @@ class UrlRequesterService
         $fullActionName,
         $customerId
     ) {
+        // UrlFetcherService is used only during collect
+        // pull it from deferred dependencies
         $this->getUrlFetcherService()->execute(
             $storeId,
             $path,

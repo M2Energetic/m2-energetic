@@ -56,6 +56,9 @@ trait LoggerTrait
     private function createLogDirectory($logFileTemplate)
     {
         $logFileName = $this->getLogFileName($logFileTemplate);
+
+        // Filesystem is used only during logging
+        // pull it from deferred dependencies
         $this->getFilesystem()->createVarDirectory(dirname($logFileName));
     }
 }

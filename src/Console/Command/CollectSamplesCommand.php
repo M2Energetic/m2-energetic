@@ -126,6 +126,8 @@ class CollectSamplesCommand extends Command
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $fullActionName
         );
+        // Filesystem is used only during logging or collect
+        // pull it from deferred dependencies
         $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
 
         $this->handleVariations(
@@ -176,6 +178,8 @@ EOT
                         )
                     );
 
+                    // UrlFetcherService is used only during collect
+                    // pull it from deferred dependencies
                     [
                         'status' => $status,
                         'html_length' => $htmlLength,
