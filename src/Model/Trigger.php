@@ -134,20 +134,20 @@ class Trigger
                 return;
             }
 
-            $uri = $this->getUri();
-            if (!$uri) {
+            $fullUri = $this->getUri();
+            if (!$fullUri) {
                 return;
             }
 
-            if ($this->isRestApiRequest($uri)
-                || $this->isGraphqlRequest($uri)
-                || $this->isBackendRequest($uri)
+            if ($this->isRestApiRequest($fullUri)
+                || $this->isGraphqlRequest($fullUri)
+                || $this->isBackendRequest($fullUri)
             ) {
                 return;
             }
 
             // remove any params from uri
-            $uri = explode('?', $uri)[0];
+            $uri = explode('?', $fullUri)[0];
 
             // 20ms TODO: optimize?
             // we may introduce static map:
@@ -189,7 +189,7 @@ class Trigger
             $this->clearLogs();
 
             $payload = $this->generatePayload(
-                $uri,
+                $fullUri,
                 $store,
                 $website,
                 CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
@@ -385,27 +385,27 @@ SQL
     /**
      * @param int $storeId
      * @param int $currentProductId
-     * @param string $uri
+     * @param string $fullUri
      *
      * @return string
      */
     private function generateSessionId(
         $storeId,
         $currentProductId,
-        $uri
+        $fullUri
     ) {
         $sessionId = $this->energeticSessionIdProvider->provide();
         $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
 
         $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, $storeId);
         $this->energeticRegistry->set(RegistryMetadataInterface::CURRENT_PRODUCT_ID, $currentProductId);
-        $this->energeticRegistry->set(RegistryMetadataInterface::URI, $uri);
+        $this->energeticRegistry->set(RegistryMetadataInterface::URI, $fullUri);
 
         return $sessionId;
     }
 
     /**
-     * @param string $uri
+     * @param string $fullUri
      * @param StoreInterface $store
      * @param WebsiteInterface $website
      * @param string $fullActionName
@@ -414,7 +414,7 @@ SQL
      * @return array
      */
     private function generatePayload(
-        $uri,
+        $fullUri,
         $store,
         $website,
         $fullActionName,
@@ -430,7 +430,9 @@ SQL
         $mysqlConnectionConfig = $connectionsConfig['mysql'];
         $redisConnectionConfig = $connectionsConfig['redis'];
 
-        $phpSessionConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::PHP_SESSION_CONFIG);
+        $phpSessionConfig = $this->energeticConfigProvider->getConfig(
+            ConfigMetadataInterface::PHP_SESSION_CONFIG
+        );
         $saveHandler = $phpSessionConfig['save_handler'];
         $phpSessionPayloadConfig = [
             'save_handler' => $saveHandler,
@@ -461,7 +463,7 @@ SQL
         $energeticSessionId = $this->generateSessionId(
             $storeId,
             $currentProductId,
-            $uri
+            $fullUri
         );
 
         return [

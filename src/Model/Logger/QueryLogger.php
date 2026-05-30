@@ -37,6 +37,7 @@ class QueryLogger
             <<<EOT
 energetic_session_id: %s
 uri: %s
+store_id: %d
 html_block: %s
 trace: %s
 bind: %s
@@ -46,6 +47,7 @@ EOT
             ,
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
+            $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
             $enableBacktrace ? PHP_EOL . $backtrace : '',
             var_export($bind, true),
@@ -152,6 +154,7 @@ EOT
             <<<EOT
 energetic_session_id: %s
 uri: %s
+store_id: %d
 has_request_attributes: %s
 is_energetic_query: %s
 is_energetic_log_query: %s
@@ -165,6 +168,7 @@ EOT
             ,
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
+            $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
             null === $requestAttributes ? 'false' : 'true',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY)
                         ? 'true'

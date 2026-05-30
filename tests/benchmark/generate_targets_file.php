@@ -136,7 +136,10 @@ function fetchProductRequestPaths(
     $connection = $resourceConnection->getConnection();
     $select = $connection->select()
         ->distinct(true)
-        ->from($resourceConnection->getTableName('url_rewrite'), ['request_path'])
+        ->from(
+            $resourceConnection->getTableName('url_rewrite'),
+            ['request_path']
+        )
         ->where('store_id = ?', $storeId)
         ->where('entity_type = ?', 'product')
         ->where('redirect_type = ?', 0)

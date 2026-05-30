@@ -31,12 +31,14 @@ class StatsLogger
             <<<EOT
 energetic_session_id: %s
 uri: %s
+store_id: %d
 stats: %s
 
 EOT
             ,
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
+            $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
             var_export($stats, true)
         );
 

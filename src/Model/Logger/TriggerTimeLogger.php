@@ -35,6 +35,7 @@ class TriggerTimeLogger
             <<<EOT
 energetic_session_id: %s
 uri: %s
+store_id: %d
 time_from_trigger: %s
 cache_id: %s
 cached: %s
@@ -45,6 +46,7 @@ EOT
             ,
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
+            $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
             $tt,
             $cacheId,
             $ttWasCached ? 'YES' : 'NO',
