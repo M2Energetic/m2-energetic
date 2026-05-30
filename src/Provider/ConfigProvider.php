@@ -12,9 +12,14 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Traits\CollectTrait;
 
 class ConfigProvider
 {
+    // used in normal flow - not deferrable
+
+    use CollectTrait;
+
     // mysql
     private const MYSQL_DEFAULT_PORT = 3306;
     private const MYSQL_HOST_KEY = 'db/connection/default/host';
@@ -85,12 +90,12 @@ class ConfigProvider
         DeploymentConfig $deploymentConfig,
         Filesystem $filesystem,
         ProductMetadataInterface $productMetadata,
-        Registry $registry
+        Registry $energeticRegistry
     ) {
         $this->deploymentConfig = $deploymentConfig;
         $this->filesystem = $filesystem;
         $this->productMetadata = $productMetadata;
-        $this->energeticRegistry = $registry;
+        $this->energeticRegistry = $energeticRegistry;
     }
 
     /**
@@ -103,7 +108,7 @@ class ConfigProvider
         if (null === $this->cachedConfig) {
             $mt = microtime(true);
             try {
-                $isCollect = $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
+                $isCollect = $this->isCollect();
 
                 $this->ensureOwnedStatsData();
                 $this->ensureRedis();
@@ -133,6 +138,7 @@ class ConfigProvider
                         $cachedConfig,
                         [
                             ConfigMetadataInterface::MAGENTO_METADATA => $this->getMagentoMetadata(),
+                            ConfigMetadataInterface::MAGE_MODE => $this->getMageMode(),
                             ConfigMetadataInterface::CACHE_TYPES => $this->getCacheTypes(),
                         ]
                     );
@@ -384,6 +390,14 @@ class ConfigProvider
     }
 
     /**
+     * @return string
+     */
+    private function getMageMode()
+    {
+        return $this->getFromDeploymentData('MAGE_MODE');
+    }
+
+    /**
      * @return array
      */
     private function getCacheTypes()
@@ -573,6 +587,7 @@ class ConfigProvider
             ];
         }
 
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
             in_array(
                 $cacheBackend,
@@ -581,6 +596,7 @@ class ConfigProvider
             ),
             'Non-redis cache backend is not supported'
         );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**

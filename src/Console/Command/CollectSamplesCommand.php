@@ -6,9 +6,10 @@ namespace PCODE\M2Energetic\Console\Command;
 
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Model\Filesystem;
+use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Service\UrlFetcherService;
+use PCODE\M2Energetic\Traits\CollectTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,6 +18,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class CollectSamplesCommand extends Command
 {
+    use CollectTrait;
+    use DeferredDependenciesTrait;
+
     private const COMMAND_NAME = 'energetic:collect-samples';
     private const ARGUMENT_FULL_ACTION_NAME = 'full_action_name';
     private const OPTION_STORE_ID = 'store-id';
@@ -24,30 +28,23 @@ class CollectSamplesCommand extends Command
     private const OPTION_CUSTOMER_ID = 'customer-id';
 
     /**
+     * @var EnergeticRegistry
+     */
+    private $energeticRegistry;
+
+    /**
      * @var EnergeticConfigProvider
      */
     private $energeticConfigProvider;
 
-    /**
-     * @var UrlFetcherService
-     */
-    private $urlFetcherService;
-
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
     public function __construct(
+        EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
-        UrlFetcherService $urlFetcherService,
-        Filesystem $filesystem,
         ?string $name = null
     ) {
         parent::__construct($name);
+        $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->urlFetcherService = $urlFetcherService;
-        $this->filesystem = $filesystem;
     }
 
     /**
@@ -95,27 +92,41 @@ class CollectSamplesCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $isEnabled = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED);
-        if (!$isEnabled) {
-            return 0;
-        }
-
         $fullActionName = $input->getArgument(self::ARGUMENT_FULL_ACTION_NAME);
         if (!in_array($fullActionName, CollectMetadataInterface::SUPPORTED_FULL_ACTION_NAMES)) {
             $output->writeln('<error>Unsupported full action name: ' . $fullActionName . '</error>');
-            return 0;
+            return 1;
         }
 
         $storeId = (int) $input->getOption(self::OPTION_STORE_ID);
         $paths = $input->getOption(self::OPTION_PATH);
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
 
+        $this->setIsCollect($fullActionName);
+
+        $isEnabled = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED);
+        if (!$isEnabled) {
+            return 0;
+        }
+
+        $mageMode = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::MAGE_MODE);
+        if ('production' !== $mageMode) {
+            $output->writeln('<error>Only "production" MAGE_MODE is supported (change it in env.php)</error>');
+            return 1;
+        }
+
+        $cacheTypes = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_TYPES);
+        if (1 != $cacheTypes['block_html'] ?? null) {
+            $output->writeln('<error>Only enabled "block_html" cache type is supported (change it in env.php)</error>');
+            return 1;
+        }
+
         $outputDirectory = sprintf(
             '%s/%s',
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $fullActionName
         );
-        $this->filesystem->clearOrCreateVarDirectory($outputDirectory);
+        $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
 
         $this->handleVariations(
             $output,
@@ -151,11 +162,15 @@ class CollectSamplesCommand extends Command
                         sprintf(
                             <<<EOT
 <info>Requesting: %s
-Customer ID: %s
+Store ID: %d
+Full Action Name: %s
+Customer ID: %d
 Is cold request: %s</info>
 EOT
                             ,
                             $requestPath,
+                            $storeId,
+                            $fullActionName,
                             $requestCustomerId ? $requestCustomerId : 'null',
                             $isColdRequest ? 'yes' : 'no'
                         )
@@ -165,7 +180,7 @@ EOT
                         'status' => $status,
                         'html_length' => $htmlLength,
                         'html' => $html,
-                    ] = $this->urlFetcherService->execute(
+                    ] = $this->getUrlFetcherService()->execute(
                         $storeId,
                         $requestPath,
                         $fullActionName,
@@ -180,6 +195,9 @@ EOT
                     }
                     $output->writeln('<info>Response status:</info> ' . $status);
                     $output->writeln('<info>Response length:</info> ' . $htmlLength);
+                    if (200 != $status) {
+                        $output->writeln('<error>Expected status 200 - sample not collected</error>');
+                    }
                     $output->writeln('');
                 }
             }

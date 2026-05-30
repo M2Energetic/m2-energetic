@@ -18,12 +18,16 @@ use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
 use Psr\Log\LoggerInterface;
 
 class Trigger
 {
+    // used in normal flow - not deferrable
+
+    use CollectTrait;
     use DeferredDependenciesTrait;
     use StatsTrait;
 
@@ -85,8 +89,8 @@ class Trigger
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         RemoteAddress $remoteAddress,
-        ConfigProvider $configProvider,
-        Registry $registry,
+        ConfigProvider $energeticConfigProvider,
+        Registry $energeticRegistry,
         SessionIdProvider $sessionIdProvider,
         // TODO: duplicate and use in scheduler, remove from here
         IsColdRequestProvider $isColdRequestProvider,
@@ -97,8 +101,8 @@ class Trigger
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
         $this->remoteAddress = $remoteAddress;
-        $this->energeticConfigProvider = $configProvider;
-        $this->energeticRegistry = $registry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->energeticRegistry = $energeticRegistry;
         $this->energeticSessionIdProvider = $sessionIdProvider;
         // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
@@ -125,7 +129,7 @@ class Trigger
         }
         try {
             if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)
-                || $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+                || $this->isCollect()
             ) {
                 return;
             }
@@ -149,7 +153,7 @@ class Trigger
             // we may introduce static map:
             // host => [storeId, websiteId] in configuration
             //
-            // But storeManager->getStore() is executed
+            // But storeManager->getStore() will be executed
             // either in our code or in core code, so there
             // might not be any performance gain
             //
@@ -295,7 +299,7 @@ SQL
                 // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
                 ,
                 [
-                    '{url_rewrite_table}' => $connection->getTableName('url_rewrite'),
+                    '{url_rewrite_table}' => $this->resourceConnection->getTableName('url_rewrite'),
                 ]
             );
             $row = $connection->fetchRow(
@@ -338,7 +342,7 @@ SQL
                 // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
                 ,
                 [
-                    '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
+                    '{catalog_product_entity_table}' => $this->resourceConnection->getTableName('catalog_product_entity'),
                 ]
             );
 
@@ -420,7 +424,9 @@ SQL
         $isColdRequest = $this->isColdRequestProvider->provide($currentProductId);
 
         // TODO: cache ->energeticConfigProvider->getConfig() in redis?
-        $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
+        $connectionsConfig = $this->energeticConfigProvider->getConfig(
+            ConfigMetadataInterface::CONNECTIONS_CONFIG
+        );
         $mysqlConnectionConfig = $connectionsConfig['mysql'];
         $redisConnectionConfig = $connectionsConfig['redis'];
 

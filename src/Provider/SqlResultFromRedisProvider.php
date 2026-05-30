@@ -15,6 +15,8 @@ use PCODE\M2Energetic\Service\RedisDataService;
 
 class SqlResultFromRedisProvider
 {
+    // used in normal flow - not deferrable
+
     use StatsTrait;
 
     public const NO_MORE_DATA_KEY = '__no_more_data__';
@@ -53,12 +55,12 @@ class SqlResultFromRedisProvider
     private $versionEmptyLoadCount = 0;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         RedisDataService $redisDataService
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->redisDataService = $redisDataService;
     }
 

@@ -23,11 +23,11 @@ class RenderNonCachedHtmlBlockPlugin
     private $energeticConfigProvider;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
     }
 
     /**

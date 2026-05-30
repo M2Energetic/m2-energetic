@@ -6,13 +6,15 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class CurrentProductProvider
 {
     use DeferredAssertTrait;
+    use DeferredDependenciesTrait;
 
     private const ENTITY_TYPE_ID_PRODUCT = 4;
 
@@ -20,21 +22,6 @@ class CurrentProductProvider
      * @var ResourceConnection
      */
     private $resourceConnection;
-
-    /**
-     * @var SystemEntitiesProvider
-     */
-    private $systemEntitiesProvider;
-
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
 
     /**
      * @var Util
@@ -48,15 +35,13 @@ class CurrentProductProvider
 
     public function __construct(
         ResourceConnection $resourceConnection,
-        SystemEntitiesProvider $systemEntitiesProvider,
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
-        $this->systemEntitiesProvider = $systemEntitiesProvider;
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticUtil = $energeticUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
@@ -131,7 +116,7 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{catalog_product_entity_table}' => $connection->getTableName('catalog_product_entity'),
+                '{catalog_product_entity_table}' => $this->resourceConnection->getTableName('catalog_product_entity'),
                 '{entity_id}' => $productId,
             ]
         );
@@ -169,8 +154,8 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{eav_entity_attribute_table}' => $connection->getTableName('eav_entity_attribute'),
-                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
+                '{eav_entity_attribute_table}' => $this->resourceConnection->getTableName('eav_entity_attribute'),
+                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
                 '{attribute_set_id}' => $attributeSetId,
                 '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
             ]
@@ -254,12 +239,12 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{eav_entity_attribute_table}' => $connection->getTableName('eav_entity_attribute'),
-                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
-                '{catalog_eav_attribute_table}' => $connection->getTableName('catalog_eav_attribute'),
-                '{catalog_product_entity_int_table}' => $connection->getTableName('catalog_product_entity_int'),
-                '{catalog_product_entity_text_table}' => $connection->getTableName('catalog_product_entity_text'),
-                '{catalog_product_entity_varchar_table}' => $connection->getTableName('catalog_product_entity_varchar'),
+                '{eav_entity_attribute_table}' => $this->resourceConnection->getTableName('eav_entity_attribute'),
+                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
+                '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
+                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName('catalog_product_entity_int'),
+                '{catalog_product_entity_text_table}' => $this->resourceConnection->getTableName('catalog_product_entity_text'),
+                '{catalog_product_entity_varchar_table}' => $this->resourceConnection->getTableName('catalog_product_entity_varchar'),
                 '{store_id}' => $storeId,
                 '{entity_id}' => $productId,
                 '{attribute_set_id}' => $attributeSetId,
@@ -297,7 +282,7 @@ SQL
     ) {
         $connection = $this->resourceConnection->getConnection();
 
-        $systemEntities = $this->systemEntitiesProvider->provide($storeId);
+        $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
         $sql = strtr(
             // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
             <<<SQL
@@ -310,7 +295,7 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{catalog_product_entity_int_table}' => $connection->getTableName('catalog_product_entity_int'),
+                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName('catalog_product_entity_int'),
                 '{store_id}' => $storeId,
                 '{attribute_id}' => $systemEntities['attributes']['product'][$attributeCode],
                 '{entity_id}' => $productId,
@@ -342,7 +327,7 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{catalog_category_product_table}' => $connection->getTableName('catalog_category_product'),
+                '{catalog_category_product_table}' => $this->resourceConnection->getTableName('catalog_category_product'),
                 '{product_id}' => $productId,
             ]
         );
@@ -368,7 +353,7 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{catalog_category_entity_table}' => $connection->getTableName('catalog_category_entity'),
+                '{catalog_category_entity_table}' => $this->resourceConnection->getTableName('catalog_category_entity'),
             ]
         );
         $sql = $connection->quoteInto(
@@ -379,7 +364,7 @@ SQL
             $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
         );
 
-        $systemEntities = $this->systemEntitiesProvider->provide($storeId);
+        $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
         $rootCategoryId = $systemEntities['root_category_id'];
 
         $result = [];

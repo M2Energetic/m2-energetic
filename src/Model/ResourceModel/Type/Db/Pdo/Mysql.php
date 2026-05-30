@@ -9,6 +9,8 @@ use PCODE\M2Energetic\Model\DB\Adapter\Pdo\Mysql as MysqlAdapter;
 
 class Mysql extends CoreMysql
 {
+    // used in normal flow - not deferrable
+
     /**
      * @return string
      */

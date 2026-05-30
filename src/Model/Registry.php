@@ -6,6 +6,8 @@ namespace PCODE\M2Energetic\Model;
 
 class Registry
 {
+    // used in normal flow - not deferrable
+
     /**
      * @var array
      */

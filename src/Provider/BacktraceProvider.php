@@ -13,27 +13,19 @@ class BacktraceProvider
 {
     use DeferredAssertTrait;
 
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
     public function __construct(
-        ConfigProvider $configProvider,
-        Registry $registry
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->energeticConfigProvider = $configProvider;
-        $this->energeticRegistry = $registry;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
 
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
             $this->isLogging() || $this->isCollect(),
             'Should only be used when logging or collect'
         );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**

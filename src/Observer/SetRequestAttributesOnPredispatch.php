@@ -11,6 +11,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
@@ -18,19 +19,10 @@ use PCODE\M2Energetic\Provider\SessionIdProvider;
 
 class SetRequestAttributesOnPredispatch implements ObserverInterface
 {
+    use CollectTrait;
     use DeferredDependenciesTrait;
 
     private const FORWARD_MARK = '__';
-
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
 
     /**
      * @var StoreManagerInterface
@@ -43,19 +35,29 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     private $localeResolver;
 
     /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
+    /**
      * @var SessionIdProvider
      */
     private $energeticSessionIdProvider;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
         StoreManagerInterface $storeManager,
         LocaleResolver $localeResolver,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         SessionIdProvider $sessionIdProvider
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->storeManager = $storeManager;
         $this->localeResolver = $localeResolver;
         $this->energeticSessionIdProvider = $sessionIdProvider;
@@ -86,7 +88,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             return;
         }
 
-        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if ($this->isCollect()) {
             if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_INTERNAL_REFRESH)) {
                 $this->setRequestAttributesForCollect(
                     $request,

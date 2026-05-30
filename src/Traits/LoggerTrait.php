@@ -14,16 +14,6 @@ trait LoggerTrait
     use DeferredAssertTrait;
     use DeferredDependenciesTrait;
 
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
     public function __construct(
         ConfigProvider $configProvider,
         Registry $energeticRegistry
@@ -31,10 +21,12 @@ trait LoggerTrait
         $this->energeticConfigProvider = $configProvider;
         $this->energeticRegistry = $energeticRegistry;
 
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
             $this->isLogging(),
             'Should only be used when logging'
         );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**

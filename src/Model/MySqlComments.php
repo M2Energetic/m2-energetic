@@ -6,6 +6,8 @@ namespace PCODE\M2Energetic\Model;
 
 class MySqlComments
 {
+    // used in normal flow - not deferrable
+
     public function stripComments(
         string $sql,
         bool $no_backslash_escapes = false

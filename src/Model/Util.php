@@ -6,6 +6,8 @@ namespace PCODE\M2Energetic\Model;
 
 class Util
 {
+    // used in normal flow - not deferrable
+
     /**
      * @param object|string $classOrObject
      * @param string $methodName

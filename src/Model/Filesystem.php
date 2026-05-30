@@ -7,18 +7,34 @@ namespace PCODE\M2Energetic\Model;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem as CoreFilesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 class Filesystem
 {
+    use DeferredAssertTrait;
+
     /**
      * @var CoreFilesystem
      */
-    private $filesystem;
+    private $coreFilesystem;
 
     public function __construct(
-        CoreFilesystem $filesystem
+        CoreFilesystem $coreFilesystem,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->filesystem = $filesystem;
+        $this->coreFilesystem = $coreFilesystem;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
+
+        // phpcs:disable Magento2.Security.InsecureFunction.Found
+        assert(
+            $this->isLogging() || $this->isCollect(),
+            'Should only be used when logging or collect'
+        );
+        // phpcs:enable Magento2.Security.InsecureFunction.Found
     }
 
     /**
@@ -103,6 +119,6 @@ class Filesystem
      */
     private function getVarDirectory()
     {
-        return $this->filesystem->getDirectoryWrite(DirectoryList::VAR_DIR);
+        return $this->coreFilesystem->getDirectoryWrite(DirectoryList::VAR_DIR);
     }
 }

@@ -28,5 +28,6 @@ interface ConfigMetadataInterface
     public const IS_LOG_PER_SESSION = 'is_log_per_session';
     public const BACKEND_FRONT_NAME = 'backend_front_name';
     public const MAGENTO_METADATA = 'magento_metadata';
+    public const MAGE_MODE = 'mage_mode';
     public const CACHE_TYPES = 'cache_types';
 }

@@ -9,12 +9,14 @@ use Magento\Framework\Event\ObserverInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 
 class DumpStatsBeforeSendResponse implements ObserverInterface
 {
+    use CollectTrait;
     use DeferredDependenciesTrait;
 
     /**
@@ -28,11 +30,11 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
     private $energeticConfigProvider;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
     }
 
     /**
@@ -46,7 +48,7 @@ class DumpStatsBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if ($this->isCollect()) {
             return;
         }
 

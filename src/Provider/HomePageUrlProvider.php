@@ -8,18 +8,35 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 class HomePageUrlProvider
 {
+    use DeferredAssertTrait;
+
     /**
      * @var StoreManagerInterface
      */
     private $storeManager;
 
     public function __construct(
-        StoreManagerInterface $storeManager
+        StoreManagerInterface $storeManager,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->storeManager = $storeManager;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
+
+        if (PHP_SAPI !== 'cli') {
+            // phpcs:disable Magento2.Security.InsecureFunction.Found
+            assert(
+                $this->isCollect(),
+                'Should only be used when collect'
+            );
+            // phpcs:enable Magento2.Security.InsecureFunction.Found
+        }
     }
 
     /**

@@ -13,26 +13,16 @@ class SystemConfigProvider
     use DeferredAssertTrait;
 
     /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
      * @var array|null
      */
     private $cache = null;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -48,9 +38,18 @@ class SystemConfigProvider
     public function provide()
     {
         if (null === $this->cache) {
+            $connectionsConfig = $this->energeticConfigProvider->getConfig(
+                ConfigMetadataInterface::CONNECTIONS_CONFIG
+            );
+            $mysqlConnectionConfig = $connectionsConfig['mysql'];
+
             $this->cache = [
                 'magento_metadata' => $this->energeticConfigProvider->getConfig(
                     ConfigMetadataInterface::MAGENTO_METADATA
+                ),
+                'table_prefix' => $mysqlConnectionConfig['table_prefix'],
+                'mage_mode' => $this->energeticConfigProvider->getConfig(
+                    ConfigMetadataInterface::MAGE_MODE
                 ),
                 'cache_types' => $this->energeticConfigProvider->getConfig(
                     ConfigMetadataInterface::CACHE_TYPES

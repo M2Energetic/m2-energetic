@@ -35,16 +35,6 @@ class SystemEntitiesProvider
     private $resourceConnection;
 
     /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
      * @var Util
      */
     private $energeticUtil;
@@ -56,13 +46,13 @@ class SystemEntitiesProvider
 
     public function __construct(
         ResourceConnection $resourceConnection,
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticUtil = $energeticUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
@@ -102,7 +92,7 @@ SQL
                             ', ',
                             [self::ENTITY_TYPE_ID_CATEGORY, self::ENTITY_TYPE_ID_PRODUCT]
                         ),
-                        '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
+                        '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
                     ]
                 );
                 $sql = $connection->quoteInto(
@@ -186,8 +176,8 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{eav_attribute_table}' => $connection->getTableName('eav_attribute'),
-                '{catalog_eav_attribute_table}' => $connection->getTableName('catalog_eav_attribute'),
+                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
+                '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
                 '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
                 '{exclude_clause}' => $excludeAttributeCode ? "AND ea.attribute_code <> '$excludeAttributeCode'" : '',
             ]
@@ -230,8 +220,8 @@ SQL
             // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
             ,
             [
-                '{store_table}' => $connection->getTableName('store'),
-                '{store_group_table}' => $connection->getTableName('store_group'),
+                '{store_table}' => $this->resourceConnection->getTableName('store'),
+                '{store_group_table}' => $this->resourceConnection->getTableName('store_group'),
                 '{store_id}' => $storeId,
             ]
         );

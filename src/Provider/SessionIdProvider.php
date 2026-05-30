@@ -6,6 +6,8 @@ namespace PCODE\M2Energetic\Provider;
 
 class SessionIdProvider
 {
+    // used in normal flow - not deferrable
+
     /**
      * Generate session ID (16 random chars from [0-9a-f] range)
      *

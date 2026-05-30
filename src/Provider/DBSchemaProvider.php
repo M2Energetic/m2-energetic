@@ -17,24 +17,14 @@ class DBSchemaProvider
      */
     private $resourceConnection;
 
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
     public function __construct(
         ResourceConnection $resourceConnection,
-        Registry $registry,
-        ConfigProvider $configProvider
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->resourceConnection = $resourceConnection;
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(

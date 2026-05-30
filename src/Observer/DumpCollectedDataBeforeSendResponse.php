@@ -13,12 +13,14 @@ use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
 use Symfony\Component\Yaml\Yaml;
 
 class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 {
+    use CollectTrait;
     use DeferredDependenciesTrait;
     use StatsTrait;
 
@@ -38,12 +40,12 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
     private $energeticUtil;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         Util $energeticUtil
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticUtil = $energeticUtil;
     }
 
@@ -58,7 +60,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             return;
         }
 
-        if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if (!$this->isCollect()) {
             return;
         }
 
@@ -127,11 +129,11 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 
         $yamlDumpArgs = [
             [
-                'request_attributes' => $requestAttributes,
-
                 // SystemConfigProvider is used only during collect
                 // pull it from deferred dependencies
                 'system_config' => $this->getSystemConfigProvider()->provide(),
+
+                'request_attributes' => $requestAttributes,
 
                 // SystemEntitiesProvider is used only during collect or logging
                 // pull it from deferred dependencies

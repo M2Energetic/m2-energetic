@@ -24,14 +24,15 @@ use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider as EnergeticSessionIdProvider;
-use PCODE\M2Energetic\Service\FlushCachesService;
-use PCODE\M2Energetic\Service\UrlFetcherService;
 use PCODE\M2Energetic\Traits\StatsTrait;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class UrlRequesterService
 {
+    use DeferredAssertTrait;
+    use DeferredDependenciesTrait;
     use StatsTrait;
 
     private const SERVER_IP = '99.99.99.1';
@@ -81,34 +82,9 @@ class UrlRequesterService
     private $eventManager;
 
     /**
-     * @var EnergeticRegistry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var EnergeticConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
      * @var EnergeticSessionIdProvider
      */
     private $energeticSessionIdProvider;
-
-    /**
-     * @var HomePageUrlProvider
-     */
-    private $homePageUrlProvider;
-
-    /**
-     * @var FlushCachesService
-     */
-    private $flushCachesService;
-
-    /**
-     * @var UrlFetcherService
-     */
-    private $urlFetcherService;
 
     public function __construct(
         State $appState,
@@ -121,10 +97,7 @@ class UrlRequesterService
         Manager $eventManager,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
-        EnergeticSessionIdProvider $energeticSessionIdProvider,
-        HomePageUrlProvider $homePageUrlProvider,
-        FlushCachesService $flushCachesService,
-        UrlFetcherService $urlFetcherService
+        EnergeticSessionIdProvider $energeticSessionIdProvider
     ) {
         $this->appState = $appState;
         $this->frontController = $frontController;
@@ -137,9 +110,15 @@ class UrlRequesterService
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSessionIdProvider = $energeticSessionIdProvider;
-        $this->homePageUrlProvider = $homePageUrlProvider;
-        $this->flushCachesService = $flushCachesService;
-        $this->urlFetcherService = $urlFetcherService;
+
+        if (PHP_SAPI !== 'cli') {
+            // phpcs:disable Magento2.Security.InsecureFunction.Found
+            assert(
+                $this->isCollect(),
+                'Should only be used when collect'
+            );
+            // phpcs:enable Magento2.Security.InsecureFunction.Found
+        }
     }
 
     /**
@@ -179,12 +158,12 @@ class UrlRequesterService
             $this->configLoader->load('frontend')
         );
 
-        $this->flushCachesService->execute();
+        $this->getFlushCachesService()->execute();
         if (!$isInternalRefresh) {
             $this->internalRefresh(
                 $storeId,
                 $isColdRequest ?
-                    $this->homePageUrlProvider->provide($storeId)
+                    $this->getHomePageUrlProvider()->provide($storeId)
                     : $path,
                 $fullActionName,
                 $customerId
@@ -295,23 +274,6 @@ class UrlRequesterService
     }
 
     /**
-     * @param string $fullActionName
-     *
-     * @return void
-     */
-    private function setIsCollect($fullActionName)
-    {
-        $this->energeticRegistry->set(
-            RegistryMetadataInterface::IS_COLLECT,
-            true
-        );
-        $this->energeticRegistry->set(
-            RegistryMetadataInterface::COLLECT_FULL_ACTION_NAME,
-            $fullActionName
-        );
-    }
-
-    /**
      * @return void
      */
     private function setEnergeticSessionId()
@@ -354,7 +316,7 @@ class UrlRequesterService
         $fullActionName,
         $customerId
     ) {
-        $this->urlFetcherService->execute(
+        $this->getUrlFetcherService()->execute(
             $storeId,
             $path,
             $fullActionName,

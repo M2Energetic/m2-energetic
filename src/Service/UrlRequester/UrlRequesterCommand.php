@@ -11,9 +11,12 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class UrlRequesterCommand extends Command
 {
+    use DeferredDependenciesTrait;
+
     public const COMMAND_NAME = 'energetic:url-requester';
     private const ARG_STORE_ID = 'store_id';
     private const ARG_PATH = 'path';
@@ -23,17 +26,10 @@ class UrlRequesterCommand extends Command
     public const OPTION_INTERNAL_REFRESH = 'internal-refresh';
     private const INDEX_PHP_PREFIX = '/index.php';
 
-    /**
-     * @var UrlRequesterService
-     */
-    private $urlRequesterService;
-
     public function __construct(
-        UrlRequesterService $urlRequesterService,
         ?string $name = null
     ) {
         parent::__construct($name);
-        $this->urlRequesterService = $urlRequesterService;
     }
 
     /**
@@ -99,7 +95,7 @@ class UrlRequesterCommand extends Command
             $path = substr($path, strlen(self::INDEX_PHP_PREFIX));
         }
 
-        $result = $this->urlRequesterService->execute(
+        $result = $this->getUrlRequesterService()->execute(
             $storeId,
             $path,
             $fullActionName,

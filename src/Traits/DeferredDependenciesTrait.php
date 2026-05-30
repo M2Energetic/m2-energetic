@@ -14,10 +14,15 @@ use PCODE\M2Energetic\Provider\BacktraceProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\DBSchemaProvider;
+use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
+use PCODE\M2Energetic\Service\FlushCachesService;
+use PCODE\M2Energetic\Service\ProcessCreatorService;
+use PCODE\M2Energetic\Service\UrlFetcherService;
+use PCODE\M2Energetic\Service\UrlRequester\UrlRequesterService;
 
 trait DeferredDependenciesTrait
 {
@@ -86,6 +91,31 @@ trait DeferredDependenciesTrait
      * @var Filesystem
      */
     private $filesystem;
+
+    /**
+     * @var HomePageUrlProvider
+     */
+    private $homePageUrlProvider;
+
+    /**
+     * @var UrlRequesterService
+     */
+    private $urlRequesterService;
+
+    /**
+     * @var UrlFetcherService
+     */
+    private $urlFetcherService;
+
+    /**
+     * @var ProcessCreatorService
+     */
+    private $processCreatorService;
+
+    /**
+     * @var FlushCachesService
+     */
+    private $flushCachesService;
 
     /**
      * @return QueryLogger
@@ -255,5 +285,70 @@ trait DeferredDependenciesTrait
         }
 
         return $this->filesystem;
+    }
+
+    /**
+     * @return HomePageUrlProvider
+     */
+    private function getHomePageUrlProvider()
+    {
+        if (null === $this->homePageUrlProvider) {
+            $this->homePageUrlProvider = ObjectManager::getInstance()
+                ->get(HomePageUrlProvider::class);
+        }
+
+        return $this->homePageUrlProvider;
+    }
+
+    /**
+     * @return UrlRequesterService
+     */
+    private function getUrlRequesterService()
+    {
+        if (null === $this->urlRequesterService) {
+            $this->urlRequesterService = ObjectManager::getInstance()
+                ->get(UrlRequesterService::class);
+        }
+
+        return $this->urlRequesterService;
+    }
+
+    /**
+     * @return UrlFetcherService
+     */
+    private function getUrlFetcherService()
+    {
+        if (null === $this->urlFetcherService) {
+            $this->urlFetcherService = ObjectManager::getInstance()
+                ->get(UrlFetcherService::class);
+        }
+
+        return $this->urlFetcherService;
+    }
+
+    /**
+     * @return ProcessCreatorService
+     */
+    private function getProcessCreatorService()
+    {
+        if (null === $this->processCreatorService) {
+            $this->processCreatorService = ObjectManager::getInstance()
+                ->get(ProcessCreatorService::class);
+        }
+
+        return $this->processCreatorService;
+    }
+
+    /**
+     * @return FlushCachesService
+     */
+    private function getFlushCachesService()
+    {
+        if (null === $this->flushCachesService) {
+            $this->flushCachesService = ObjectManager::getInstance()
+                ->get(FlushCachesService::class);
+        }
+
+        return $this->flushCachesService;
     }
 }

@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Service;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCommand;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class UrlFetcherService
 {
+    use DeferredAssertTrait;
+    use DeferredDependenciesTrait;
+
     private const PROCESS_TIMEOUT = 120;
 
     /**
@@ -23,10 +30,21 @@ class UrlFetcherService
 
     public function __construct(
         DirectoryList $directoryList,
-        ProcessCreatorService $processCreatorService
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->directoryList = $directoryList;
-        $this->processCreatorService = $processCreatorService;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
+
+        if (PHP_SAPI !== 'cli') {
+            // phpcs:disable Magento2.Security.InsecureFunction.Found
+            assert(
+                $this->isCollect(),
+                'Should only be used when collect'
+            );
+            // phpcs:enable Magento2.Security.InsecureFunction.Found
+        }
     }
 
     /**
@@ -70,7 +88,7 @@ class UrlFetcherService
             $command[] = '--' . UrlRequesterCommand::OPTION_INTERNAL_REFRESH;
         }
 
-        $process = $this->processCreatorService->execute($command, $magentoRoot);
+        $process = $this->getProcessCreatorService()->execute($command, $magentoRoot);
         $process->setTimeout($processTimeout);
 
         $exitCode = $process->run();

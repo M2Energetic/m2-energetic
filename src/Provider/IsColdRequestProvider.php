@@ -19,24 +19,14 @@ class IsColdRequestProvider
      */
     private $cacheFrontendPool;
 
-    /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
     public function __construct(
         CacheFrontendPool $cacheFrontendPool,
-        Registry $registry,
-        ConfigProvider $configProvider
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->cacheFrontendPool = $cacheFrontendPool;
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
 
         // TODO: reenable when IsColdRequestProvider is removed
         // from Trigger (as a dependency)

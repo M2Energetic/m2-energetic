@@ -6,24 +6,22 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Model\DB\Adapter\Pdo;
 
-// use Magento\Framework\App\State as AppState;
 use Magento\Framework\DB\Adapter\Pdo\Mysql as CoreMysql;
 use Magento\Framework\DB\LoggerInterface;
 use Magento\Framework\DB\SelectFactory;
 use Magento\Framework\Serialize\SerializerInterface;
 use Magento\Framework\Stdlib\DateTime;
 use Magento\Framework\Stdlib\StringUtils;
-// use Magento\Framework\Exception\LocalizedException;
-// use PCODE\M2Energetic\Api\CacheMetadataInterface;
+// use Magento\Framework\Exception\LocalizedException; // TODO: remove
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
-// use PCODE\M2Energetic\Model\LightSQLParser;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider as EnergeticSqlCacheIdProvider;
 use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider as EnergeticSqlResultFromRedisProvider;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
 use Zend_Db_Select;
@@ -33,12 +31,13 @@ use Zend_Db_Select;
  */
 class Mysql extends CoreMysql
 {
+    // used in normal flow - not deferrable
+
+    use CollectTrait;
     use DeferredDependenciesTrait;
     use StatsTrait;
 
     // private const AREA_FRONTEND = 'frontend'; // TODO: remove
-
-    // private const CLEAN_CACHE_BY_TAG = 0; // TODO: remove
 
     private const CACHED_FALSE_MARKER = '__CACHED_FALSE__';
 
@@ -231,7 +230,7 @@ class Mysql extends CoreMysql
                     && !$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)
                 )
             )
-            && !$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+            && !$this->isCollect()
         ) {
             return $this->fetchFromDbByResultType(
                 $resultType,
@@ -241,7 +240,7 @@ class Mysql extends CoreMysql
             );
         }
 
-        // TODO: remove me
+        // TODO: remove
         // try {
         //     $areaCode = $this->getAppState()->getAreaCode();
         // } catch (LocalizedException $e) {
@@ -263,7 +262,7 @@ class Mysql extends CoreMysql
         //     );
         // }
 
-        if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)) {
+        if ($this->isCollect()) {
             $result = $this->fetchFromDbByResultType(
                 $resultType,
                 $sql,
@@ -313,8 +312,17 @@ class Mysql extends CoreMysql
 
             if ($shouldDoStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+
+                if (!isset($stats[StatsMetadataInterface::ENERGETIC])) {
+                    $stats[StatsMetadataInterface::ENERGETIC] = 0;
+                }
                 $stats[StatsMetadataInterface::ENERGETIC] += microtime(true) - $mt;
+
+                if (!isset($stats[StatsMetadataInterface::ENERGETIC_COUNT])) {
+                    $stats[StatsMetadataInterface::ENERGETIC_COUNT] = 0;
+                }
                 $stats[StatsMetadataInterface::ENERGETIC_COUNT] += 1;
+
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
 
@@ -387,7 +395,7 @@ class Mysql extends CoreMysql
         $shouldDoStats = $this->shouldDoStats();
 
         if ($shouldDoStats) {
-            if ($this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+            if ($this->isCollect()
                 // during collect we do stats of sql_cache_id only from
                 // the moment we have captured request attributes
                 && $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
@@ -408,14 +416,23 @@ class Mysql extends CoreMysql
             return parent::$resultType($sql, $bind, $fetchMode);
         } finally {
             if ($shouldDoStats) {
-                if (!$this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT)
+                if (!$this->isCollect()
                     // during collect we count queries only from
                     // the moment we have captured request attributes
                     || $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
                 ) {
                     $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+
+                    if (!isset($stats[StatsMetadataInterface::QUERY])) {
+                        $stats[StatsMetadataInterface::QUERY] = 0;
+                    }
                     $stats[StatsMetadataInterface::QUERY] += microtime(true) - $mt;
+
+                    if (!isset($stats[StatsMetadataInterface::QUERY_COUNT])) {
+                        $stats[StatsMetadataInterface::QUERY_COUNT] = 0;
+                    }
                     $stats[StatsMetadataInterface::QUERY_COUNT] += 1;
+
                     $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
                 }
             }
@@ -531,32 +548,6 @@ class Mysql extends CoreMysql
         return parent::delete($table, $where);
     }
 
-    // TODO: remove
-    // /**
-    //  * @param string|Zend_Db_Select $sql
-    //  * @return string[]
-    //  */
-    // private function getSqlTables($sql)
-    // {
-    //     if ($sql instanceof Zend_Db_Select) {
-    //         /** @var string|Zend_Db_Expr $sql */
-    //         $sql = $sql->assemble();
-    //         if ($sql instanceof Zend_Db_Expr) {
-    //             $sql = (string) $sql;
-    //         }
-    //     }
-
-    //     $sql = (string) $sql;
-
-    //     $sqlParser = $this->getSqlParser();
-    //     $sqlParser->setQuery($sql);
-
-    //     return array_merge(
-    //         $sqlParser->getAllTables(),
-    //         $sqlParser->getJoinTables()
-    //     );
-    // }
-
     /**
      * @param string|\Zend_Db_Expr $table
      *
@@ -569,17 +560,4 @@ class Mysql extends CoreMysql
         $data[] = (string) $table;
         $this->energeticRegistry->set($registryKey, array_unique($data));
     }
-
-    // TODO: remove
-    // /**
-    //  * @return LightSQLParser
-    //  */
-    // private function getSqlParser()
-    // {
-    //     if (null === $this->sqlParser) {
-    //         $this->sqlParser = new LightSQLParser();
-    //     }
-
-    //     return $this->sqlParser;
-    // }
 }

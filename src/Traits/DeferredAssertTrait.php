@@ -6,9 +6,23 @@ namespace PCODE\M2Energetic\Traits;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 
 trait DeferredAssertTrait
 {
+    use CollectTrait;
+
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
     /**
      * @return bool
      */
@@ -27,13 +41,5 @@ trait DeferredAssertTrait
         }
 
         return false;
-    }
-
-    /**
-     * @return bool
-     */
-    private function isCollect()
-    {
-        return $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
     }
 }

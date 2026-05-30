@@ -16,28 +16,18 @@ class CurrentCustomerProvider
     use DeferredAssertTrait;
 
     /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
      * @var CustomerSession
      */
     private $customerSession;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
-        CustomerSession $customerSession
+        CustomerSession $customerSession,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
         $this->customerSession = $customerSession;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(

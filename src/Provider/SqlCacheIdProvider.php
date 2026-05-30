@@ -19,6 +19,8 @@ use Zend_Db_Select;
 
 class SqlCacheIdProvider
 {
+    // used in normal flow - not deferrable
+
     use SqlTrait;
     use StatsTrait;
 
@@ -73,13 +75,13 @@ class SqlCacheIdProvider
     private $logger;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         MySqlComments $mySqlComments,
         LoggerInterface $logger
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->mySqlComments = $mySqlComments;
         $this->logger = $logger;
     }

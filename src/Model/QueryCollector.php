@@ -27,27 +27,17 @@ class QueryCollector
     private const HTML_PLACEHOLDER = '__HTML__';
 
     /**
-     * @var Registry
-     */
-    private $energeticRegistry;
-
-    /**
-     * @var ConfigProvider
-     */
-    private $energeticConfigProvider;
-
-    /**
      * @var MySqlComments
      */
     private $mySqlComments;
 
     public function __construct(
-        Registry $registry,
-        ConfigProvider $configProvider,
+        Registry $energeticRegistry,
+        ConfigProvider $energeticConfigProvider,
         MySqlComments $mySqlComments
     ) {
-        $this->energeticRegistry = $registry;
-        $this->energeticConfigProvider = $configProvider;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->mySqlComments = $mySqlComments;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
