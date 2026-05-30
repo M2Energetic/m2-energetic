@@ -26,6 +26,8 @@ class CollectSamplesCommand extends Command
     private const OPTION_STORE_ID = 'store-id';
     private const OPTION_PATH = 'path';
     private const OPTION_CUSTOMER_ID = 'customer-id';
+    private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
+    private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
 
     /**
      * @var EnergeticRegistry
@@ -82,6 +84,18 @@ class CollectSamplesCommand extends Command
             InputOption::VALUE_REQUIRED,
             'Customer ID to emulate as logged in before dispatching the frontend request'
         );
+        $this->addOption(
+            self::OPTION_EXCLUDE_COLD_VARIATION,
+            null,
+            InputOption::VALUE_NONE,
+            'Exclude cold variation'
+        );
+        $this->addOption(
+            self::OPTION_EXCLUDE_GUEST_VARIATION,
+            null,
+            InputOption::VALUE_NONE,
+            'Exclude guest variation'
+        );
     }
 
     /**
@@ -101,6 +115,15 @@ class CollectSamplesCommand extends Command
         $storeId = (int) $input->getOption(self::OPTION_STORE_ID);
         $paths = $input->getOption(self::OPTION_PATH);
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
+        $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
+        $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
+
+        if ($excludeGuestVariation
+            && null === $customerId
+        ) {
+            $output->writeln('<error>Guest variation cannot be excluded without customer ID</error>');
+            return 1;
+        }
 
         $this->setIsCollect($fullActionName);
 
@@ -135,7 +158,9 @@ class CollectSamplesCommand extends Command
             $storeId,
             $fullActionName,
             $paths,
-            $customerId
+            $customerId,
+            $excludeColdVariation,
+            $excludeGuestVariation
         );
 
         return 0;
@@ -147,6 +172,8 @@ class CollectSamplesCommand extends Command
      * @param string $fullActionName
      * @param array $paths
      * @param int|null $customerId
+     * @param bool $excludeColdVariation
+     * @param bool $excludeGuestVariation
      *
      * @return void
      */
@@ -155,11 +182,13 @@ class CollectSamplesCommand extends Command
         $storeId,
         $fullActionName,
         $paths,
-        $customerId
+        $customerId,
+        $excludeColdVariation,
+        $excludeGuestVariation
     ) {
         foreach ($paths as $requestPath) {
-            foreach (array_unique([null, $customerId]) as $requestCustomerId) {
-                foreach ([true, false] as $isColdRequest) {
+            foreach (array_unique($excludeGuestVariation ? [$customerId] : [null, $customerId]) as $requestCustomerId) {
+                foreach ($excludeColdVariation ? [false] : [true, false] as $isColdRequest) {
                     $output->writeln(
                         sprintf(
                             <<<EOT
