@@ -48,6 +48,7 @@ class ConfigProvider
     private const TRIGGER_DEFAULT_PORT = 9444;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
     private const DEFAULT_SCHEDULE_NAME = 'default_luma';
+    private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
 
     // stats keys, that are owned by this config provider
     private const OWNED_STATS_DATA = [
@@ -123,6 +124,7 @@ class ConfigProvider
                     ConfigMetadataInterface::SCHEDULE_NAME => $this->getScheduleName(),
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
+                    ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
                     ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
                     ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => $this->isLogTriggerTime(),
@@ -290,6 +292,17 @@ class ConfigProvider
         return (int) $this->getFromDeploymentData(
             'energetic/trigger/port',
             self::TRIGGER_DEFAULT_PORT
+        );
+    }
+
+    /**
+     * @return int
+     */
+    private function getMaxVersionEmptyLoadCount()
+    {
+        return (int) $this->getFromDeploymentData(
+            'energetic/max_version_empty_load_count',
+            self::DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT
         );
     }
 

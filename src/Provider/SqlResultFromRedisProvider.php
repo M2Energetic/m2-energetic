@@ -22,7 +22,6 @@ class SqlResultFromRedisProvider
     public const NO_MORE_DATA_KEY = '__no_more_data__';
     private const PART_DATA_REDIS_KEY = 'part_data';
     private const PART_DATA_VERSION_REDIS_KEY = 'part_data_version';
-    private const MAX_VERSION_EMPTY_LOAD_COUNT = 10; // TODO: make configurable
 
     /**
      * @var Registry
@@ -100,7 +99,9 @@ class SqlResultFromRedisProvider
 
                 if (false === $redisPartDataVersion) {
                     $this->versionEmptyLoadCount++;
-                    if ($this->versionEmptyLoadCount > self::MAX_VERSION_EMPTY_LOAD_COUNT) {
+                    if ($this->versionEmptyLoadCount > $this->energeticConfigProvider->getConfig(
+                        ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT
+                    )) {
                         $this->energeticRegistry->set(
                             RegistryMetadataInterface::IS_SCHEDULER_OFF,
                             true
