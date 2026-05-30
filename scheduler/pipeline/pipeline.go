@@ -894,6 +894,13 @@ MAIN_LOOP:
 	// }
 
 	if consts.DebugOutputQueriesYamls {
+		if err := os.Truncate("queries.yaml", 0); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to truncate queries yaml: %w", err)
+		}
+		if err := os.Truncate("queries_blacklisted.yaml", 0); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to truncate blacklisted yaml: %w", err)
+		}
+
 		queriesYaml, err := yaml.Marshal(map[string]interface{}{"queries": globalOutputQueries})
 		if err != nil {
 			return fmt.Errorf("failed to marshal queries yaml: %w", err)
