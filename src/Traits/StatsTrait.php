@@ -10,8 +10,6 @@ use PCODE\M2Energetic\Api\StatsMetadataInterface;
 
 trait StatsTrait
 {
-    use CollectTrait;
-
     /**
      * @return void
      */
@@ -63,7 +61,7 @@ trait StatsTrait
         if ($registryHasStats
             // during collect mode we allow this disrepancy to exists,
             // because we don't log stats, but we have to collect them
-            && !$this->isCollect()
+            && !$this->isCollectForStats()
         ) {
             // phpcs:disable Magento2.Security.InsecureFunction.Found
             assert(
@@ -75,5 +73,13 @@ trait StatsTrait
 
         return $registryHasStats
             && !$this->energeticRegistry->get(RegistryMetadataInterface::STATS_DONE);
+    }
+
+    /**
+     * @return bool
+     */
+    private function isCollectForStats()
+    {
+        return $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
     }
 }

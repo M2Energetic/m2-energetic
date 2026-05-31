@@ -8,6 +8,10 @@
         <plugin name="PCODE_M2Energetic::trigger" type="PCODE\M2Energetic\Plugin\TriggerPlugin"/>
     </type>
 
+    <type name="Magento\Catalog\Model\ResourceModel\Product\Indexer\LinkedProductSelectBuilderByIndexPrice">
+        <plugin name="PCODE_M2Energetic::stable_lowest_price_options_sort" type="PCODE\M2Energetic\Plugin\StableLowestPriceOptionsSortPlugin" sortOrder="1000"/>
+    </type>
+
     <type name="PCODE\M2Energetic\Provider\CurrentCustomerProvider">
         <arguments>
             <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
