@@ -33,7 +33,6 @@ final class SqlTraitTest extends TestCase
             'SELECT @@GLOBAL.time_zone',
             'SELECT @@version',
             'SELECT `tsv`.`value` FROM `eav_attribute_option`',
-            'SELECT weee_min_price FROM catalog_product_index_price',
         ];
 
         foreach ($cases as $index => $sql) {
@@ -49,6 +48,13 @@ final class SqlTraitTest extends TestCase
         $subject = $this->createSubject();
 
         $this->assertTrue($subject->isCacheable('SELECT @@session.sql_mode', false, true));
+    }
+
+    public function testItAllowsWeeeMinPriceSql()
+    {
+        $subject = $this->createSubject();
+
+        $this->assertTrue($subject->isCacheable('SELECT weee_min_price FROM catalog_product_index_price'));
     }
 
     public function testTestModeStillRejectsShowStatements()
