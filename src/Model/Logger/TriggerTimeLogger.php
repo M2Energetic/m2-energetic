@@ -31,11 +31,15 @@ class TriggerTimeLogger
     ) {
         $this->createLogDirectory(self::LOG_FILE_TEMPLATE);
 
+        $isColdRequest = $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLD_REQUEST);
+
         $logRecord = sprintf(
             <<<EOT
 energetic_session_id: %s
 uri: %s
 store_id: %d
+is_cold_request: %s
+html_block: %s
 time_from_trigger: %s
 cache_id: %s
 cached: %s
@@ -47,6 +51,8 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
+            $isColdRequest ? 'true' : 'false',
+            $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
             $tt,
             $cacheId,
             $ttWasCached ? 'YES' : 'NO',

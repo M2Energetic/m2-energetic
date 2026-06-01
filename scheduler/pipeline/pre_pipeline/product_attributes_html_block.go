@@ -1,22 +1,20 @@
 package prepipeline
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
 	"sort"
-	"text/template"
+	"strings"
+
+	"github.com/hoisie/mustache"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
-const ProductAttributesHtmlBlockQuery = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{ .table_prefix }}eav_attribute_option` AS `main_table`" +
-	" INNER JOIN `{{ .table_prefix }}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
-	" LEFT JOIN `{{ .table_prefix }}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{ .store_id }}' WHERE (`main_table`.`attribute_id` = '{{ .attribute_id }}') AND (`main_table`.`option_id` IN({{ range $i, $v := .option_ids }}{{ if $i }}, {{ end }}'{{ $v }}'{{ end }})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC"
-const ProductAttributesHtmlBlockCompositeQuery = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{ .table_prefix }}eav_attribute_option` AS `main_table`" +
-	" INNER JOIN `{{ .table_prefix }}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
-	" LEFT JOIN `{{ .table_prefix }}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{ .store_id }}' WHERE (`main_table`.`attribute_id` IN ({{ range $i, $v := .attribute_ids }}{{ if $i }}, {{ end }}'{{ $v }}'{{ end }})) AND (`main_table`.`option_id` IN({{ range $i, $v := .option_ids }}{{ if $i }}, {{ end }}'{{ $v }}'{{ end }})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC"
+const ProductAttributesHtmlBlockCompositeSqlTemplate = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
+	" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
+	" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` IN ({{{attribute_ids}}})) AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC -- initiator: M2Energetic scheduler"
 
 type productAttributesHTMLBlockQueryData struct {
 	AttributeID string
@@ -66,13 +64,12 @@ func productAttributesHTMLBlock(
 	}
 
 	compositeSQL, err := productAttributesHTMLBlockRenderTemplate(
-		"product_attributes_html_block_composite_query",
-		ProductAttributesHtmlBlockCompositeQuery,
+		ProductAttributesHtmlBlockCompositeSqlTemplate,
 		map[string]interface{}{
 			"table_prefix":  blueprint.ParsedPayload.TablePrefix,
 			"store_id":      *blueprint.ParsedPayload.StoreID,
-			"attribute_ids": attributeIDs,
-			"option_ids":    allOptionIDs,
+			"attribute_ids": stringList(attributeIDs),
+			"option_ids":    stringList(allOptionIDs),
 		},
 	)
 	if err != nil {
@@ -81,7 +78,7 @@ func productAttributesHTMLBlock(
 
 	queryData := &model.QueryData{
 		Index:       -1,
-		SQLTemplate: ProductAttributesHtmlBlockCompositeQuery,
+		SQLTemplate: ProductAttributesHtmlBlockCompositeSqlTemplate,
 		SQL:         compositeSQL,
 		Bind:        map[string]interface{}{},
 		AllColumns:  []string{"option_id"},
@@ -91,20 +88,20 @@ func productAttributesHTMLBlock(
 		},
 		ResultType: "fetchAll",
 		ProcessResult: func(
-			queryData *model.QueryData,
+			// queryData *model.QueryData, // TODO: remove
 			result []map[string]interface{},
 			columns []string,
-			realSQL string,
-			queryTimeSec float64,
+			// realSQL string, // TODO: remove
+			// queryTimeSec float64, // TODO: remove
 			err error,
 		) []model.QueryResult {
 			return productAttributesHTMLBlockProcessResult(
 				attributeQueries,
-				queryData,
+				// queryData, // TODO: remove
 				result,
 				columns,
-				realSQL,
-				queryTimeSec,
+				// realSQL, // TODO: remove
+				// queryTimeSec, // TODO: remove
 				err,
 			)
 		},
@@ -147,13 +144,12 @@ func productAttributesHTMLBlockBuildQueries(
 		}
 
 		sql, err := productAttributesHTMLBlockRenderTemplate(
-			"product_attributes_html_block_query",
-			ProductAttributesHtmlBlockQuery,
+			blueprint.ProductAttributesHtmlBlockSqlTemplate,
 			map[string]interface{}{
 				"table_prefix": blueprint.ParsedPayload.TablePrefix,
 				"store_id":     *blueprint.ParsedPayload.StoreID,
 				"attribute_id": attributeID,
-				"option_ids":   optionIDs,
+				"option_ids":   stringList(optionIDs),
 			},
 		)
 		if err != nil {
@@ -162,7 +158,7 @@ func productAttributesHTMLBlockBuildQueries(
 
 		queryData := &model.QueryData{
 			Index:       -1,
-			SQLTemplate: ProductAttributesHtmlBlockQuery,
+			SQLTemplate: blueprint.ProductAttributesHtmlBlockSqlTemplate,
 			SQL:         sql,
 			Bind:        map[string]interface{}{},
 			AllColumns:  []string{"option_id"},
@@ -170,8 +166,8 @@ func productAttributesHTMLBlockBuildQueries(
 				blueprint.ParsedPayload.TablePrefix + "eav_attribute_option",
 				blueprint.ParsedPayload.TablePrefix + "eav_attribute_option_value",
 			},
-			ResultType:      "fetchAll",
-			SkipDebugOutput: true,
+			ResultType:  "fetchAll",
+			WasExecuted: false,
 		}
 		if prepareQuery != nil {
 			if err := prepareQuery(queryData); err != nil {
@@ -195,18 +191,17 @@ func productAttributesHTMLBlockBuildQueries(
 	return queries, allOptionIDs, nil
 }
 
-func productAttributesHTMLBlockRenderTemplate(name string, text string, data map[string]interface{}) (string, error) {
-	parsedTemplate, err := template.New(name).Parse(text)
-	if err != nil {
-		return "", err
+func productAttributesHTMLBlockRenderTemplate(text string, data map[string]interface{}) (string, error) {
+	return mustache.Render(text, data), nil
+}
+
+func stringList(values []string) string {
+	quotedValues := make([]string, 0, len(values))
+	for _, value := range values {
+		quotedValues = append(quotedValues, "'"+strings.ReplaceAll(value, "'", "''")+"'")
 	}
 
-	var result bytes.Buffer
-	if err := parsedTemplate.Execute(&result, data); err != nil {
-		return "", err
-	}
-
-	return result.String(), nil
+	return strings.Join(quotedValues, ", ")
 }
 
 func productAttributesHTMLBlockQueryOptionIDs(values []string) []string {
@@ -229,23 +224,26 @@ func productAttributesHTMLBlockQueryOptionIDs(values []string) []string {
 
 func productAttributesHTMLBlockProcessResult(
 	attributeQueries []productAttributesHTMLBlockQueryData,
-	queryData *model.QueryData,
+	// queryData *model.QueryData, // TODO: remove
 	result []map[string]interface{},
 	columns []string,
-	realSQL string,
-	queryTimeSec float64,
+	// realSQL string, // TODO: remove
+	// queryTimeSec float64, // TODO: remove
 	err error,
 ) []model.QueryResult {
 	if err != nil {
-		return []model.QueryResult{{
-			QueryData:    queryData,
-			Rows:         result,
-			Columns:      columns,
-			RealSQL:      realSQL,
-			QueryTimeSec: queryTimeSec,
-			IsSyntetic:   false,
-			Err:          err,
-		}}
+		// TODO: remove
+		// return []model.QueryResult{{
+		// 	QueryData:    queryData,
+		// 	Rows:         result,
+		// 	Columns:      columns,
+		// 	RealSQL:      realSQL,
+		// 	QueryTimeSec: queryTimeSec,
+		// 	IsSyntetic:   false,
+		// 	Err:          err,
+		// }}
+
+		return nil
 	}
 
 	rowsByAttributeID := map[string][]map[string]interface{}{}
@@ -258,15 +256,18 @@ func productAttributesHTMLBlockProcessResult(
 	}
 
 	results := make([]model.QueryResult, 0, len(attributeQueries)+1)
-	results = append(results, model.QueryResult{
-		QueryData:    queryData,
-		Rows:         result,
-		Columns:      columns,
-		RealSQL:      realSQL,
-		QueryTimeSec: queryTimeSec,
-		IsSyntetic:   false,
-		Err:          nil,
-	})
+
+	// TODO: remove
+	// results = append(results, model.QueryResult{
+	// 	QueryData:    queryData,
+	// 	Rows:         result,
+	// 	Columns:      columns,
+	// 	RealSQL:      realSQL,
+	// 	QueryTimeSec: queryTimeSec,
+	// 	IsSyntetic:   false,
+	// 	Err:          nil,
+	// })
+
 	for _, attributeQuery := range attributeQueries {
 		rows := rowsByAttributeID[attributeQuery.AttributeID]
 		if rows == nil {
@@ -277,7 +278,7 @@ func productAttributesHTMLBlockProcessResult(
 			Rows:         rows,
 			Columns:      columns,
 			RealSQL:      attributeQuery.QueryData.SQL,
-			QueryTimeSec: 0,
+			QueryTimeSec: 0, // TODO: set real query time
 			IsSyntetic:   true,
 			Err:          nil,
 		})

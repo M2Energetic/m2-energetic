@@ -14,6 +14,8 @@ class IsColdRequestProvider
 {
     use DeferredAssertTrait;
 
+    private const TEST_CACHE_IDS_LIMIT = 3;
+
     /**
      * @var CacheFrontendPool
      */
@@ -45,13 +47,41 @@ class IsColdRequestProvider
      */
     public function provide($productId)
     {
+        $tag = 'CAT_P_' . (int) $productId;
+
         // TODO: get rid of foreach (if possible)
         foreach ($this->cacheFrontendPool as $cacheFrontend) {
-            if ($cacheFrontend->getLowLevelFrontend()->getIdsMatchingTags(["CAT_P_{$productId}"])) {
-                return false;
+            $lowLevelFrontend = $cacheFrontend->getLowLevelFrontend();
+            $ids = $lowLevelFrontend->getIdsMatchingTags([$tag]);
+
+            foreach (array_slice($ids, 0, self::TEST_CACHE_IDS_LIMIT) as $id) {
+                if ($this->cacheEntryExists($cacheFrontend, $lowLevelFrontend, $id)) {
+                    return false;
+                }
             }
         }
 
         return true;
+    }
+
+    /**
+     * @param mixed $cacheFrontend
+     * @param mixed $lowLevelFrontend
+     * @param string $id
+     *
+     * @return bool
+     */
+    private function cacheEntryExists($cacheFrontend, $lowLevelFrontend, $id)
+    {
+        if (false !== $cacheFrontend->test($id)) {
+            return true;
+        }
+
+        $prefix = $lowLevelFrontend->getOption('cache_id_prefix');
+        if ($prefix && 0 === strpos($id, $prefix)) {
+            return false !== $cacheFrontend->test(substr($id, strlen($prefix)));
+        }
+
+        return false;
     }
 }

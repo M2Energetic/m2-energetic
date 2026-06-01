@@ -25,4 +25,5 @@ interface RegistryMetadataInterface
     public const CACHE_SEEN_HIT_CACHE_IDS = 'cache_seen_hit_cache_ids';
     public const CACHE_ALL_CACHE_IDS = 'cache_all_cache_ids';
     public const IS_SCHEDULER_OFF = 'is_scheduler_off';
+    public const IS_COLD_REQUEST = 'is_cold_request';
 }

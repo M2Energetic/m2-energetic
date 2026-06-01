@@ -31,6 +31,7 @@ type TemplateQueryData struct {
 	AllTables      []string
 	AllColumns     []string
 	ResultType     string
+	HtmlBlock      string
 	HasChildren    bool
 }
 
@@ -42,6 +43,7 @@ type Dependant struct {
 	AllTables            []string
 	AllColumns           []string
 	ResultType           string
+	HtmlBlock            string
 	HasChildren          bool
 	Period               int
 	DriverIndex          int
@@ -50,14 +52,15 @@ type Dependant struct {
 }
 
 type PipelineBlueprint struct {
-	Queries                       []*QueryData
-	Dependants                    []Dependant
-	GlobalInputs                  map[string]interface{}
-	RedisCachePrefix              string
-	CacheHashAlgorithm            string
-	IsTablesBlacklistEnabled      bool
-	BaseLastQueryIndex            int
-	HasProductAttributesHtmlBlock bool
-	SystemEntitiesProvider        *overrides.SystemEntitiesProvider
-	ParsedPayload                 *overrides.ParsedPayload
+	Queries                               []*QueryData
+	Dependants                            []Dependant
+	GlobalInputs                          map[string]interface{}
+	RedisCachePrefix                      string
+	CacheHashAlgorithm                    string
+	IsTablesBlacklistEnabled              bool
+	BaseLastQueryIndex                    int
+	HasProductAttributesHtmlBlock         bool
+	ProductAttributesHtmlBlockSqlTemplate string
+	SystemEntitiesProvider                *overrides.SystemEntitiesProvider
+	ParsedPayload                         *overrides.ParsedPayload
 }

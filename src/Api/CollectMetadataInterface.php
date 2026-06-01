@@ -10,6 +10,14 @@ interface CollectMetadataInterface
     public const SUPPORTED_FULL_ACTION_NAMES = [
         self::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
     ];
+    public const SUPPORTED_PRODUCT_TYPES = [
+        'configurable',
+        'grouped',
+        'downloadable',
+        'bundle',
+        'simple',
+        'virtual',
+    ];
 
     // these must be in all lower case
     public const UNCACHEABLE_SQL_SUBSTRINGS = [
@@ -17,7 +25,6 @@ interface CollectMetadataInterface
         '@@global',
         '@@version',
         '`tsv`.`value` from `eav_attribute_option`',
-        'weee_min_price',
         'config_hash',
 
         // TODO: as regex
@@ -32,16 +39,26 @@ interface CollectMetadataInterface
         'store_table_8',
         'store_table_9',
         'store_table_10',
-        'index_store1',
-        'index_store2',
-        'index_store3',
-        'index_store4',
-        'index_store5',
-        'index_store6',
-        'index_store7',
-        'index_store8',
-        'index_store9',
-        'index_store10',
+        'store1',
+        'store2',
+        'store3',
+        'store4',
+        'store5',
+        'store6',
+        'store7',
+        'store8',
+        'store9',
+        'store10',
+        'store_1',
+        'store_2',
+        'store_3',
+        'store_4',
+        'store_5',
+        'store_6',
+        'store_7',
+        'store_8',
+        'store_9',
+        'store_10',
     ];
 
     public const OUTPUT_DIRECTORY = 'energetic/samples';

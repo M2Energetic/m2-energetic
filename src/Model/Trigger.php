@@ -227,42 +227,43 @@ class Trigger
             $uri = substr($uri, strlen(self::INDEX_PHP_PREFIX));
         }
 
-        if ('/' === substr($uri, 0, 1)) {
-            $uri = substr($uri, 1);
-        }
+        // TODO: remove
+        // if ('/' === substr($uri, 0, 1)) {
+        //     $uri = substr($uri, 1);
+        // }
 
         return $uri;
     }
 
     /**
-     * @param string $uri
+     * @param string $fullUri
      *
      * @return bool
      */
-    private function isRestApiRequest($uri)
+    private function isRestApiRequest($fullUri)
     {
-        return 0 === strpos($uri, 'rest/');
+        return 0 === strpos($fullUri, '/rest/');
     }
 
     /**
-     * @param string $uri
+     * @param string $fullUri
      *
      * @return bool
      */
-    private function isGraphqlRequest($uri)
+    private function isGraphqlRequest($fullUri)
     {
-        return 'graphql' === $uri;
+        return '/graphql' === $fullUri;
     }
 
     /**
-     * @param string $uri
+     * @param string $fullUri
      *
      * @return bool
      */
-    private function isBackendRequest($uri)
+    private function isBackendRequest($fullUri)
     {
         $backendFrontName = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::BACKEND_FRONT_NAME);
-        if ($backendFrontName.'/' === substr($uri, 0, strlen($backendFrontName) + 1)) {
+        if ('/'.$backendFrontName.'/' === substr($fullUri, 0, strlen($backendFrontName) + 2)) {
             return true;
         }
 
@@ -278,7 +279,7 @@ class Trigger
     private function getCurrentProductId($storeId, $uri)
     {
         // if $uri contains /catalog/product/view/ then get ID from /id/NNNN/ part
-        if (false !== strpos($uri, '/catalog/product/view/')) {
+        if (0 === strpos($uri, '/catalog/product/view/')) {
             preg_match('/\/id\/(\d+)\//', $uri, $matches);
             if (isset($matches[1])) {
                 return (int) $matches[1];
@@ -422,6 +423,7 @@ SQL
     ) {
         // TODO: duplicate and use in scheduler, remove from here
         $isColdRequest = $this->isColdRequestProvider->provide($currentProductId);
+        $this->energeticRegistry->set(RegistryMetadataInterface::IS_COLD_REQUEST, $isColdRequest);
 
         // TODO: cache ->energeticConfigProvider->getConfig() in redis?
         $connectionsConfig = $this->energeticConfigProvider->getConfig(

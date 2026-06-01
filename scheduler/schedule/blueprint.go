@@ -103,6 +103,7 @@ func BuildBlueprint(
 				AllTables:   scheduleQueryData.AllTables,
 				AllColumns:  scheduleQueryData.AllColumns,
 				ResultType:  scheduleQueryData.ResultType,
+				HtmlBlock:   scheduleQueryData.HtmlBlock,
 				HasChildren: scheduleQueryData.HasChildren,
 			})
 		} else {
@@ -118,6 +119,7 @@ func BuildBlueprint(
 				AllTables:   scheduleQueryData.AllTables,
 				AllColumns:  scheduleQueryData.AllColumns,
 				ResultType:  scheduleQueryData.ResultType,
+				HtmlBlock:   scheduleQueryData.HtmlBlock,
 				HasChildren: scheduleQueryData.HasChildren,
 			})
 		}
@@ -157,6 +159,7 @@ func BuildBlueprint(
 					AllTables:   scheduleQueryData.AllTables,
 					AllColumns:  scheduleQueryData.AllColumns,
 					ResultType:  scheduleQueryData.ResultType,
+					HtmlBlock:   scheduleQueryData.HtmlBlock,
 					HasChildren: scheduleQueryData.HasChildren,
 				})
 			} else {
@@ -192,6 +195,7 @@ func BuildBlueprint(
 					AllTables:   scheduleQueryData.AllTables,
 					AllColumns:  scheduleQueryData.AllColumns,
 					ResultType:  scheduleQueryData.ResultType,
+					HtmlBlock:   scheduleQueryData.HtmlBlock,
 					HasChildren: scheduleQueryData.HasChildren,
 				})
 			}
@@ -209,14 +213,15 @@ func BuildBlueprint(
 	}
 
 	blueprint := pipeline.PipelineBlueprint{
-		Queries:                       globalQueries,
-		Dependants:                    globalDependants,
-		GlobalInputs:                  globalInputs,
-		RedisCachePrefix:              redisCachePrefix,
-		CacheHashAlgorithm:            cacheHashAlgorithm,
-		IsTablesBlacklistEnabled:      isTablesBlacklistEnabled,
-		BaseLastQueryIndex:            globalLastQueryIndex,
-		HasProductAttributesHtmlBlock: scheduleData.QueriesAttributes.HasProductAttributesHtmlBlock,
+		Queries:                               globalQueries,
+		Dependants:                            globalDependants,
+		GlobalInputs:                          globalInputs,
+		RedisCachePrefix:                      redisCachePrefix,
+		CacheHashAlgorithm:                    cacheHashAlgorithm,
+		IsTablesBlacklistEnabled:              isTablesBlacklistEnabled,
+		BaseLastQueryIndex:                    globalLastQueryIndex,
+		HasProductAttributesHtmlBlock:         scheduleData.QueriesAttributes.HasProductAttributesHtmlBlock,
+		ProductAttributesHtmlBlockSqlTemplate: scheduleData.QueriesAttributes.ProductAttributesHtmlBlockSqlTemplate,
 	}
 
 	return blueprint, nil

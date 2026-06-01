@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
+use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
@@ -28,6 +29,11 @@ class CollectSamplesCommand extends Command
     private const OPTION_CUSTOMER_ID = 'customer-id';
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
     private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
+    private const OPTION_PRODUCT_TYPE = 'product-type';
+    private const OPTION_AUTO = 'auto';
+    private const PRODUCT_LINK_TYPE_RELATED = 1;
+    private const PRODUCT_LINK_TYPE_UPSELL = 4;
+    private const PRODUCT_LINK_TYPE_CROSSSELL = 5;
 
     /**
      * @var EnergeticRegistry
@@ -39,14 +45,21 @@ class CollectSamplesCommand extends Command
      */
     private $energeticConfigProvider;
 
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
     public function __construct(
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
+        ResourceConnection $resourceConnection,
         ?string $name = null
     ) {
         parent::__construct($name);
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->resourceConnection = $resourceConnection;
     }
 
     /**
@@ -96,6 +109,18 @@ class CollectSamplesCommand extends Command
             InputOption::VALUE_NONE,
             'Exclude guest variation'
         );
+        $this->addOption(
+            self::OPTION_PRODUCT_TYPE,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Clear only samples for given product type, e.g. configurable'
+        );
+        $this->addOption(
+            self::OPTION_AUTO,
+            null,
+            InputOption::VALUE_NONE,
+            'Automatically choose rich product paths for selected product type(s)'
+        );
     }
 
     /**
@@ -117,6 +142,20 @@ class CollectSamplesCommand extends Command
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
+        $productType = $input->getOption(self::OPTION_PRODUCT_TYPE);
+        $auto = (bool) $input->getOption(self::OPTION_AUTO);
+
+        if ($productType
+            && !in_array($productType, CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES, true)
+        ) {
+            $output->writeln('<error>Unsupported product type: ' . $productType . '</error>');
+            return 1;
+        }
+
+        if ($auto && $paths) {
+            $output->writeln('<error>Options --auto and --path cannot be used together</error>');
+            return 1;
+        }
 
         if ($excludeGuestVariation
             && null === $customerId
@@ -144,11 +183,24 @@ class CollectSamplesCommand extends Command
             return 1;
         }
 
+        if ($auto) {
+            $paths = $this->getAutoPaths($storeId, $productType, $output);
+            if (!$paths) {
+                $output->writeln('<error>No auto product paths found</error>');
+                return 1;
+            }
+
+            $this->warnIfStoreHasNoProductRatings($storeId, $output);
+        }
+
         $outputDirectory = sprintf(
             '%s/%s',
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $fullActionName
         );
+        if ($productType) {
+            $outputDirectory .= '/' . $productType;
+        }
         // Filesystem is used only during logging or collect
         // pull it from deferred dependencies
         $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
@@ -234,6 +286,200 @@ EOT
                     $output->writeln('');
                 }
             }
+        }
+    }
+
+    /**
+     * @param int $storeId
+     * @param string|null $productType
+     * @param OutputInterface $output
+     *
+     * @return array
+     */
+    private function getAutoPaths($storeId, $productType, OutputInterface $output)
+    {
+        $result = [];
+        $productTypes = $productType
+            ? [$productType]
+            : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
+
+        foreach ($productTypes as $oneProductType) {
+            $product = $this->findAutoProduct($storeId, $oneProductType);
+            if (!$product) {
+                $output->writeln(
+                    '<comment>No auto product found for type: ' . $oneProductType . '</comment>'
+                );
+                continue;
+            }
+
+            $path = '/' . ltrim($product['request_path'], '/');
+            $result[] = $path;
+            $output->writeln(
+                sprintf(
+                    '<info>Auto selected %s product: #%d %s '
+                    . '(reviews=%d, rating_votes=%d, related=%d, upsell=%d, crosssell=%d)</info>',
+                    $oneProductType,
+                    $product['entity_id'],
+                    $path,
+                    $product['approved_review_count'],
+                    $product['rating_vote_count'],
+                    $product['related_count'],
+                    $product['upsell_count'],
+                    $product['crosssell_count']
+                )
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param int $storeId
+     * @param string $productType
+     *
+     * @return array|null
+     */
+    private function findAutoProduct($storeId, $productType)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $catalogProductEntityTable = $this->resourceConnection->getTableName('catalog_product_entity');
+        $catalogProductLinkTable = $this->resourceConnection->getTableName('catalog_product_link');
+        $ratingOptionVoteTable = $this->resourceConnection->getTableName('rating_option_vote');
+        $reviewTable = $this->resourceConnection->getTableName('review');
+        $reviewStatusTable = $this->resourceConnection->getTableName('review_status');
+        $reviewStoreTable = $this->resourceConnection->getTableName('review_store');
+        $urlRewriteTable = $this->resourceConnection->getTableName('url_rewrite');
+
+        $sql = strtr(
+            <<<SQL
+SELECT
+    e.entity_id,
+    e.type_id,
+    ur.request_path,
+    COALESCE(link_counts.related_count, 0) AS related_count,
+    COALESCE(link_counts.upsell_count, 0) AS upsell_count,
+    COALESCE(link_counts.crosssell_count, 0) AS crosssell_count,
+    COALESCE(review_counts.approved_review_count, 0) AS approved_review_count,
+    COALESCE(review_counts.rating_vote_count, 0) AS rating_vote_count,
+    CASE
+        WHEN COALESCE(review_counts.approved_review_count, 0) > 0
+            AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
+        WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
+        ELSE 0
+    END AS review_data_score,
+    (
+        COALESCE(review_counts.approved_review_count, 0) * 10000000
+        + COALESCE(review_counts.rating_vote_count, 0) * 1000000
+        + COALESCE(link_counts.related_count, 0) * 100000
+        + COALESCE(link_counts.upsell_count, 0) * 10000
+        + COALESCE(link_counts.crosssell_count, 0) * 1000
+        + e.entity_id
+    ) AS auto_score
+FROM {catalog_product_entity_table} AS e
+INNER JOIN {url_rewrite_table} AS ur
+    ON ur.entity_id = e.entity_id
+    AND ur.entity_type = 'product'
+    AND ur.store_id = :store_id
+    AND ur.redirect_type = 0
+LEFT JOIN (
+    SELECT
+        product_id,
+        SUM(CASE WHEN link_type_id = {related_link_type} THEN 1 ELSE 0 END) AS related_count,
+        SUM(CASE WHEN link_type_id = {upsell_link_type} THEN 1 ELSE 0 END) AS upsell_count,
+        SUM(CASE WHEN link_type_id = {crosssell_link_type} THEN 1 ELSE 0 END) AS crosssell_count
+    FROM {catalog_product_link_table}
+    GROUP BY product_id
+) AS link_counts ON link_counts.product_id = e.entity_id
+LEFT JOIN (
+    SELECT
+        review.entity_pk_value AS product_id,
+        COUNT(DISTINCT review.review_id) AS approved_review_count,
+        COUNT(DISTINCT rating_option_vote.vote_id) AS rating_vote_count
+    FROM {review_table} AS review
+    INNER JOIN {review_status_table} AS review_status
+        ON review.status_id = review_status.status_id
+        AND review_status.status_code = 'Approved'
+    INNER JOIN {review_store_table} AS review_store
+        ON review.review_id = review_store.review_id
+        AND review_store.store_id = :review_store_id
+    LEFT JOIN {rating_option_vote_table} AS rating_option_vote
+        ON review.review_id = rating_option_vote.review_id
+        AND review.entity_pk_value = rating_option_vote.entity_pk_value
+    GROUP BY review.entity_pk_value
+) AS review_counts ON review_counts.product_id = e.entity_id
+WHERE e.type_id = :product_type
+    AND ur.request_path IS NOT NULL
+    AND ur.request_path <> ''
+ORDER BY review_data_score DESC, auto_score DESC, e.entity_id DESC, CHAR_LENGTH(ur.request_path) ASC
+LIMIT 1
+SQL
+            ,
+            [
+                '{catalog_product_entity_table}' => $catalogProductEntityTable,
+                '{catalog_product_link_table}' => $catalogProductLinkTable,
+                '{rating_option_vote_table}' => $ratingOptionVoteTable,
+                '{review_table}' => $reviewTable,
+                '{review_status_table}' => $reviewStatusTable,
+                '{review_store_table}' => $reviewStoreTable,
+                '{url_rewrite_table}' => $urlRewriteTable,
+                '{related_link_type}' => self::PRODUCT_LINK_TYPE_RELATED,
+                '{upsell_link_type}' => self::PRODUCT_LINK_TYPE_UPSELL,
+                '{crosssell_link_type}' => self::PRODUCT_LINK_TYPE_CROSSSELL,
+            ]
+        );
+
+        $row = $connection->fetchRow(
+            $sql,
+            [
+                'store_id' => $storeId,
+                'review_store_id' => $storeId,
+                'product_type' => $productType,
+            ]
+        );
+
+        return $row ?: null;
+    }
+
+    /**
+     * @param int $storeId
+     * @param OutputInterface $output
+     *
+     * @return void
+     */
+    private function warnIfStoreHasNoProductRatings($storeId, OutputInterface $output)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $ratingTable = $this->resourceConnection->getTableName('rating');
+        $ratingEntityTable = $this->resourceConnection->getTableName('rating_entity');
+        $ratingStoreTable = $this->resourceConnection->getTableName('rating_store');
+
+        $sql = strtr(
+            <<<SQL
+SELECT COUNT(*)
+FROM {rating_table} AS main_table
+INNER JOIN {rating_entity_table} AS rating_entity
+    ON main_table.entity_id = rating_entity.entity_id
+INNER JOIN {rating_store_table} AS rating_store
+    ON main_table.rating_id = rating_store.rating_id
+WHERE rating_store.store_id = :store_id
+    AND main_table.is_active = 1
+    AND rating_entity.entity_code = 'product'
+SQL
+            ,
+            [
+                '{rating_table}' => $ratingTable,
+                '{rating_entity_table}' => $ratingEntityTable,
+                '{rating_store_table}' => $ratingStoreTable,
+            ]
+        );
+
+        if ((int) $connection->fetchOne($sql, ['store_id' => $storeId]) === 0) {
+            $output->writeln(
+                '<comment>Selected store has no active product ratings; '
+                . 'review rating option queries may be absent from samples.</comment>'
+            );
         }
     }
 }

@@ -25,6 +25,7 @@ type CurrentProductData struct {
 	SKU                           string              `json:"sku"`
 	AttributesIDsPerBackend       map[string][]string `json:"attributes_ids_per_backend"`
 	AttributeOptionIDs            map[string][]string `json:"attribute_option_ids"`
+	ConfigurableSwatchOptionIDs   []string            `json:"configurable_swatch_option_ids"`
 	ManufacturerAttributeOptionID int64               `json:"manufacturer_attribute_option_id"`
 	CategoriesIDs                 []int64             `json:"categories_ids"`
 	CategoriesPaths               map[int64][]string  `json:"categories_paths"`
@@ -66,6 +67,10 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 	if err != nil {
 		return CurrentProductData{}, err
 	}
+	configurableSwatchOptionIDs, err := provider.getConfigurableSwatchOptionIDs(ctx, storeID, productID)
+	if err != nil {
+		return CurrentProductData{}, err
+	}
 	manufacturerAttributeOptionID, err := provider.getProductAttributeOptionID(
 		ctx,
 		0,
@@ -82,6 +87,7 @@ func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int
 		SKU:                           baseData.SKU,
 		AttributesIDsPerBackend:       attributesIDsPerBackend,
 		AttributeOptionIDs:            attributeOptionIDs,
+		ConfigurableSwatchOptionIDs:   configurableSwatchOptionIDs,
 		ManufacturerAttributeOptionID: manufacturerAttributeOptionID,
 		CategoriesIDs:                 categoriesIDs,
 		CategoriesPaths:               categoriesPaths,
@@ -103,6 +109,10 @@ func (data CurrentProductData) ToOverrides() map[string]interface{} {
 	/* for attributeID, optionIDs := range data.AttributeOptionIDs {
 	 	overrides["any.option_ids.current_product_attribute_"+attributeID+"_option_ids"] = optionIDs
 	} */
+
+	if len(data.ConfigurableSwatchOptionIDs) > 0 {
+		overrides["any.option_ids.current_product_configurable_swatch_option_ids"] = data.ConfigurableSwatchOptionIDs
+	}
 
 	overrides["any.option_id.current_product_manufacturer_attribute_option_id"] = data.ManufacturerAttributeOptionID
 	overrides["any.categories_ids.current_product_categories_ids"] = data.CategoriesIDs
@@ -308,6 +318,60 @@ func (provider *CurrentProductProvider) getFrontendAttributeOptionIDs(ctx contex
 			optionIDs = []string{""}
 		}
 		result[strconv.FormatInt(attributeID, 10)] = optionIDs
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func (provider *CurrentProductProvider) getConfigurableSwatchOptionIDs(ctx context.Context, storeID int64, productID int64) ([]string, error) {
+	catalogProductSuperAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_super_attribute")
+	if err != nil {
+		return nil, err
+	}
+	catalogProductSuperLinkTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_super_link")
+	if err != nil {
+		return nil, err
+	}
+	catalogProductEntityIntTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity_int")
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := provider.DB.QueryContext(
+		ctx,
+		fmt.Sprintf(
+			"SELECT COALESCE(store_value.value, default_value.value) AS option_id FROM %s AS super_attribute INNER JOIN %s AS product_link ON product_link.parent_id = super_attribute.product_id LEFT JOIN %s AS default_value ON default_value.entity_id = product_link.product_id AND default_value.attribute_id = super_attribute.attribute_id AND default_value.store_id = 0 LEFT JOIN %s AS store_value ON store_value.entity_id = product_link.product_id AND store_value.attribute_id = super_attribute.attribute_id AND store_value.store_id = ? WHERE super_attribute.product_id = ? AND COALESCE(store_value.value, default_value.value) IS NOT NULL ORDER BY product_link.product_id ASC, super_attribute.position ASC, super_attribute.product_super_attribute_id ASC -- initiator: M2Energetic scheduler",
+			catalogProductSuperAttributeTable,
+			catalogProductSuperLinkTable,
+			catalogProductEntityIntTable,
+			catalogProductEntityIntTable,
+		),
+		storeID,
+		productID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := []string{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var optionID sql.NullString
+		if err := rows.Scan(&optionID); err != nil {
+			return nil, err
+		}
+		if !optionID.Valid || optionID.String == "" {
+			continue
+		}
+		if seen[optionID.String] {
+			continue
+		}
+		seen[optionID.String] = true
+		result = append(result, optionID.String)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -39,7 +39,9 @@ type QueryOutput struct {
 	SQL                string                 `yaml:"sql"`
 	Bind               map[string]interface{} `yaml:"bind"`
 	ResultType         string                 `yaml:"result_type"`
+	WasExecuted        bool                   `yaml:"was_executed"`
 	QueryTimeSec       float64                `yaml:"query_time"`
+	HtmlBlock          string                 `yaml:"html_block,omitempty"`
 	CacheId            string                 `yaml:"cache_id"`
 	CacheIdParts       CacheIdParts           `yaml:"cache_id_parts"`
 	CacheValue         interface{}            `yaml:"cache_value"`
@@ -75,16 +77,6 @@ func fetchRows(
 		return nil, nil, err
 	}
 
-	// TODO: check if we still have problems with weee_min_price / remove
-	// debug START
-	// pos := strings.Index(query, "weee_min_price")
-	// if pos != -1 {
-	// fmt.Println("DEBUG QUERY:", query)
-	// output for debug columns
-	// fmt.Println("DEBUG COLUMNS:", columns)
-	// }
-	// debug END
-
 	var result []map[string]interface{}
 	for rows.Next() {
 		values := make([]interface{}, len(columns))
@@ -96,20 +88,6 @@ func fetchRows(
 			return nil, nil, err
 		}
 		rowMap := map[string]interface{}{}
-
-		// TODO: check if we still have problems with weee_min_price / remove
-		// debug START
-		// pos := strings.Index(query, "weee_min_price")
-		// if pos != -1 {
-		// 	fmt.Println("DEBUG QUERY:", query)
-		// 	// output for debug columns
-		// 	fmt.Println("DEBUG COLUMNS:", columns)
-		// 	// output values for debug
-		// 	for i, val := range values {
-		// 		fmt.Printf("DEBUG VALUES[%d]: %v\n", i, val)
-		// 	}
-		// }
-		// debug END
 
 		for i, col := range columns {
 			// if rowMap already has this column then skip
@@ -311,6 +289,7 @@ func copyQueryData(queryData *QueryData) *QueryData {
 		AllTables:    queryData.AllTables,
 		AllColumns:   queryData.AllColumns,
 		ResultType:   queryData.ResultType,
+		HtmlBlock:    queryData.HtmlBlock,
 		HasChildren:  queryData.HasChildren,
 		CacheId:      queryData.CacheId,
 		CacheIdParts: queryData.CacheIdParts,
@@ -439,25 +418,26 @@ func RunPipeline(
 
 				querySql = applyBindValues(querySql, queryData.Bind)
 
-				if consts.LogPrint {
-					log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
-					log.Printf("Running query: %d\n", queryData.Index)
-				}
+				//if consts.LogPrint {
+				log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
+				log.Printf("Running query: %d\n", queryData.Index)
+				//}
 				queryStartTime := time.Now()
 				result, columns, err := fetchRows(ctx, db, querySql)
 				queryTimeSec := time.Since(queryStartTime).Seconds()
 				if consts.LogPrint {
 					log.Printf("Done query: %d\n", queryData.Index)
 				}
+				queryData.WasExecuted = true
 
 				var results []QueryResult
 				if queryData.ProcessResult != nil {
 					results = queryData.ProcessResult(
-						queryData,
+						// queryData, // TODO: remove
 						result,
 						columns,
-						querySql,
-						queryTimeSec,
+						// querySql, // TODO: remove
+						// queryTimeSec, // TODO: remove
 						err,
 					)
 				} else {
@@ -635,7 +615,7 @@ MAIN_LOOP:
 					continue MAIN_LOOP
 				}
 
-				if consts.DebugOutputQueriesYamls && !queryData.SkipDebugOutput {
+				if consts.DebugOutputQueriesYamls {
 					var resultColumnValues *ResultColumnValues
 					if queryData.ResultType == "fetchAll" {
 						values := buildResultColumnValues(resultData.Columns, result)
@@ -648,7 +628,9 @@ MAIN_LOOP:
 						SQL:                queryData.SQL,
 						Bind:               queryData.Bind,
 						ResultType:         queryData.ResultType,
+						WasExecuted:        queryData.WasExecuted,
 						QueryTimeSec:       resultData.QueryTimeSec,
+						HtmlBlock:          queryData.HtmlBlock,
 						CacheId:            cacheId,
 						CacheIdParts:       queryData.CacheIdParts,
 						CacheValue:         cacheValue,
@@ -686,7 +668,7 @@ MAIN_LOOP:
 				globalResults[queryData.Index] = result
 			} else {
 				globalBlacklistedQueriesIndexes = append(globalBlacklistedQueriesIndexes, queryData.Index)
-				if consts.DebugOutputQueriesYamls && !queryData.SkipDebugOutput {
+				if consts.DebugOutputQueriesYamls {
 					globalBlacklistedQueriesData = append(globalBlacklistedQueriesData, *queryData)
 				}
 			}
@@ -779,6 +761,7 @@ MAIN_LOOP:
 													AllTables:   dependantData.AllTables,
 													AllColumns:  dependantData.AllColumns,
 													ResultType:  dependantData.ResultType,
+													HtmlBlock:   dependantData.HtmlBlock,
 													HasChildren: dependantData.HasChildren,
 												},
 											}, clonedQueries...)
@@ -856,6 +839,7 @@ MAIN_LOOP:
 										AllTables:   templateQueryData.AllTables,
 										AllColumns:  templateQueryData.AllColumns,
 										ResultType:  templateQueryData.ResultType,
+										HtmlBlock:   templateQueryData.HtmlBlock,
 										HasChildren: templateQueryData.HasChildren,
 									})
 								}

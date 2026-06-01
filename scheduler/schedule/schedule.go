@@ -73,6 +73,7 @@ type ScheduleQuery struct {
 	AllTables     []string                              `yaml:"all_tables"`
 	AllColumns    []string                              `yaml:"all_columns"`
 	ResultType    string                                `yaml:"result_type"`
+	HtmlBlock     string                                `yaml:"html_block"`
 }
 
 type QueriesPeriodTemplate struct {
@@ -82,7 +83,8 @@ type QueriesPeriodTemplate struct {
 }
 
 type QueriesAttributes struct {
-	HasProductAttributesHtmlBlock bool `yaml:"has_product_attributes_html_block"`
+	HasProductAttributesHtmlBlock         bool   `yaml:"has_product_attributes_html_block"`
+	ProductAttributesHtmlBlockSqlTemplate string `yaml:"product_attributes_html_block_sql_template"`
 }
 
 func DiscoverSchedules(dir string) (map[ScheduleKey]string, error) {

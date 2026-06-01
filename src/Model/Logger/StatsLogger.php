@@ -27,11 +27,14 @@ class StatsLogger
 
         $this->createLogDirectory(self::LOG_FILE_TEMPLATE);
 
+        $isColdRequest = $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLD_REQUEST);
+
         $logRecord = sprintf(
             <<<EOT
 energetic_session_id: %s
 uri: %s
 store_id: %d
+is_cold_request: %s
 stats: %s
 
 EOT
@@ -39,6 +42,7 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
+            $isColdRequest ? 'true' : 'false',
             var_export($stats, true)
         );
 

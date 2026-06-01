@@ -244,6 +244,13 @@ final class CurrentProductFixtureConnection
             return $this->fetchFrontendAttributeOptionRows();
         }
 
+        if (strpos($sql, 'catalog_product_super_attribute') !== false) {
+            $this->assertTableInSQL($sql, 'catalog_product_super_attribute');
+            $this->assertTableInSQL($sql, 'catalog_product_super_link');
+            $this->assertTableInSQL($sql, 'catalog_product_entity_int');
+            return $this->fetchConfigurableSwatchOptionRows();
+        }
+
         if (strpos($sql, 'SELECT entity_type_id, attribute_code, attribute_id') !== false) {
             $this->assertTableInSQL($sql, 'eav_attribute');
             return $this->fetchKnownAttributeRows();
@@ -391,6 +398,60 @@ final class CurrentProductFixtureConnection
     }
 
     /**
+     * @return array
+     */
+    private function fetchConfigurableSwatchOptionRows(): array
+    {
+        $superAttributes = [];
+        foreach ($this->fixture['catalog_product_super_attribute'] ?? [] as $row) {
+            if ((int) $row['product_id'] !== (int) $this->fixture['product_id']) {
+                continue;
+            }
+            $superAttributes[] = $row;
+        }
+
+        usort($superAttributes, function (array $left, array $right): int {
+            $positionDiff = (int) $left['position'] <=> (int) $right['position'];
+            if ($positionDiff !== 0) {
+                return $positionDiff;
+            }
+
+            return (int) $left['product_super_attribute_id'] <=> (int) $right['product_super_attribute_id'];
+        });
+
+        $links = [];
+        foreach ($this->fixture['catalog_product_super_link'] ?? [] as $row) {
+            if ((int) $row['parent_id'] !== (int) $this->fixture['product_id']) {
+                continue;
+            }
+            $links[] = $row;
+        }
+
+        usort($links, function (array $left, array $right): int {
+            return (int) $left['product_id'] <=> (int) $right['product_id'];
+        });
+
+        $rows = [];
+        foreach ($links as $link) {
+            foreach ($superAttributes as $superAttribute) {
+                $value = $this->fetchProductIntValue(
+                    (int) $link['product_id'],
+                    (int) $superAttribute['attribute_id'],
+                    (int) $this->fixture['store_id']
+                );
+                if ($value === null) {
+                    continue;
+                }
+                $rows[] = [
+                    'option_id' => (string) $value,
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array $values
      * @param array $row
      * @param string $value
@@ -453,6 +514,34 @@ final class CurrentProductFixtureConnection
         }
 
         return 0;
+    }
+
+    /**
+     * @param int $entityId
+     * @param int $attributeId
+     * @param int $storeId
+     *
+     * @return int|null
+     */
+    private function fetchProductIntValue(int $entityId, int $attributeId, int $storeId): ?int
+    {
+        $defaultValue = null;
+        foreach ($this->fixture['catalog_product_entity_int'] as $row) {
+            if ((int) $row['entity_id'] !== $entityId) {
+                continue;
+            }
+            if ((int) $row['attribute_id'] !== $attributeId) {
+                continue;
+            }
+            if ((int) $row['store_id'] === $storeId) {
+                return (int) $row['value'];
+            }
+            if ((int) $row['store_id'] === 0) {
+                $defaultValue = (int) $row['value'];
+            }
+        }
+
+        return $defaultValue;
     }
 
     /**

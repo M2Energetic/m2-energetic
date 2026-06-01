@@ -202,6 +202,42 @@
       "attribute_id": 83,
       "entity_id": 1234,
       "value": 7
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 93,
+      "entity_id": 1235,
+      "value": 166
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 141,
+      "entity_id": 1235,
+      "value": 49
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 93,
+      "entity_id": 1236,
+      "value": 166
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 141,
+      "entity_id": 1236,
+      "value": 50
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 93,
+      "entity_id": 1237,
+      "value": 167
+    },
+    {
+      "store_id": 0,
+      "attribute_id": 141,
+      "entity_id": 1237,
+      "value": 50
     }
   ],
   "catalog_product_entity_text": [
@@ -225,6 +261,34 @@
     }
   ],
   "catalog_product_entity_varchar": [],
+  "catalog_product_super_attribute": [
+    {
+      "product_super_attribute_id": 10,
+      "product_id": 1234,
+      "attribute_id": 93,
+      "position": 0
+    },
+    {
+      "product_super_attribute_id": 11,
+      "product_id": 1234,
+      "attribute_id": 141,
+      "position": 1
+    }
+  ],
+  "catalog_product_super_link": [
+    {
+      "parent_id": 1234,
+      "product_id": 1235
+    },
+    {
+      "parent_id": 1234,
+      "product_id": 1236
+    },
+    {
+      "parent_id": 1234,
+      "product_id": 1237
+    }
+  ],
   "catalog_category_product": [
     {
       "product_id": 1234,

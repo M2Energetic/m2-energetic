@@ -126,6 +126,7 @@ class ConfigProvider
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
                     ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
+                    ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE => $this->isLogUncachedQueriesOnlyCacheable(),
                     ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
                     ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => $this->isLogTriggerTime(),
                     ConfigMetadataInterface::IS_LOG_STATS => $this->isLogStats(),
@@ -314,6 +315,17 @@ class ConfigProvider
         return $this->getFromDeploymentData(
             'energetic/log/uncached_queries',
             false
+        );
+    }
+
+    /**
+     * @return bool
+     */
+    private function isLogUncachedQueriesOnlyCacheable()
+    {
+        return $this->getFromDeploymentData(
+            'energetic/log/uncached_queries_only_cacheable',
+            true
         );
     }
 

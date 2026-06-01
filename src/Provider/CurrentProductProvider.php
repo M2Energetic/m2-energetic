@@ -77,6 +77,10 @@ class CurrentProductProvider
                         $productId,
                         $baseData['attribute_set_id']
                     ),
+                    'configurable_swatch_option_ids' => $this->getConfigurableSwatchOptionIds(
+                        $storeId,
+                        $productId
+                    ),
                     'manufacturer_attribute_option_id' => $this->getProductAttributeOptionId(
                         0,
                         SystemEntitiesProvider::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
@@ -263,6 +267,74 @@ SQL
                 ? ['']
                 : array_filter(explode(',', $value), 'strlen');
             $result[(string) $row['attribute_id']] = $optionIds;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param int $storeId
+     * @param int $productId
+     *
+     * @return array
+     */
+    private function getConfigurableSwatchOptionIds($storeId, $productId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+
+        $sql = strtr(
+            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+            <<<SQL
+                SELECT
+                    COALESCE(store_value.value, default_value.value) AS option_id
+                FROM {catalog_product_super_attribute_table} AS super_attribute
+                INNER JOIN {catalog_product_super_link_table} AS product_link
+                    ON product_link.parent_id = super_attribute.product_id
+                LEFT JOIN {catalog_product_entity_int_table} AS default_value
+                    ON default_value.entity_id = product_link.product_id
+                    AND default_value.attribute_id = super_attribute.attribute_id
+                    AND default_value.store_id = 0
+                LEFT JOIN {catalog_product_entity_int_table} AS store_value
+                    ON store_value.entity_id = product_link.product_id
+                    AND store_value.attribute_id = super_attribute.attribute_id
+                    AND store_value.store_id = {store_id}
+                WHERE super_attribute.product_id = {product_id}
+                    AND COALESCE(store_value.value, default_value.value) IS NOT NULL
+                ORDER BY
+                    product_link.product_id ASC,
+                    super_attribute.position ASC,
+                    super_attribute.product_super_attribute_id ASC
+SQL
+            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+            ,
+            [
+                '{catalog_product_super_attribute_table}' => $this->resourceConnection->getTableName(
+                    'catalog_product_super_attribute'
+                ),
+                '{catalog_product_super_link_table}' => $this->resourceConnection->getTableName(
+                    'catalog_product_super_link'
+                ),
+                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName(
+                    'catalog_product_entity_int'
+                ),
+                '{store_id}' => (int) $storeId,
+                '{product_id}' => (int) $productId,
+            ]
+        );
+
+        $data = $connection->fetchAll(
+            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+        );
+
+        $result = [];
+        $seen = [];
+        foreach ($data as $row) {
+            $optionId = (string) ($row['option_id'] ?? '');
+            if ('' === $optionId || isset($seen[$optionId])) {
+                continue;
+            }
+            $seen[$optionId] = true;
+            $result[] = $optionId;
         }
 
         return $result;

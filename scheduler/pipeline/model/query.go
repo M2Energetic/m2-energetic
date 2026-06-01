@@ -7,28 +7,29 @@ type CacheIdParts struct {
 }
 
 type ResultProcessor func(
-	queryData *QueryData,
+	// queryData *QueryData, // TODO: remove
 	result []map[string]interface{},
 	columns []string,
-	realSQL string,
-	queryTimeSec float64,
+	// realSQL string, // TODO: remove
+	// queryTimeSec float64, // TODO: remove
 	err error,
 ) []QueryResult
 
 type QueryData struct {
-	Index           int
-	SQLTemplate     string
-	SQL             string
-	Bind            map[string]interface{}
-	AllTables       []string
-	AllColumns      []string
-	ResultType      string
-	HasChildren     bool
-	CacheId         string
-	CacheIdParts    CacheIdParts
-	ProcessResult   ResultProcessor `yaml:"-" json:"-"`
-	SkipPartCache   bool
-	SkipDebugOutput bool
+	Index         int                    `yaml:"index"`
+	SQLTemplate   string                 `yaml:"sql_template"`
+	SQL           string                 `yaml:"sql"`
+	Bind          map[string]interface{} `yaml:"bind"`
+	AllTables     []string               `yaml:"all_tables"`
+	AllColumns    []string               `yaml:"all_columns"`
+	ResultType    string                 `yaml:"result_type"`
+	HtmlBlock     string                 `yaml:"html_block,omitempty"`
+	HasChildren   bool                   `yaml:"has_children"`
+	CacheId       string                 `yaml:"cache_id"`
+	CacheIdParts  CacheIdParts           `yaml:"cache_id_parts"`
+	ProcessResult ResultProcessor        `yaml:"-" json:"-"`
+	SkipPartCache bool                   `yaml:"skip_part_cache"`
+	WasExecuted   bool                   `yaml:"was_executed"`
 }
 
 type QueryResult struct {

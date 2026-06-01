@@ -17,7 +17,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			Args:    []driver.Value{int64(1234)},
 			Columns: []string{"attribute_set_id", "type_id", "sku"},
 			Rows: [][]driver.Value{
-				{int64(4), "simple", "test-product-1234"},
+				{int64(4), "configurable", "test-product-1234"},
 			},
 		},
 		{
@@ -58,6 +58,18 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
+			Query:   "SELECT COALESCE(store_value.value, default_value.value) AS option_id FROM `mage_catalog_product_super_attribute` AS super_attribute INNER JOIN `mage_catalog_product_super_link` AS product_link ON product_link.parent_id = super_attribute.product_id LEFT JOIN `mage_catalog_product_entity_int` AS default_value ON default_value.entity_id = product_link.product_id AND default_value.attribute_id = super_attribute.attribute_id AND default_value.store_id = 0 LEFT JOIN `mage_catalog_product_entity_int` AS store_value ON store_value.entity_id = product_link.product_id AND store_value.attribute_id = super_attribute.attribute_id AND store_value.store_id = ? WHERE super_attribute.product_id = ? AND COALESCE(store_value.value, default_value.value) IS NOT NULL ORDER BY product_link.product_id ASC, super_attribute.position ASC, super_attribute.product_super_attribute_id ASC -- initiator: M2Energetic scheduler",
+			Args:    []driver.Value{int64(1), int64(1234)},
+			Columns: []string{"option_id"},
+			Rows: [][]driver.Value{
+				{"166"},
+				{"49"},
+				{"50"},
+				{"49"},
+				{"167"},
+			},
+		},
+		{
 			Query:   "SELECT value FROM `mage_catalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
 			Args:    []driver.Value{int64(0), int64(83), int64(1234)},
 			Columns: []string{"value"},
@@ -93,7 +105,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 
 	expected := CurrentProductData{
 		EntityID:    1234,
-		ProductType: "simple",
+		ProductType: "configurable",
 		SKU:         "test-product-1234",
 		AttributesIDsPerBackend: map[string][]string{
 			"decimal": {"77", "78"},
@@ -105,6 +117,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			"137": {"44", "45", "48"},
 			"152": {""},
 		},
+		ConfigurableSwatchOptionIDs:   []string{"166", "49", "50", "167"},
 		ManufacturerAttributeOptionID: 7,
 		CategoriesIDs:                 []int64{12, 15},
 		CategoriesPaths: map[int64][]string{
@@ -138,6 +151,7 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 			"137": {"44", "45", "48"},
 			"152": {""},
 		},
+		ConfigurableSwatchOptionIDs:   []string{"166", "49", "50"},
 		ManufacturerAttributeOptionID: 7,
 		CategoriesIDs:                 []int64{12, 15},
 		CategoriesPaths: map[int64][]string{
@@ -151,6 +165,7 @@ func TestCurrentProductDataToOverrides(t *testing.T) {
 		"any.entity_id.current_product":                                  int64(1234),
 		"any.attributes_ids.current_product_decimal_attributes_ids":      []string{"77", "78"},
 		"any.attributes_ids.current_product_int_attributes_ids":          []string{"83", "97"},
+		"any.option_ids.current_product_configurable_swatch_option_ids":  []string{"166", "49", "50"},
 		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
 		"any.categories_ids.current_product_categories_ids":              []int64{12, 15},
 		"any.categories_ids.current_product_category_0_paths":            []string{"12"},
@@ -218,6 +233,7 @@ func TestApplyCurrentProductOverrides(t *testing.T) {
 		"any.attributes_ids.current_product_varchar_attributes_ids":      []string{"90"},
 		"any.attributes_ids.current_product_text_attributes_ids":         []string{"135", "137", "152"},
 		"any.option_id.current_product_manufacturer_attribute_option_id": int64(7),
+		"any.option_ids.current_product_configurable_swatch_option_ids":  []string{"166", "49", "50", "167"},
 		"any.categories_ids.current_product_categories_ids":              []int64{12, 15},
 		"any.categories_ids.current_product_category_0_paths":            []string{"12"},
 		"any.categories_ids.current_product_category_1_paths":            []string{"12", "15"},
