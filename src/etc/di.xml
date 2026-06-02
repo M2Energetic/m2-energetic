@@ -18,9 +18,14 @@
         </arguments>
     </type>
 
-    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterService">
+    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterNativeService">
         <arguments>
             <argument name="frontController" xsi:type="object">Magento\Framework\App\FrontControllerInterface\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCurlService">
+        <arguments>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
         </arguments>
     </type>
 

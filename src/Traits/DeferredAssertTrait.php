@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Traits;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 

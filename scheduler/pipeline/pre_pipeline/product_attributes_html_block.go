@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/hoisie/mustache"
 
@@ -88,20 +87,14 @@ func productAttributesHTMLBlock(
 		},
 		ResultType: "fetchAll",
 		ProcessResult: func(
-			// queryData *model.QueryData, // TODO: remove
 			result []map[string]interface{},
 			columns []string,
-			// realSQL string, // TODO: remove
-			// queryTimeSec float64, // TODO: remove
 			err error,
 		) []model.QueryResult {
 			return productAttributesHTMLBlockProcessResult(
 				attributeQueries,
-				// queryData, // TODO: remove
 				result,
 				columns,
-				// realSQL, // TODO: remove
-				// queryTimeSec, // TODO: remove
 				err,
 			)
 		},
@@ -195,15 +188,6 @@ func productAttributesHTMLBlockRenderTemplate(text string, data map[string]inter
 	return mustache.Render(text, data), nil
 }
 
-func stringList(values []string) string {
-	quotedValues := make([]string, 0, len(values))
-	for _, value := range values {
-		quotedValues = append(quotedValues, "'"+strings.ReplaceAll(value, "'", "''")+"'")
-	}
-
-	return strings.Join(quotedValues, ", ")
-}
-
 func productAttributesHTMLBlockQueryOptionIDs(values []string) []string {
 	seen := map[string]bool{}
 	result := make([]string, 0, len(values))
@@ -224,25 +208,11 @@ func productAttributesHTMLBlockQueryOptionIDs(values []string) []string {
 
 func productAttributesHTMLBlockProcessResult(
 	attributeQueries []productAttributesHTMLBlockQueryData,
-	// queryData *model.QueryData, // TODO: remove
 	result []map[string]interface{},
 	columns []string,
-	// realSQL string, // TODO: remove
-	// queryTimeSec float64, // TODO: remove
 	err error,
 ) []model.QueryResult {
 	if err != nil {
-		// TODO: remove
-		// return []model.QueryResult{{
-		// 	QueryData:    queryData,
-		// 	Rows:         result,
-		// 	Columns:      columns,
-		// 	RealSQL:      realSQL,
-		// 	QueryTimeSec: queryTimeSec,
-		// 	IsSyntetic:   false,
-		// 	Err:          err,
-		// }}
-
 		return nil
 	}
 
@@ -256,17 +226,6 @@ func productAttributesHTMLBlockProcessResult(
 	}
 
 	results := make([]model.QueryResult, 0, len(attributeQueries)+1)
-
-	// TODO: remove
-	// results = append(results, model.QueryResult{
-	// 	QueryData:    queryData,
-	// 	Rows:         result,
-	// 	Columns:      columns,
-	// 	RealSQL:      realSQL,
-	// 	QueryTimeSec: queryTimeSec,
-	// 	IsSyntetic:   false,
-	// 	Err:          nil,
-	// })
 
 	for _, attributeQuery := range attributeQueries {
 		rows := rowsByAttributeID[attributeQuery.AttributeID]

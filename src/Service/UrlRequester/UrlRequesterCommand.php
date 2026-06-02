@@ -11,6 +11,8 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class UrlRequesterCommand extends Command
@@ -26,10 +28,17 @@ class UrlRequesterCommand extends Command
     public const OPTION_INTERNAL_REFRESH = 'internal-refresh';
     private const INDEX_PHP_PREFIX = '/index.php';
 
+    /**
+     * @var ConfigProvider
+     */
+    private $energeticConfigProvider;
+
     public function __construct(
+        ConfigProvider $energeticConfigProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
+        $this->energeticConfigProvider = $energeticConfigProvider;
     }
 
     /**
@@ -95,15 +104,27 @@ class UrlRequesterCommand extends Command
             $path = substr($path, strlen(self::INDEX_PHP_PREFIX));
         }
 
-        // UrlRequesterService is used only during collect
-        // pull it from deferred dependencies
-        $result = $this->getUrlRequesterService()->execute(
+        $urlRequesterMode = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::URL_REQUESTER_MODE);
+
+        $urlRequesterService = null;
+        if (ConfigMetadataInterface::URL_REQUESTER_MODE_NATIVE === $urlRequesterMode) {
+            // UrlRequesterNativeService is used only during collect
+            // pull it from deferred dependencies
+            $urlRequesterService = $this->getUrlRequesterNativeService();
+        } elseif (ConfigMetadataInterface::URL_REQUESTER_MODE_CURL === $urlRequesterMode) {
+            // UrlRequesterCurlService is used only during collect
+            // pull it from deferred dependencies
+            $urlRequesterService = $this->getUrlRequesterCurlService();
+        }
+
+        $result = $urlRequesterService->execute(
             $storeId,
             $path,
             $fullActionName,
             $customerId,
             $isColdRequest,
-            $isInternalRefresh
+            $isInternalRefresh,
+            $output->isDebug()
         );
 
         /** @var string $jsonResult */

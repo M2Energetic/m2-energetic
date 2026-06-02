@@ -50,12 +50,20 @@ class ConfigProvider
     private const DEFAULT_SCHEDULE_NAME = 'default_luma';
     private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
 
+    private const URL_REQUESTER_MODES = [
+        ConfigMetadataInterface::URL_REQUESTER_MODE_CURL,
+        ConfigMetadataInterface::URL_REQUESTER_MODE_NATIVE,
+    ];
+    private const DEFAULT_URL_REQUESTER_MODE = ConfigMetadataInterface::URL_REQUESTER_MODE_CURL;
+
     // stats keys, that are owned by this config provider
     private const OWNED_STATS_DATA = [
         // key => initial value
         StatsMetadataInterface::DEPLOYMENT_CONFIG_GET => 0,
         StatsMetadataInterface::GENERATE_CACHED_CONFIG => 0,
     ];
+
+    private const IS_LOADED_FOR_COLLECT = 'is_loaded_for_collect';
 
     /**
      * @var DeploymentConfig
@@ -115,7 +123,7 @@ class ConfigProvider
                 $this->ensureOwnedStatsData();
                 $this->ensureRedis();
 
-                $cachedConfig = [
+                $this->cachedConfig = [
                     ConfigMetadataInterface::IS_ENABLED => $this->isEnabled(),
                     ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED => $this->isTablesBlacklistEnabled(),
                     ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
@@ -125,6 +133,7 @@ class ConfigProvider
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
                     ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
+                    ConfigMetadataInterface::URL_REQUESTER_MODE => $this->getUrlRequesterMode(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE => $this->isLogUncachedQueriesOnlyCacheable(),
                     ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
@@ -134,21 +143,13 @@ class ConfigProvider
                     ConfigMetadataInterface::LOG_BACKTRACE_DEPTH => $this->getLogBacktraceDepth(),
                     ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
                     ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
+                    ConfigMetadataInterface::CRYPT_KEY => $this->getCryptKey(),
                 ];
 
                 if ($isCollect) {
                     // some config entries are only needed during collect
-                    $cachedConfig = array_merge(
-                        $cachedConfig,
-                        [
-                            ConfigMetadataInterface::MAGENTO_METADATA => $this->getMagentoMetadata(),
-                            ConfigMetadataInterface::MAGE_MODE => $this->getMageMode(),
-                            ConfigMetadataInterface::CACHE_TYPES => $this->getCacheTypes(),
-                        ]
-                    );
+                    $this->reconfigureForCollect();
                 }
-
-                $this->cachedConfig = $cachedConfig;
 
             } finally {
                 if ($this->cachedConfig[ConfigMetadataInterface::IS_LOG_STATS]
@@ -165,6 +166,36 @@ class ConfigProvider
         }
 
         return $this->cachedConfig[$key];
+    }
+
+    public function reconfigureForCollect()
+    {
+        $isCollect = null;
+        $mt = microtime(true);
+        try {
+            $isCollect = $this->isCollect();
+
+            if (!($this->cachedConfig[self::IS_LOADED_FOR_COLLECT] ?? false)) {
+                $this->cachedConfig = array_merge(
+                    $this->cachedConfig,
+                    [
+                        ConfigMetadataInterface::MAGENTO_METADATA => $this->getMagentoMetadata(),
+                        ConfigMetadataInterface::MAGE_MODE => $this->getMageMode(),
+                        ConfigMetadataInterface::CACHE_TYPES => $this->getCacheTypes(),
+                        self::IS_LOADED_FOR_COLLECT => true,
+                    ]
+                );
+            }
+
+        } finally {
+            if ($this->cachedConfig[ConfigMetadataInterface::IS_LOG_STATS]
+                || $isCollect
+            ) {
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            }
+        }
     }
 
     /**
@@ -308,6 +339,25 @@ class ConfigProvider
     }
 
     /**
+     * @return string
+     */
+    private function getUrlRequesterMode()
+    {
+        $mode = $this->getFromDeploymentData(
+            'energetic/url_requester_mode',
+            self::DEFAULT_URL_REQUESTER_MODE
+        );
+
+        if (!in_array($mode, self::URL_REQUESTER_MODES)) {
+            throw new \Exception(
+                'Unknown url requester mode: ' . $mode
+            );
+        }
+
+        return $mode;
+    }
+
+    /**
      * @return bool
      */
     private function isLogUncachedQueries()
@@ -401,6 +451,14 @@ class ConfigProvider
     private function getBackendFrontName()
     {
         return $this->getFromDeploymentData('backend/frontName');
+    }
+
+    /**
+     * @return string
+     */
+    private function getCryptKey()
+    {
+        return $this->getFromDeploymentData('crypt/key');
     }
 
     /**

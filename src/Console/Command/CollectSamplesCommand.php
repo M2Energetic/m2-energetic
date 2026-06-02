@@ -270,7 +270,8 @@ EOT
                         $requestPath,
                         $fullActionName,
                         $requestCustomerId,
-                        $isColdRequest
+                        $isColdRequest,
+                        $output->isDebug()
                     );
 
                     if ($output->isVeryVerbose()) {

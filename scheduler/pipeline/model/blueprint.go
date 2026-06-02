@@ -52,15 +52,17 @@ type Dependant struct {
 }
 
 type PipelineBlueprint struct {
-	Queries                               []*QueryData
-	Dependants                            []Dependant
-	GlobalInputs                          map[string]interface{}
-	RedisCachePrefix                      string
-	CacheHashAlgorithm                    string
-	IsTablesBlacklistEnabled              bool
-	BaseLastQueryIndex                    int
-	HasProductAttributesHtmlBlock         bool
-	ProductAttributesHtmlBlockSqlTemplate string
-	SystemEntitiesProvider                *overrides.SystemEntitiesProvider
-	ParsedPayload                         *overrides.ParsedPayload
+	Queries                                  []*QueryData
+	Dependants                               []Dependant
+	GlobalInputs                             map[string]interface{}
+	RedisCachePrefix                         string
+	CacheHashAlgorithm                       string
+	IsTablesBlacklistEnabled                 bool
+	BaseLastQueryIndex                       int
+	HasProductAttributesHtmlBlock            bool
+	ProductAttributesHtmlBlockSqlTemplate    string
+	HasCategoriesBreadcrumbHtmlBlock         bool
+	CategoriesBreadcrumbHtmlBlockSqlTemplate string
+	SystemEntitiesProvider                   *overrides.SystemEntitiesProvider
+	ParsedPayload                            *overrides.ParsedPayload
 }

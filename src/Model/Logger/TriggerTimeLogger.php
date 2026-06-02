@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Model\Logger;
 
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\LoggerTrait;
+use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
 
 class TriggerTimeLogger
 {
@@ -29,6 +30,23 @@ class TriggerTimeLogger
         $cacheIdParts,
         $sql
     ) {
+        $isUncacheable = SqlCacheIdProvider::UNCACHEABLE_MARKER === $cacheId;
+
+        [
+            'has_request_attributes' => $hasRequestAttributes,
+            'is_energetic_query' => $isEnergeticQuery,
+            'is_energetic_log_query' => $isEnergeticLogQuery,
+            'is_uncacheable' => $isUncacheable,
+            'skip_log' => $skipLog
+
+        ] = $this->getLoggingContext($isUncacheable);
+
+        if ($skipLog) {
+            return;
+        }
+
+        $sql = $this->prepareSqlForLog($sql);
+
         $this->createLogDirectory(self::LOG_FILE_TEMPLATE);
 
         $isColdRequest = $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLD_REQUEST);
@@ -38,6 +56,10 @@ class TriggerTimeLogger
 energetic_session_id: %s
 uri: %s
 store_id: %d
+has_request_attributes: %s
+is_energetic_query: %s
+is_energetic_log_query: %s
+is_uncacheable: %s
 is_cold_request: %s
 html_block: %s
 time_from_trigger: %s
@@ -51,6 +73,10 @@ EOT
             $this->energeticRegistry->get(RegistryMetadataInterface::SESSION_ID) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::URI) ?? 'null',
             $this->energeticRegistry->get(RegistryMetadataInterface::STORE_ID) ?? 'null',
+            $hasRequestAttributes ? 'true' : 'false',
+            $isEnergeticQuery ? 'true' : 'false',
+            $isEnergeticLogQuery ? 'true' : 'false',
+            $isUncacheable ? 'true' : 'false',
             $isColdRequest ? 'true' : 'false',
             $this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK) ?? 'null',
             $tt,

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Provider;
 
 use Magento\Customer\Model\Session as CustomerSession;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Magento\Framework\App\ResourceConnection;
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
+use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 /**
  * @SuppressWarnings(PHPMD.CookieAndSessionMisuse)
@@ -20,14 +23,33 @@ class CurrentCustomerProvider
      */
     private $customerSession;
 
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @var Util
+     */
+    private $energeticUtil;
+
+    /**
+     * @var array|null
+     */
+    private $cache = null;
+
     public function __construct(
         CustomerSession $customerSession,
+        ResourceConnection $resourceConnection,
         Registry $energeticRegistry,
-        ConfigProvider $energeticConfigProvider
+        ConfigProvider $energeticConfigProvider,
+        Util $energeticUtil
     ) {
         $this->customerSession = $customerSession;
+        $this->resourceConnection = $resourceConnection;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->energeticUtil = $energeticUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -42,12 +64,61 @@ class CurrentCustomerProvider
      */
     public function provide()
     {
-        $isLoggedIn = $this->customerSession->isLoggedIn();
+        if (null === $this->cache) {
+            $isLoggedIn = $this->customerSession->isLoggedIn();
+            $entityId = $isLoggedIn ? (int) $this->customerSession->getCustomerId() : null;
+            $email = null;
+            if ($entityId) {
+                // we do not use $this->customerSession->getCustomerDataObject()->[getEmail()]
+                // because this would "eat" queries done by Magento, which should appear in sample
+                $email = $this->getCustomerEmail($entityId);
+            }
 
-        return [
-            'entity_id' => $isLoggedIn ? (int) $this->customerSession->getCustomerId() : null,
-            'customer_group_id' => $isLoggedIn ? (int) $this->customerSession->getCustomerGroupId() : null,
-            'email' => $isLoggedIn ? $this->customerSession->getCustomerDataObject()->getEmail() : null,
-        ];
+            $this->cache = [
+                'entity_id' => $entityId,
+                'customer_group_id' => $isLoggedIn ? (int) $this->customerSession->getCustomerGroupId() : null,
+                'email' => $isLoggedIn ? $email : null,
+            ];
+        }
+
+        return $this->cache;
+    }
+
+    /**
+     * @param int $entityId
+     *
+     * @return string|null
+     */
+    private function getCustomerEmail($entityId)
+    {
+        $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
+        try {
+            $connection = $this->resourceConnection->getConnection();
+
+            $sql = strtr(
+                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
+                <<<SQL
+                    SELECT email
+                    FROM {customer_entity_table}
+                    WHERE entity_id = :entity_id
+SQL
+                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
+                ,
+                [
+                    '{customer_entity_table}' => $this->resourceConnection->getTableName('customer_entity'),
+                ]
+            );
+
+            $email = $connection->fetchOne(
+                $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentCustomerProvider'),
+                [
+                    ':entity_id' => $entityId,
+                ]
+            );
+        } finally {
+            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
+        }
+
+        return false === $email ? null : $email;
     }
 }

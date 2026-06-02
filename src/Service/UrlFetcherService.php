@@ -53,6 +53,7 @@ class UrlFetcherService
      * @param string $fullActionName
      * @param int|null $customerId
      * @param bool $isColdRequest
+     * @param bool $isDebug
      * @param int $processTimeout
      * @param bool $isInternalRefresh
      *
@@ -64,6 +65,7 @@ class UrlFetcherService
         $fullActionName,
         $customerId,
         $isColdRequest = false,
+        $isDebug = false,
         $processTimeout = self::PROCESS_TIMEOUT,
         $isInternalRefresh = false // only for internal use
     ) {
@@ -72,11 +74,15 @@ class UrlFetcherService
 
         $command = [
             $magentoBin,
-            UrlRequesterCommand::COMMAND_NAME,
-            (string) (int) $storeId,
-            $path,
-            $fullActionName,
         ];
+        if ($isDebug) {
+            $command[] = '-vvv';
+        }
+        $command[] = UrlRequesterCommand::COMMAND_NAME;
+        $command[] = (string) (int) $storeId;
+        $command[] = $path;
+        $command[] = $fullActionName;
+
         if (null !== $customerId) {
             $command[] = '--' . UrlRequesterCommand::OPTION_CUSTOMER_ID;
             $command[] = (string) (int) $customerId;
@@ -106,6 +112,56 @@ class UrlFetcherService
             );
         }
 
-        return json_decode($process->getOutput(), true);
+        return $this->decodeProcessOutput($process->getOutput(), $isDebug);
+    }
+
+    /**
+     * @param string $output
+     * @param bool $isDebug
+     *
+     * @return array
+     */
+    private function decodeProcessOutput($output, $isDebug)
+    {
+        $lines = preg_split('/\r\n|\r|\n/', trim($output));
+        for ($index = count($lines) - 1; $index >= 0; --$index) {
+            $line = trim($lines[$index]);
+            if ('' === $line) {
+                continue;
+            }
+
+            $result = json_decode($line, true);
+            if (JSON_ERROR_NONE === json_last_error() && is_array($result)) {
+                if ($isDebug) {
+                    $this->echoDebugOutput($lines, $index);
+                }
+
+                return $result;
+            }
+        }
+
+        throw new \RuntimeException(
+            sprintf(
+                'Failed to parse url requester output as JSON. Output: %s',
+                trim($output)
+            )
+        );
+    }
+
+    /**
+     * @param array $lines
+     * @param int $jsonLineIndex
+     *
+     * @return void
+     */
+    private function echoDebugOutput($lines, $jsonLineIndex)
+    {
+        foreach ($lines as $index => $line) {
+            if ($index === $jsonLineIndex) {
+                continue;
+            }
+
+            echo $line . PHP_EOL;
+        }
     }
 }

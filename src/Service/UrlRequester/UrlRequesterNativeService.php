@@ -22,24 +22,23 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
+use PCODE\M2Energetic\Api\UrlRequesterServiceInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider as EnergeticSessionIdProvider;
 use PCODE\M2Energetic\Traits\StatsTrait;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\UrlRequesterTrait;
 
-class UrlRequesterService
+class UrlRequesterNativeService implements UrlRequesterServiceInterface
 {
     use DeferredAssertTrait;
-    use DeferredDependenciesTrait;
     use StatsTrait;
+    use UrlRequesterTrait;
 
     private const SERVER_IP = '99.99.99.1';
     private const REMOTE_IP = '99.99.99.99';
-    private const AREA_FRONTEND = 'frontend';
-    private const INTERNAL_REFRESH_PROCESS_TIMEOUT = 60;
-    private const HTML_MAX_CHARS = 2 * 1024; // 2kB
 
     /**
      * @var State
@@ -128,6 +127,7 @@ class UrlRequesterService
      * @param int|null $customerId
      * @param bool $isColdRequest
      * @param bool $isInternalRefresh
+     * @param bool $isDebug
      *
      * @return array
      */
@@ -137,16 +137,16 @@ class UrlRequesterService
         $fullActionName,
         $customerId = null,
         $isColdRequest = false,
-        $isInternalRefresh = false
+        $isInternalRefresh = false,
+        $isDebug = false
     ) {
         $this->setIsCollect($fullActionName);
-
         if ($isInternalRefresh) {
             $this->energeticRegistry->set(RegistryMetadataInterface::IS_INTERNAL_REFRESH, true);
         }
 
         try {
-            $this->appState->setAreaCode(self::AREA_FRONTEND);
+            $this->appState->setAreaCode(UrlRequesterMetadataInterface::AREA_FRONTEND);
         // phpcs:disable CodingStandards.CodeAnalysis.EmptyBlock.DetectedCatch
         } catch (LocalizedException $e) {
             // phpcs:enable CodingStandards.CodeAnalysis.EmptyBlock.DetectedCatch
@@ -158,21 +158,15 @@ class UrlRequesterService
             $this->configLoader->load('frontend')
         );
 
-        // FlushCachesService is used only during collect
-        // pull it from deferred dependencies
-        $this->getFlushCachesService()->execute();
-        if (!$isInternalRefresh) {
-            $this->internalRefresh(
-                $storeId,
-                $isColdRequest ?
-                    // HomePageUrlProvider is used only during collect
-                    // pull it from deferred dependencies
-                    $this->getHomePageUrlProvider()->provide($storeId)
-                    : $path,
-                $fullActionName,
-                $customerId
-            );
-        }
+        $this->flushAndPrepareCaches(
+            $storeId,
+            $path,
+            $fullActionName,
+            $customerId,
+            $isColdRequest,
+            $isInternalRefresh,
+            $isDebug
+        );
 
         $this->prepareRequest($storeId, $path);
 
@@ -270,11 +264,7 @@ class UrlRequesterService
             ? ($response->getHttpResponseCode() ?: $response->getStatusCode())
             : 'n/a';
 
-        return [
-            'status' => $status,
-            'html_length' => strlen($html),
-            'html' => substr($html, 0, self::HTML_MAX_CHARS),
-        ];
+        return $this->makeRequestResult($status, $html);
     }
 
     /**
@@ -289,7 +279,7 @@ class UrlRequesterService
     }
 
     /**
-     * @param int|null $customerId
+     * @param int $customerId
      *
      * @return void
      */
@@ -303,33 +293,6 @@ class UrlRequesterService
 
         $customerSession->setCustomerDataAsLoggedIn(
             $customerRepository->getById((int)$customerId)
-        );
-    }
-
-    /**
-     * @param int $storeId
-     * @param string $path
-     * @param string $fullActionName
-     * @param int|null $customerId
-     *
-     * @return void
-     */
-    private function internalRefresh(
-        $storeId,
-        $path,
-        $fullActionName,
-        $customerId
-    ) {
-        // UrlFetcherService is used only during collect
-        // pull it from deferred dependencies
-        $this->getUrlFetcherService()->execute(
-            $storeId,
-            $path,
-            $fullActionName,
-            $customerId,
-            false,
-            self::INTERNAL_REFRESH_PROCESS_TIMEOUT,
-            true
         );
     }
 }

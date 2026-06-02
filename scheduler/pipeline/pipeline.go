@@ -418,10 +418,10 @@ func RunPipeline(
 
 				querySql = applyBindValues(querySql, queryData.Bind)
 
-				//if consts.LogPrint {
-				log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
-				log.Printf("Running query: %d\n", queryData.Index)
-				//}
+				if consts.LogPrint {
+					log.Printf("Running query: %d SQL: %s\n", queryData.Index, querySql)
+					log.Printf("Running query: %d\n", queryData.Index)
+				}
 				queryStartTime := time.Now()
 				result, columns, err := fetchRows(ctx, db, querySql)
 				queryTimeSec := time.Since(queryStartTime).Seconds()

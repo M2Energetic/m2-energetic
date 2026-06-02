@@ -4,9 +4,10 @@
     "type": "magento2-component",
     "version": "1.0.0",
     "license": [
-        "proprietary"
+        "MIT"
     ],
     "require": {
+        "ext-curl": "*",
         "ext-redis": "*",
         "php": ">=7.1",
         "symfony/yaml": "*"

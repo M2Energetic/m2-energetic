@@ -22,7 +22,8 @@ use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use PCODE\M2Energetic\Service\FlushCachesService;
 use PCODE\M2Energetic\Service\ProcessCreatorService;
 use PCODE\M2Energetic\Service\UrlFetcherService;
-use PCODE\M2Energetic\Service\UrlRequester\UrlRequesterService;
+use PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCurlService;
+use PCODE\M2Energetic\Service\UrlRequester\UrlRequesterNativeService;
 
 trait DeferredDependenciesTrait
 {
@@ -98,9 +99,14 @@ trait DeferredDependenciesTrait
     private $homePageUrlProvider;
 
     /**
-     * @var UrlRequesterService
+     * @var UrlRequesterCurlService
      */
-    private $urlRequesterService;
+    private $urlRequesterCurlService;
+
+    /**
+     * @var UrlRequesterNativeService
+     */
+    private $urlRequesterNativeService;
 
     /**
      * @var UrlFetcherService
@@ -301,16 +307,29 @@ trait DeferredDependenciesTrait
     }
 
     /**
-     * @return UrlRequesterService
+     * @return UrlRequesterCurlService
      */
-    private function getUrlRequesterService()
+    private function getUrlRequesterCurlService()
     {
-        if (null === $this->urlRequesterService) {
-            $this->urlRequesterService = ObjectManager::getInstance()
-                ->get(UrlRequesterService::class);
+        if (null === $this->urlRequesterCurlService) {
+            $this->urlRequesterCurlService = ObjectManager::getInstance()
+                ->get(UrlRequesterCurlService::class);
         }
 
-        return $this->urlRequesterService;
+        return $this->urlRequesterCurlService;
+    }
+
+    /**
+     * @return UrlRequesterNativeService
+     */
+    private function getUrlRequesterNativeService()
+    {
+        if (null === $this->urlRequesterNativeService) {
+            $this->urlRequesterNativeService = ObjectManager::getInstance()
+                ->get(UrlRequesterNativeService::class);
+        }
+
+        return $this->urlRequesterNativeService;
     }
 
     /**

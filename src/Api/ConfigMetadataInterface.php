@@ -20,6 +20,11 @@ interface ConfigMetadataInterface
     // product.info.crosssell
     // catalog.product.related
     // product.info.upsell
+
+    public const URL_REQUESTER_MODE = 'url_requester_mode';
+    public const URL_REQUESTER_MODE_NATIVE = 'native';
+    public const URL_REQUESTER_MODE_CURL = 'curl';
+
     public const IS_LOG_UNCACHED_QUERIES = 'is_log_uncached_queries';
     public const IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE = 'is_log_uncached_queries_only_cacheable';
     public const IS_LOG_CACHED_QUERIES = 'is_log_cached_queries';
@@ -32,4 +37,5 @@ interface ConfigMetadataInterface
     public const MAGENTO_METADATA = 'magento_metadata';
     public const MAGE_MODE = 'mage_mode';
     public const CACHE_TYPES = 'cache_types';
+    public const CRYPT_KEY = 'crypt_key';
 }
