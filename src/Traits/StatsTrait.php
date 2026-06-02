@@ -7,6 +7,7 @@ namespace PCODE\M2Energetic\Traits;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
+use PCODE\M2Energetic\Provider\ConfigProvider;
 
 trait StatsTrait
 {
@@ -57,6 +58,15 @@ trait StatsTrait
     private function shouldDoStats()
     {
         $registryHasStats = $this->energeticRegistry->has(RegistryMetadataInterface::STATS);
+        if ($registryHasStats) {
+            // ensure only owned stats data keys are in the registry
+            $configProviderOwnedStatsDataKeys = array_keys(ConfigProvider::OWNED_STATS_DATA);
+            $statsKeys = array_keys($this->energeticRegistry->get(RegistryMetadataInterface::STATS));
+
+            if (!array_diff($statsKeys, $configProviderOwnedStatsDataKeys)) {
+                $registryHasStats = false;
+            }
+        }
 
         if ($registryHasStats
             // during collect mode we allow this disrepancy to exists,

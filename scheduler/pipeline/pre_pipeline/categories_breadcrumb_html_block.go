@@ -11,7 +11,13 @@ import (
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
-const CategoriesBreadcrumbHtmlBlockCompositeSqlTemplate = "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ({{{category_ids}}})) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}}))"
+const categoriesBreadcrumbHtmlBlockCompositeSqlTemplate = "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ({{{category_ids}}})) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}}))"
+
+var categoryBreadcrumbsHtmlBlockSqlTemplateVariations = map[int]string{
+	1: "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ('{{{category_id}}}')) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}}))",
+
+	2: "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ('{{{category_id}}}')) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}})) AND (`redirect_type` IN (0))",
+}
 
 type categoriesBreadcrumbHTMLBlockQueryData struct {
 	CategoryID string
@@ -60,7 +66,7 @@ func categoriesBreadcrumbHTMLBlock(
 	}
 
 	compositeSQL, err := categoriesBreadcrumbHTMLBlockRenderTemplate(
-		CategoriesBreadcrumbHtmlBlockCompositeSqlTemplate,
+		categoriesBreadcrumbHtmlBlockCompositeSqlTemplate,
 		map[string]interface{}{
 			"table_prefix": blueprint.ParsedPayload.TablePrefix,
 			"store_id":     *blueprint.ParsedPayload.StoreID,
@@ -73,7 +79,7 @@ func categoriesBreadcrumbHTMLBlock(
 
 	queryData := &model.QueryData{
 		Index:       -1,
-		SQLTemplate: CategoriesBreadcrumbHtmlBlockCompositeSqlTemplate,
+		SQLTemplate: categoriesBreadcrumbHtmlBlockCompositeSqlTemplate,
 		SQL:         compositeSQL,
 		Bind:        map[string]interface{}{},
 		AllColumns:  []string{"entity_id"},
@@ -129,9 +135,16 @@ func categoriesBreadcrumbHTMLBlockBuildQueries(
 	sort.Strings(categoryIDs)
 
 	queries := make([]categoriesBreadcrumbHTMLBlockQueryData, 0, len(categoryIDs))
+
+	sqlTemplateId := blueprint.CategoriesBreadcrumbHtmlBlockSqlTemplateId
+	sqlTemplate, ok := categoryBreadcrumbsHtmlBlockSqlTemplateVariations[sqlTemplateId]
+	if !ok {
+		return nil, fmt.Errorf("invalid categories breadcrumb html block sql template id: %d", sqlTemplateId)
+	}
+
 	for _, categoryID := range categoryIDs {
 		sql, err := categoriesBreadcrumbHTMLBlockRenderTemplate(
-			blueprint.CategoriesBreadcrumbHtmlBlockSqlTemplate,
+			sqlTemplate,
 			map[string]interface{}{
 				"table_prefix": blueprint.ParsedPayload.TablePrefix,
 				"store_id":     *blueprint.ParsedPayload.StoreID,
@@ -144,7 +157,7 @@ func categoriesBreadcrumbHTMLBlockBuildQueries(
 
 		queryData := &model.QueryData{
 			Index:       -1,
-			SQLTemplate: blueprint.CategoriesBreadcrumbHtmlBlockSqlTemplate,
+			SQLTemplate: sqlTemplate,
 			SQL:         sql,
 			Bind:        map[string]interface{}{},
 			AllColumns:  []string{"entity_id"},

@@ -11,9 +11,19 @@ import (
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
-const ProductAttributesHtmlBlockCompositeSqlTemplate = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
+const productAttributesHtmlBlockCompositeSqlTemplate = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
 	" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
 	" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` IN ({{{attribute_ids}}})) AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC -- initiator: M2Energetic scheduler"
+
+var productAttributesHtmlBlockSqlTemplateVariations = map[int]string{
+	1: "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
+		" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
+		" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` = '{{{attribute_id}}}') AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC",
+
+	2: "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
+		" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
+		" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` = '{{{attribute_id}}}') AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, value ASC",
+}
 
 type productAttributesHTMLBlockQueryData struct {
 	AttributeID string
@@ -63,7 +73,7 @@ func productAttributesHTMLBlock(
 	}
 
 	compositeSQL, err := productAttributesHTMLBlockRenderTemplate(
-		ProductAttributesHtmlBlockCompositeSqlTemplate,
+		productAttributesHtmlBlockCompositeSqlTemplate,
 		map[string]interface{}{
 			"table_prefix":  blueprint.ParsedPayload.TablePrefix,
 			"store_id":      *blueprint.ParsedPayload.StoreID,
@@ -77,7 +87,7 @@ func productAttributesHTMLBlock(
 
 	queryData := &model.QueryData{
 		Index:       -1,
-		SQLTemplate: ProductAttributesHtmlBlockCompositeSqlTemplate,
+		SQLTemplate: productAttributesHtmlBlockCompositeSqlTemplate,
 		SQL:         compositeSQL,
 		Bind:        map[string]interface{}{},
 		AllColumns:  []string{"option_id"},
@@ -125,6 +135,13 @@ func productAttributesHTMLBlockBuildQueries(
 
 	allOptionIDsByID := map[string]bool{}
 	queries := make([]productAttributesHTMLBlockQueryData, 0, len(attributeIDs))
+
+	sqlTemplateId := blueprint.ProductAttributesHtmlBlockSqlTemplateId
+	sqlTemplate, ok := productAttributesHtmlBlockSqlTemplateVariations[sqlTemplateId]
+	if !ok {
+		return nil, nil, fmt.Errorf("invalid product attributes html block sql template id: %d", sqlTemplateId)
+	}
+
 	for _, attributeID := range attributeIDs {
 		optionIDs := productAttributesHTMLBlockQueryOptionIDs(attributeOptionIDs[attributeID])
 		if len(optionIDs) == 0 {
@@ -137,7 +154,7 @@ func productAttributesHTMLBlockBuildQueries(
 		}
 
 		sql, err := productAttributesHTMLBlockRenderTemplate(
-			blueprint.ProductAttributesHtmlBlockSqlTemplate,
+			sqlTemplate,
 			map[string]interface{}{
 				"table_prefix": blueprint.ParsedPayload.TablePrefix,
 				"store_id":     *blueprint.ParsedPayload.StoreID,
@@ -151,7 +168,7 @@ func productAttributesHTMLBlockBuildQueries(
 
 		queryData := &model.QueryData{
 			Index:       -1,
-			SQLTemplate: blueprint.ProductAttributesHtmlBlockSqlTemplate,
+			SQLTemplate: sqlTemplate,
 			SQL:         sql,
 			Bind:        map[string]interface{}{},
 			AllColumns:  []string{"option_id"},

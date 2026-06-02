@@ -213,17 +213,17 @@ func BuildBlueprint(
 	}
 
 	blueprint := pipeline.PipelineBlueprint{
-		Queries:                                  globalQueries,
-		Dependants:                               globalDependants,
-		GlobalInputs:                             globalInputs,
-		RedisCachePrefix:                         redisCachePrefix,
-		CacheHashAlgorithm:                       cacheHashAlgorithm,
-		IsTablesBlacklistEnabled:                 isTablesBlacklistEnabled,
-		BaseLastQueryIndex:                       globalLastQueryIndex,
-		HasProductAttributesHtmlBlock:            scheduleData.QueriesAttributes.HasProductAttributesHtmlBlock,
-		ProductAttributesHtmlBlockSqlTemplate:    scheduleData.QueriesAttributes.ProductAttributesHtmlBlockSqlTemplate,
-		HasCategoriesBreadcrumbHtmlBlock:         scheduleData.QueriesAttributes.HasCategoriesBreadcrumbHtmlBlock,
-		CategoriesBreadcrumbHtmlBlockSqlTemplate: scheduleData.QueriesAttributes.CategoriesBreadcrumbHtmlBlockSqlTemplate,
+		Queries:                                    globalQueries,
+		Dependants:                                 globalDependants,
+		GlobalInputs:                               globalInputs,
+		RedisCachePrefix:                           redisCachePrefix,
+		CacheHashAlgorithm:                         cacheHashAlgorithm,
+		IsTablesBlacklistEnabled:                   isTablesBlacklistEnabled,
+		BaseLastQueryIndex:                         globalLastQueryIndex,
+		HasProductAttributesHtmlBlock:              scheduleData.QueriesAttributes.HasProductAttributesHtmlBlock,
+		ProductAttributesHtmlBlockSqlTemplateId:    scheduleData.QueriesAttributes.ProductAttributesHtmlBlockSqlTemplateId,
+		HasCategoriesBreadcrumbHtmlBlock:           scheduleData.QueriesAttributes.HasCategoriesBreadcrumbHtmlBlock,
+		CategoriesBreadcrumbHtmlBlockSqlTemplateId: scheduleData.QueriesAttributes.CategoriesBreadcrumbHtmlBlockSqlTemplateId,
 	}
 
 	return blueprint, nil

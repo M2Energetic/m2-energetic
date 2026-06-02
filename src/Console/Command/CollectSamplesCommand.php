@@ -29,6 +29,7 @@ class CollectSamplesCommand extends Command
     private const OPTION_CUSTOMER_ID = 'customer-id';
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
     private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
+    private const OPTION_EXCLUDE_CUSTOMER_VARIATION = 'exclude-customer-variation';
     private const OPTION_PRODUCT_TYPE = 'product-type';
     private const OPTION_AUTO = 'auto';
     private const PRODUCT_LINK_TYPE_RELATED = 1;
@@ -110,6 +111,12 @@ class CollectSamplesCommand extends Command
             'Exclude guest variation'
         );
         $this->addOption(
+            self::OPTION_EXCLUDE_CUSTOMER_VARIATION,
+            null,
+            InputOption::VALUE_NONE,
+            'Exclude customer variation'
+        );
+        $this->addOption(
             self::OPTION_PRODUCT_TYPE,
             null,
             InputOption::VALUE_REQUIRED,
@@ -142,6 +149,7 @@ class CollectSamplesCommand extends Command
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
+        $excludeCustomerVariation = $input->getOption(self::OPTION_EXCLUDE_CUSTOMER_VARIATION);
         $productType = $input->getOption(self::OPTION_PRODUCT_TYPE);
         $auto = (bool) $input->getOption(self::OPTION_AUTO);
 
@@ -161,6 +169,13 @@ class CollectSamplesCommand extends Command
             && null === $customerId
         ) {
             $output->writeln('<error>Guest variation cannot be excluded without customer ID</error>');
+            return 1;
+        }
+
+        if ($excludeGuestVariation
+            && $excludeCustomerVariation
+        ) {
+            $output->writeln('<error>Guest and customer variations cannot be excluded at the same time</error>');
             return 1;
         }
 
@@ -212,7 +227,8 @@ class CollectSamplesCommand extends Command
             $paths,
             $customerId,
             $excludeColdVariation,
-            $excludeGuestVariation
+            $excludeGuestVariation,
+            $excludeCustomerVariation
         );
 
         return 0;
@@ -226,6 +242,7 @@ class CollectSamplesCommand extends Command
      * @param int|null $customerId
      * @param bool $excludeColdVariation
      * @param bool $excludeGuestVariation
+     * @param bool $excludeCustomerVariation
      *
      * @return void
      */
@@ -236,10 +253,20 @@ class CollectSamplesCommand extends Command
         $paths,
         $customerId,
         $excludeColdVariation,
-        $excludeGuestVariation
+        $excludeGuestVariation,
+        $excludeCustomerVariation
     ) {
+        $requestCustomerIds = [];
+        if ($excludeGuestVariation) {
+            $requestCustomerIds[] = $customerId;
+        } elseif ($excludeCustomerVariation) {
+            $requestCustomerIds[] = null;
+        } else {
+            $requestCustomerIds = [null, $customerId];
+        }
+
         foreach ($paths as $requestPath) {
-            foreach (array_unique($excludeGuestVariation ? [$customerId] : [null, $customerId]) as $requestCustomerId) {
+            foreach (array_unique($requestCustomerIds) as $requestCustomerId) {
                 foreach ($excludeColdVariation ? [false] : [true, false] as $isColdRequest) {
                     $output->writeln(
                         sprintf(

@@ -57,7 +57,7 @@ class ConfigProvider
     private const DEFAULT_URL_REQUESTER_MODE = ConfigMetadataInterface::URL_REQUESTER_MODE_CURL;
 
     // stats keys, that are owned by this config provider
-    private const OWNED_STATS_DATA = [
+    public const OWNED_STATS_DATA = [
         // key => initial value
         StatsMetadataInterface::DEPLOYMENT_CONFIG_GET => 0,
         StatsMetadataInterface::GENERATE_CACHED_CONFIG => 0,
@@ -153,16 +153,9 @@ class ConfigProvider
                 }
 
             } finally {
-                if ($this->cachedConfig[ConfigMetadataInterface::IS_LOG_STATS]
-                    || $isCollect
-                ) {
-                    $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                    $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
-                    $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
-                } else {
-                    // ensure consistency between config and registry
-                    $this->energeticRegistry->unset(RegistryMetadataInterface::STATS);
-                }
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
 

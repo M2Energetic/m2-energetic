@@ -83,10 +83,10 @@ type QueriesPeriodTemplate struct {
 }
 
 type QueriesAttributes struct {
-	HasProductAttributesHtmlBlock            bool   `yaml:"has_product_attributes_html_block"`
-	ProductAttributesHtmlBlockSqlTemplate    string `yaml:"product_attributes_html_block_sql_template"`
-	HasCategoriesBreadcrumbHtmlBlock         bool   `yaml:"has_categories_breadcrumb_html_block"`
-	CategoriesBreadcrumbHtmlBlockSqlTemplate string `yaml:"categories_breadcrumb_html_block_sql_template"`
+	HasProductAttributesHtmlBlock              bool `yaml:"has_product_attributes_html_block"`
+	ProductAttributesHtmlBlockSqlTemplateId    int  `yaml:"product_attributes_html_block_sql_template_id"`
+	HasCategoriesBreadcrumbHtmlBlock           bool `yaml:"has_categories_breadcrumb_html_block"`
+	CategoriesBreadcrumbHtmlBlockSqlTemplateId int  `yaml:"categories_breadcrumb_html_block_sql_template_id"`
 }
 
 func DiscoverSchedules(dir string) (map[ScheduleKey]string, error) {

@@ -115,8 +115,6 @@ class Trigger
      */
     public function execute()
     {
-        $this->initializeStats();
-
         if ('GET' !== $this->request->getMethod()) {
             return;
         }
@@ -125,6 +123,7 @@ class Trigger
 
         $mt = null;
         if ($isLogStats) {
+            $this->initializeStats();
             $mt = microtime(true);
         }
         try {
@@ -227,11 +226,6 @@ class Trigger
             $uri = substr($uri, strlen(self::INDEX_PHP_PREFIX));
         }
 
-        // TODO: remove
-        // if ('/' === substr($uri, 0, 1)) {
-        //     $uri = substr($uri, 1);
-        // }
-
         return $uri;
     }
 
@@ -307,7 +301,7 @@ SQL
                 $this->energeticUtil->normalizeEnergeticSql($sql, 'Trigger'),
                 [
                     ':store_id' => $storeId,
-                    ':uri' => $uri,
+                    ':uri' => (isset($uri[0]) && '/' === $uri[0]) ? substr($uri, 1) : $uri,
                 ]
             );
         } finally {
