@@ -23,6 +23,10 @@ class QueryLogger
      */
     public function logCachedQuery($sql, $bind)
     {
+        if ($this->isCurrentHtmlBlockExcluded()) {
+            return;
+        }
+
         $sql = $this->prepareSqlForLog($sql);
 
         $this->createLogDirectory(self::CACHED_QUERIES_LOG_FILE_TEMPLATE);

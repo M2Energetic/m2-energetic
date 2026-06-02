@@ -13,6 +13,7 @@ use PCODE\M2Energetic\Model\MySqlComments;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use PCODE\M2Energetic\Traits\HtmlBlockExclusionTrait;
 use PCODE\M2Energetic\Traits\SqlTrait;
 use Zend_Db_Expr;
 use Zend_Db_Select;
@@ -21,6 +22,7 @@ class QueryCollector
 {
     use DeferredAssertTrait;
     use DeferredDependenciesTrait;
+    use HtmlBlockExclusionTrait;
     use SqlTrait;
 
     private const MAX_RESULT_SIZE = 1024 * 5000;
@@ -65,6 +67,10 @@ class QueryCollector
         $result
     ) {
         if (!($this->energeticRegistry->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES))) {
+            return;
+        }
+
+        if ($this->isCurrentHtmlBlockExcluded()) {
             return;
         }
 

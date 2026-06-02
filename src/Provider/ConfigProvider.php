@@ -133,6 +133,7 @@ class ConfigProvider
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
                     ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
+                    ConfigMetadataInterface::EXCLUDE_BLOCKS => $this->getExcludeBlocks(),
                     ConfigMetadataInterface::URL_REQUESTER_MODE => $this->getUrlRequesterMode(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE => $this->isLogUncachedQueriesOnlyCacheable(),
@@ -336,6 +337,39 @@ class ConfigProvider
             'energetic/max_version_empty_load_count',
             self::DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT
         );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getExcludeBlocks()
+    {
+        $blocks = $this->getFromDeploymentData(
+            'energetic/exclude_blocks',
+            []
+        );
+
+        if (!is_array($blocks)) {
+            // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
+            throw new \Exception('"energetic/exclude_blocks" must be an array');
+            // phpcs:enable Magento2.Exceptions.DirectThrow.FoundDirectThrow
+        }
+
+        $result = [];
+        foreach ($blocks as $block) {
+            if (!is_string($block)) {
+                // phpcs:disable Magento2.Exceptions.DirectThrow.FoundDirectThrow
+                throw new \Exception('"energetic/exclude_blocks" values must be strings');
+                // phpcs:enable Magento2.Exceptions.DirectThrow.FoundDirectThrow
+            }
+
+            $block = trim($block);
+            if ('' !== $block) {
+                $result[] = $block;
+            }
+        }
+
+        return array_values(array_unique($result));
     }
 
     /**

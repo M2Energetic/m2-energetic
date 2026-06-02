@@ -15,11 +15,12 @@ interface ConfigMetadataInterface
     public const TRIGGER_HOST = 'trigger_host';
     public const TRIGGER_PORT = 'trigger_port';
     public const MAX_VERSION_EMPTY_LOAD_COUNT = 'max_version_empty_load_count';
-    // const EXCLUDE_BLOCKS = 'exclude_blocks'; // TODO: add implementation?
+
     // blocks can be for example:
     // product.info.crosssell
     // catalog.product.related
     // product.info.upsell
+    public const EXCLUDE_BLOCKS = 'exclude_blocks';
 
     public const URL_REQUESTER_MODE = 'url_requester_mode';
     public const URL_REQUESTER_MODE_NATIVE = 'native';

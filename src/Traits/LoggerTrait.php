@@ -13,6 +13,7 @@ trait LoggerTrait
 {
     use DeferredAssertTrait;
     use DeferredDependenciesTrait;
+    use HtmlBlockExclusionTrait;
 
     public function __construct(
         ConfigProvider $configProvider,
@@ -94,6 +95,9 @@ trait LoggerTrait
             ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE
         );
         if ($isLogUncachedQueriesOnlyCacheable && $isUncacheable) {
+            $skipLog = true;
+        }
+        if ($this->isCurrentHtmlBlockExcluded()) {
             $skipLog = true;
         }
 
