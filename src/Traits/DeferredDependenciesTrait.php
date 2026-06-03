@@ -8,6 +8,7 @@ use Magento\Framework\App\ObjectManager;
 use PCODE\M2Energetic\Model\Logger\QueryLogger;
 use PCODE\M2Energetic\Model\Logger\StatsLogger;
 use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
+use PCODE\M2Energetic\Model\CollectionIteratorManager;
 use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
@@ -122,6 +123,11 @@ trait DeferredDependenciesTrait
      * @var FlushCachesService
      */
     private $flushCachesService;
+
+    /**
+     * @var CollectionIteratorManager
+     */
+    private $collectionIteratorManager;
 
     /**
      * @return QueryLogger
@@ -369,5 +375,18 @@ trait DeferredDependenciesTrait
         }
 
         return $this->flushCachesService;
+    }
+
+    /**
+     * @return CollectionIteratorManager
+     */
+    private function getCollectionIteratorManager()
+    {
+        if (null === $this->collectionIteratorManager) {
+            $this->collectionIteratorManager = ObjectManager::getInstance()
+                ->get(CollectionIteratorManager::class);
+        }
+
+        return $this->collectionIteratorManager;
     }
 }

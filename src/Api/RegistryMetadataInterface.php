@@ -22,6 +22,9 @@ interface RegistryMetadataInterface
     public const INSIDE_ENERGETIC_QUERY = 'inside_energetic_query';
     public const INSIDE_ENERGETIC_LOG_QUERY = 'inside_energetic_log_query';
     public const INSIDE_RENDER_HTML_BLOCK = 'inside_render_html_block';
+    public const INSIDE_MAGENTO_COLLECTION_DRIVER_QUERY = 'inside_magento_collection_driver_query';
+    public const MAGENTO_COLLECTION_DRIVER_QUERY_ITEM_LOCATION = 'magento_collection_driver_query_item_location';
+    public const INSIDE_MAGENTO_COLLECTION_ITERATOR = 'inside_magento_collection_iterator';
     public const CACHE_SEEN_HIT_CACHE_IDS = 'cache_seen_hit_cache_ids';
     public const CACHE_ALL_CACHE_IDS = 'cache_all_cache_ids';
     public const IS_SCHEDULER_OFF = 'is_scheduler_off';

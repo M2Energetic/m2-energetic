@@ -65,11 +65,6 @@ class SqlCacheIdProvider
     private $energeticConfigProvider;
 
     /**
-     * @var MySqlComments
-     */
-    private $mySqlComments;
-
-    /**
      * @var LoggerInterface
      */
     private $logger;

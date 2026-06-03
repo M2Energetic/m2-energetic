@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Traits;
 
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
+use PCODE\M2Energetic\Model\MySqlComments;
 
 trait SqlTrait
 {
+    /**
+     * @var MySqlComments
+     */
+    private $mySqlComments;
+
     /**
      * @param string $sqlStr
      * @param bool $stripComments

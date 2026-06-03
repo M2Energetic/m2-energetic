@@ -28,11 +28,6 @@ class QueryCollector
     private const MAX_RESULT_SIZE = 1024 * 5000;
     private const HTML_PLACEHOLDER = '__HTML__';
 
-    /**
-     * @var MySqlComments
-     */
-    private $mySqlComments;
-
     public function __construct(
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
@@ -66,7 +61,7 @@ class QueryCollector
         $resultType,
         $result
     ) {
-        if (!($this->energeticRegistry->get(RegistryMetadataInterface::REQUEST_ATTRIBUTES))) {
+        if (!($this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES))) {
             return;
         }
 
@@ -128,22 +123,32 @@ class QueryCollector
             $result = substr($result, 0, self::MAX_RESULT_SIZE);
         }
 
+        // CollectionIteratorManager is used only during collect
+        // pull it from deferred dependencies
+        $collectionIteratorManager = $this->getCollectionIteratorManager();
+
         $data = [
             'html_block' => $this->energeticRegistry->get(
                 RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK
             ) ?? null,
-            'sql' => $sqlStr,
-            'bind' => $bind,
+
             'fetch_mode' => $fetchMode,
             'result_type' => $resultType,
             'result_length' => $resultLength,
+
+            'is_cacheable' => $this->isCacheableSql($sqlStr, true),
+
+            'is_magento_collection_driver_query' => $collectionIteratorManager->isInsideDriverQuery() ?? false,
+            'magento_collection_driver_query_item_location' => $collectionIteratorManager->getDriverQueryItemLocation(),
+            'is_magento_collection_iterator_query' => $collectionIteratorManager->isInsideIterator() ?? false,
+
+            'sql' => $sqlStr,
+            'bind' => $bind,
             'result' => $result,
 
             // BacktraceProvider is used only during collect or logging
             // pull it from deferred dependencies
             'trace' => $this->getBacktraceProvider()->provide(),
-
-            'is_cacheable' => $this->isCacheableSql($sqlStr, true),
         ];
 
         $collectedQueries[] = $data;
