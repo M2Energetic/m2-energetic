@@ -27,6 +27,7 @@ class QueryCollector
 
     private const MAX_RESULT_SIZE = 1024 * 5000;
     private const HTML_PLACEHOLDER = '__HTML__';
+    private const SAMPLE_BACKTRACE_DEPTH = 256;
 
     public function __construct(
         Registry $energeticRegistry,
@@ -126,6 +127,24 @@ class QueryCollector
         // CollectionIteratorManager is used only during collect
         // pull it from deferred dependencies
         $collectionIteratorManager = $this->getCollectionIteratorManager();
+        $currentQueryIndex = count($collectedQueries);
+
+        // BacktraceProvider is used only during collect or logging
+        // pull it from deferred dependencies
+        $trace = $this->getBacktraceProvider()->provide(self::SAMPLE_BACKTRACE_DEPTH);
+
+        $isMagentoCollectionDriverQuery = $collectionIteratorManager
+            ->isInsideDriverQuery() ?? false;
+        $isMagentoCollectionMainDriverQuery = $isMagentoCollectionDriverQuery
+            && $this->isMagentoCollectionMainDriverQuery($trace);
+        $isMagentoCollectionIteratorQuery = $collectionIteratorManager
+            ->isInsideIterator() ?? false;
+        if ($isMagentoCollectionDriverQuery) {
+            $collectionIteratorManager->registerDriverQuery(
+                $currentQueryIndex,
+                $isMagentoCollectionMainDriverQuery
+            );
+        }
 
         $data = [
             'html_block' => $this->energeticRegistry->get(
@@ -138,22 +157,47 @@ class QueryCollector
 
             'is_cacheable' => $this->isCacheableSql($sqlStr, true),
 
-            'is_magento_collection_driver_query' => $collectionIteratorManager->isInsideDriverQuery() ?? false,
-            'magento_collection_driver_query_item_location' => $collectionIteratorManager->getDriverQueryItemLocation(),
-            'is_magento_collection_iterator_query' => $collectionIteratorManager->isInsideIterator() ?? false,
+            'is_magento_collection_driver_query' => $isMagentoCollectionDriverQuery,
+            'is_magento_collection_main_driver_query' => $isMagentoCollectionMainDriverQuery,
+            'magento_collection_driver_query_item_location' => $collectionIteratorManager
+                ->getDriverQueryItemLocation(),
+            'is_magento_collection_iterator_query' => $isMagentoCollectionIteratorQuery,
+            'magento_collection_driver_index' => $isMagentoCollectionIteratorQuery
+                ? $collectionIteratorManager->getDriverQueryIndex()
+                : null,
+            'magento_collection_driver_candidate_indexes' => $isMagentoCollectionIteratorQuery
+                ? $collectionIteratorManager->getDriverQueryIndexes()
+                : [],
+            'magento_collection_main_driver_indexes' => $isMagentoCollectionIteratorQuery
+                ? $collectionIteratorManager->getMainDriverQueryIndexes()
+                : [],
 
             'sql' => $sqlStr,
             'bind' => $bind,
             'result' => $result,
 
-            // BacktraceProvider is used only during collect or logging
-            // pull it from deferred dependencies
-            'trace' => $this->getBacktraceProvider()->provide(),
+            'trace' => $trace,
         ];
 
         $collectedQueries[] = $data;
 
         $this->energeticRegistry->set($registryKey, $collectedQueries);
+    }
+
+    /**
+     * @param array $trace
+     *
+     * @return bool
+     */
+    private function isMagentoCollectionMainDriverQuery(array $trace)
+    {
+        foreach ($trace as $traceItem) {
+            if (false !== strpos($traceItem, 'Collection\AbstractDb->_fetchAll(')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

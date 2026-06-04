@@ -29,10 +29,18 @@ class BacktraceProvider
     }
 
     /**
+     * @param int|null $depth
+     *
      * @return array
      */
-    public function provide()
+    public function provide($depth = null)
     {
+        if (null === $depth) {
+            $depth = $this->energeticConfigProvider->getConfig(
+                ConfigMetadataInterface::LOG_BACKTRACE_DEPTH
+            );
+        }
+
         $debugBackTrace = debug_backtrace();
         $i = 0;
         $trace = [];
@@ -46,7 +54,7 @@ class BacktraceProvider
                 // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
             }
 
-            if ($i === $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::LOG_BACKTRACE_DEPTH) + 1) {
+            if ($i === $depth + 1) {
                 break;
             }
             $i++;

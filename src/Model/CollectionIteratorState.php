@@ -23,14 +23,35 @@ class CollectionIteratorState
      */
     private $insideIterator;
 
+    /**
+     * @var int|null
+     */
+    private $driverQueryIndex;
+
+    /**
+     * @var int[]
+     */
+    private $driverQueryIndexes;
+
+    /**
+     * @var int[]
+     */
+    private $mainDriverQueryIndexes;
+
     public function __construct(
         ?bool $insideDriverQuery = null,
         ?int $driverQueryItemLocation = null,
-        ?bool $insideIterator = null
+        ?bool $insideIterator = null,
+        ?int $driverQueryIndex = null,
+        array $driverQueryIndexes = [],
+        array $mainDriverQueryIndexes = []
     ) {
         $this->insideDriverQuery = $insideDriverQuery;
         $this->driverQueryItemLocation = $driverQueryItemLocation;
         $this->insideIterator = $insideIterator;
+        $this->driverQueryIndex = $driverQueryIndex;
+        $this->driverQueryIndexes = $driverQueryIndexes;
+        $this->mainDriverQueryIndexes = $mainDriverQueryIndexes;
     }
 
     /**
@@ -64,6 +85,40 @@ class CollectionIteratorState
     }
 
     /**
+     * @param int|null $value
+     *
+     * @return void
+     */
+    public function setDriverQueryIndex($value)
+    {
+        $this->driverQueryIndex = $value;
+    }
+
+    /**
+     * @param int $value
+     *
+     * @return void
+     */
+    public function addDriverQueryIndex($value)
+    {
+        if (!in_array($value, $this->driverQueryIndexes, true)) {
+            $this->driverQueryIndexes[] = $value;
+        }
+    }
+
+    /**
+     * @param int $value
+     *
+     * @return void
+     */
+    public function addMainDriverQueryIndex($value)
+    {
+        if (!in_array($value, $this->mainDriverQueryIndexes, true)) {
+            $this->mainDriverQueryIndexes[] = $value;
+        }
+    }
+
+    /**
      * @return bool|null
      */
     public function isInsideDriverQuery()
@@ -85,6 +140,40 @@ class CollectionIteratorState
     public function isInsideIterator()
     {
         return $this->insideIterator;
+    }
+
+    /**
+     * @return int|null
+     */
+    public function getDriverQueryIndex()
+    {
+        return $this->driverQueryIndex;
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getDriverQueryIndexes()
+    {
+        return $this->driverQueryIndexes;
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getMainDriverQueryIndexes()
+    {
+        return $this->mainDriverQueryIndexes;
+    }
+
+    /**
+     * @return void
+     */
+    public function resetDriverQueries()
+    {
+        $this->driverQueryIndex = null;
+        $this->driverQueryIndexes = [];
+        $this->mainDriverQueryIndexes = [];
     }
 
     /**

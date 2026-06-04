@@ -39,8 +39,52 @@ class CollectionIteratorPlugin
         if ($this->shouldProcess($subject)) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
-            $this->getCollectionIteratorManager()->beforeGetIterator();
+            $this->getCollectionIteratorManager()->beforeGetIterator(
+                $subject,
+                $subject->isLoaded()
+            );
         }
+    }
+
+    /**
+     * @param Collection $subject
+     * @param bool $printQuery
+     * @param bool $logQuery
+     *
+     * @return void
+     */
+    public function beforeLoad(
+        Collection $subject,
+        $printQuery = false,
+        $logQuery = false
+    ) {
+        if ($this->shouldProcess($subject)) {
+            // CollectionIteratorManager is used only during collect
+            // pull it from deferred dependencies
+            $this->getCollectionIteratorManager()->beforeCollectionLoad(
+                $subject,
+                $subject->isLoaded()
+            );
+        }
+    }
+
+    /**
+     * @param Collection $subject
+     * @param Collection $result
+     *
+     * @return Collection
+     */
+    public function afterLoad(
+        Collection $subject,
+        Collection $result
+    ) {
+        if ($this->shouldProcess($subject)) {
+            // CollectionIteratorManager is used only during collect
+            // pull it from deferred dependencies
+            $this->getCollectionIteratorManager()->afterCollectionLoad();
+        }
+
+        return $result;
     }
 
     /**
@@ -56,7 +100,32 @@ class CollectionIteratorPlugin
         if ($this->shouldProcess($subject)) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
-            return $this->getCollectionIteratorManager()->afterGetIterator($result);
+            return $this->getCollectionIteratorManager()->afterGetIterator(
+                $result,
+                $subject
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param Collection $subject
+     * @param array $result
+     *
+     * @return array
+     */
+    public function afterGetItems(
+        Collection $subject,
+        array $result
+    ) {
+        if ($this->shouldProcess($subject)) {
+            // CollectionIteratorManager is used only during collect
+            // pull it from deferred dependencies
+            $this->getCollectionIteratorManager()->activateItemsIteration(
+                $subject,
+                $result
+            );
         }
 
         return $result;
