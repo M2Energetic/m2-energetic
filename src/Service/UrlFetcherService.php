@@ -16,7 +16,7 @@ class UrlFetcherService
     use DeferredAssertTrait;
     use DeferredDependenciesTrait;
 
-    private const PROCESS_TIMEOUT = 120;
+    private const PROCESS_TIMEOUT = 240;
 
     /**
      * @var DirectoryList

@@ -285,10 +285,6 @@ class CollectionIteratorManager
      */
     public function activateItemsIteration($collection, $itemsOrHasItems)
     {
-        if (!$this->isInsideIterator()) {
-            return;
-        }
-
         $this->clearActiveItemsCollectionIds();
 
         if (is_array($itemsOrHasItems)) {
@@ -311,6 +307,14 @@ class CollectionIteratorManager
         }
 
         $this->activeItemsCollectionIdPerNestingLevel[$this->nestingLevel] = $collectionId;
+    }
+
+    /**
+     * @return void
+     */
+    public function deactivateItemsIteration()
+    {
+        $this->clearActiveItemsCollectionIds();
     }
 
     /**
@@ -345,6 +349,10 @@ class CollectionIteratorManager
      */
     public function isInsideIterator()
     {
+        if (null !== $this->getActiveItemsCollectionId()) {
+            return true;
+        }
+
         /** @var CollectionIteratorState $state */
         $state = $this->statePerNestingLevel[$this->nestingLevel];
 

@@ -549,7 +549,7 @@ class Mysql extends CoreMysql
     }
 
     /**
-     * @param string|\Zend_Db_Expr $table
+     * @param mixed $table
      *
      * @return void
      */
@@ -557,7 +557,39 @@ class Mysql extends CoreMysql
     {
         $registryKey = RegistryMetadataInterface::BLACKLISTED_TABLES;
         $data = $this->energeticRegistry->get($registryKey) ?? [];
-        $data[] = (string) $table;
+        $data = array_merge($data, $this->extractTableNames($table));
         $this->energeticRegistry->set($registryKey, array_unique($data));
+    }
+
+    /**
+     * @param mixed $table
+     *
+     * @return string[]
+     */
+    private function extractTableNames($table)
+    {
+        if (is_array($table)) {
+            $result = [];
+            foreach ($table as $tablePart) {
+                $result = array_merge($result, $this->extractTableNames($tablePart));
+            }
+
+            return $result;
+        }
+
+        if (is_object($table) && !method_exists($table, '__toString')) {
+            return [];
+        }
+
+        if (!is_scalar($table) && !is_object($table)) {
+            return [];
+        }
+
+        $tableName = trim((string) $table);
+        if ($tableName === '') {
+            return [];
+        }
+
+        return [$tableName];
     }
 }

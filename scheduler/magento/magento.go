@@ -75,14 +75,16 @@ func FindMagentoRoot() string {
 	}
 
 	for {
-		resourceConnectionPath := filepath.Join(dir, "vendor", "magento", "framework", "App", "ResourceConnection.php")
-		if _, err := os.Stat(resourceConnectionPath); err == nil {
-			return dir
+		for _, packageVendor := range []string{"magento", "mage-os"} {
+			resourceConnectionPath := filepath.Join(dir, "vendor", packageVendor, "framework", "App", "ResourceConnection.php")
+			if _, err := os.Stat(resourceConnectionPath); err == nil {
+				return dir
+			}
 		}
 
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			log.Fatalf("failed to find Magento root with vendor/magento/framework/App/ResourceConnection.php")
+			log.Fatalf("failed to find Magento root with vendor/magento/framework/App/ResourceConnection.php or vendor/mage-os/framework/App/ResourceConnection.php")
 		}
 		dir = parent
 	}

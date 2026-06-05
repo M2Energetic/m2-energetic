@@ -215,6 +215,55 @@ final class CollectionIteratorManagerTest extends TestCase
         $this->assertSame([219], $subject->getMainDriverQueryIndexes());
     }
 
+    public function testTopLevelGetItemsIterationUsesCollectionDriver()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers(
+            $subject,
+            $collection,
+            148,
+            149,
+            150
+        );
+
+        $subject->activateItemsIteration(
+            $collection,
+            [new stdClass()]
+        );
+
+        $this->assertTrue($subject->isInsideIterator());
+        $this->assertSame(148, $subject->getDriverQueryIndex());
+        $this->assertSame([148, 149, 150], $subject->getDriverQueryIndexes());
+        $this->assertSame([148], $subject->getMainDriverQueryIndexes());
+    }
+
+    public function testDeactivateItemsIterationClearsTopLevelItemsContext()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers(
+            $subject,
+            $collection,
+            148,
+            149,
+            150
+        );
+
+        $subject->activateItemsIteration(
+            $collection,
+            [new stdClass()]
+        );
+        $subject->deactivateItemsIteration();
+
+        $this->assertNull($subject->isInsideIterator());
+        $this->assertNull($subject->getDriverQueryIndex());
+        $this->assertSame([], $subject->getDriverQueryIndexes());
+        $this->assertSame([], $subject->getMainDriverQueryIndexes());
+    }
+
     public function testLoadedCollectionLoadDoesNotResetRegisteredDrivers()
     {
         $subject = $this->createSubject();
@@ -265,7 +314,9 @@ final class CollectionIteratorManagerTest extends TestCase
             CollectionIteratorManager::class,
             'nestingLevel'
         );
-        $property->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
 
         return $property->getValue($subject);
     }

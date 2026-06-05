@@ -19,7 +19,8 @@ $magentoRoot = rtrim($argv[2], DIRECTORY_SEPARATOR);
 $moduleRoot = rtrim($argv[3], DIRECTORY_SEPARATOR);
 registerM2EnergeticContractAutoload($moduleRoot);
 
-$resourceConnectionPath = $magentoRoot . '/vendor/magento/framework/App/ResourceConnection.php';
+$frameworkRoot = findM2EnergeticContractFrameworkRoot($magentoRoot);
+$resourceConnectionPath = $frameworkRoot . '/App/ResourceConnection.php';
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
 $utilPath = $moduleRoot . '/src/Model/Util.php';
@@ -32,7 +33,7 @@ foreach ([$resourceConnectionPath, $registryMetadataInterfacePath, $registryPath
     }
 }
 
-$resetAfterRequestInterfacePath = $magentoRoot . '/vendor/magento/framework/ObjectManager/ResetAfterRequestInterface.php';
+$resetAfterRequestInterfacePath = $frameworkRoot . '/ObjectManager/ResetAfterRequestInterface.php';
 if (is_file($resetAfterRequestInterfacePath)) {
     require_once $resetAfterRequestInterfacePath;
 } elseif (!interface_exists('Magento\Framework\ObjectManager\ResetAfterRequestInterface', false)) {

@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
+use Magento\Customer\Model\Config\Share as CustomerConfigShare;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\UrlInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
@@ -35,6 +40,17 @@ class CollectSamplesCommand extends Command
     private const PRODUCT_LINK_TYPE_RELATED = 1;
     private const PRODUCT_LINK_TYPE_UPSELL = 4;
     private const PRODUCT_LINK_TYPE_CROSSSELL = 5;
+    private const CUSTOMER_ACCOUNT_SHARE_SCOPE_WEBSITE = '1';
+
+    /**
+     * @var StoreManagerInterface
+     */
+    private $storeManager;
+
+    /**
+     * @var ScopeConfigInterface
+     */
+    private $scopeConfig;
 
     /**
      * @var EnergeticRegistry
@@ -52,12 +68,16 @@ class CollectSamplesCommand extends Command
     private $resourceConnection;
 
     public function __construct(
+        StoreManagerInterface $storeManager,
+        ScopeConfigInterface $scopeConfig,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
         ResourceConnection $resourceConnection,
         ?string $name = null
     ) {
         parent::__construct($name);
+        $this->storeManager = $storeManager;
+        $this->scopeConfig = $scopeConfig;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->resourceConnection = $resourceConnection;
@@ -147,6 +167,9 @@ class CollectSamplesCommand extends Command
         $storeId = (int) $input->getOption(self::OPTION_STORE_ID);
         $paths = $input->getOption(self::OPTION_PATH);
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
+        if (null !== $customerId) {
+            $customerId = (int) $customerId;
+        }
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
         $excludeCustomerVariation = $input->getOption(self::OPTION_EXCLUDE_CUSTOMER_VARIATION);
@@ -162,6 +185,11 @@ class CollectSamplesCommand extends Command
 
         if ($auto && $paths) {
             $output->writeln('<error>Options --auto and --path cannot be used together</error>');
+            return 1;
+        }
+
+        if (!$auto && !$paths) {
+            $output->writeln('<error>At least one --path is required when --auto is not used</error>');
             return 1;
         }
 
@@ -193,8 +221,12 @@ class CollectSamplesCommand extends Command
         }
 
         $cacheTypes = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_TYPES);
-        if (1 != $cacheTypes['block_html'] ?? null) {
+        if (($cacheTypes['block_html'] ?? null) != 1) {
             $output->writeln('<error>Only enabled "block_html" cache type is supported (change it in env.php)</error>');
+            return 1;
+        }
+
+        if (null !== $customerId && !$this->validateCustomerForStore($customerId, $storeId, $output)) {
             return 1;
         }
 
@@ -274,14 +306,14 @@ class CollectSamplesCommand extends Command
 <info>Requesting: %s
 Store ID: %d
 Full Action Name: %s
-Customer ID: %d
+Customer ID: %s
 Is cold request: %s</info>
 EOT
                             ,
-                            $requestPath,
+                            $this->buildUrl($storeId, $requestPath),
                             $storeId,
                             $fullActionName,
-                            $requestCustomerId ? $requestCustomerId : 'null',
+                            null === $requestCustomerId ? 'null' : (string) $requestCustomerId,
                             $isColdRequest ? 'yes' : 'no'
                         )
                     );
@@ -315,6 +347,85 @@ EOT
                 }
             }
         }
+    }
+
+    /**
+     * @param int $storeId
+     * @param string $path
+     *
+     * @return string
+     */
+    private function buildUrl($storeId, $path)
+    {
+        $store = $this->storeManager->getStore($storeId);
+        $isSecure = $store->isUrlSecure();
+        $baseUrl = $store->getBaseUrl(UrlInterface::URL_TYPE_LINK, $isSecure);
+
+        return rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
+    }
+
+    /**
+     * @param int $customerId
+     * @param int $storeId
+     * @param OutputInterface $output
+     *
+     * @return bool
+     */
+    private function validateCustomerForStore($customerId, $storeId, OutputInterface $output)
+    {
+        $store = $this->storeManager->getStore($storeId);
+        $storeWebsiteId = (int) $store->getWebsiteId();
+
+        $customer = $this->findCustomerForValidation($customerId);
+        if (!$customer) {
+            $output->writeln('<error>Customer ID does not exist: ' . $customerId . '</error>');
+            return false;
+        }
+
+        $customerWebsiteId = (int) $customer['website_id'];
+        $shareScope = (string) $this->scopeConfig->getValue(
+            CustomerConfigShare::XML_PATH_CUSTOMER_ACCOUNT_SHARE,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+
+        if (self::CUSTOMER_ACCOUNT_SHARE_SCOPE_WEBSITE === $shareScope
+            && $customerWebsiteId !== $storeWebsiteId
+        ) {
+            $output->writeln(
+                sprintf(
+                    '<error>Customer ID %d belongs to website ID %d, but store ID %d belongs to website ID %d. '
+                    . 'Use a customer from the same website, change --store-id, or omit --customer-id.</error>',
+                    $customerId,
+                    $customerWebsiteId,
+                    $storeId,
+                    $storeWebsiteId
+                )
+            );
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param int $customerId
+     *
+     * @return array|null
+     */
+    private function findCustomerForValidation($customerId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $customerEntityTable = $this->resourceConnection->getTableName('customer_entity');
+
+        $row = $connection->fetchRow(
+            'SELECT entity_id, website_id FROM ' . $customerEntityTable . ' WHERE entity_id = :customer_id',
+            [
+                'customer_id' => $customerId,
+            ]
+        );
+
+        return $row ?: null;
     }
 
     /**

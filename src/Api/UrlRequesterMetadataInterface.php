@@ -7,7 +7,7 @@ namespace PCODE\M2Energetic\Api;
 interface UrlRequesterMetadataInterface
 {
     public const AREA_FRONTEND = 'frontend';
-    public const INTERNAL_REFRESH_PROCESS_TIMEOUT = 60;
+    public const INTERNAL_REFRESH_PROCESS_TIMEOUT = 120;
     public const HTML_MAX_CHARS = 2 * 1024; // 2kB
 
     public const HEADER_NAME_PREFIX = 'Energetic-';
@@ -24,4 +24,5 @@ interface UrlRequesterMetadataInterface
     ];
 
     public const MODE_COLLECT = 'collect';
+    public const COLLECT_CACHE_BYPASS_PARAM = '_m2energetic_collect';
 }

@@ -9,9 +9,14 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\CollectTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class RenderNonCachedHtmlBlockPlugin
 {
+    use CollectTrait;
+    use DeferredDependenciesTrait;
+
     /**
      * @var Registry
      */
@@ -60,6 +65,15 @@ class RenderNonCachedHtmlBlockPlugin
     ) {
         if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_ENABLED)) {
             $this->energeticRegistry->unset(RegistryMetadataInterface::INSIDE_RENDER_HTML_BLOCK);
+        }
+
+        if (
+            $this->isCollect()
+            && $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
+        ) {
+            // CollectionIteratorManager is used only during collect
+            // pull it from deferred dependencies
+            $this->getCollectionIteratorManager()->deactivateItemsIteration();
         }
 
         return $result;

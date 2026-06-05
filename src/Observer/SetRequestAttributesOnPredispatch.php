@@ -11,6 +11,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Model\Registry;
@@ -120,6 +121,7 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $fullActionName
     ) {
         $params = $request->getParams();
+        unset($params[UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM]);
 
         $website = $this->storeManager->getWebsite();
         $websiteId = (int) $website->getId();

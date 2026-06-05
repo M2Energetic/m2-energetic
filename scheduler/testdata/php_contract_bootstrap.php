@@ -34,6 +34,27 @@ function registerM2EnergeticContractAutoload($moduleRoot): void
 }
 
 /**
+ * @param string $magentoRoot
+ *
+ * @return string
+ */
+function findM2EnergeticContractFrameworkRoot($magentoRoot): string
+{
+    $magentoRoot = rtrim($magentoRoot, DIRECTORY_SEPARATOR);
+
+    foreach (['magento', 'mage-os'] as $packageVendor) {
+        $candidate = $magentoRoot . '/vendor/' . $packageVendor . '/framework';
+        if (is_file($candidate . '/App/ResourceConnection.php')) {
+            return $candidate;
+        }
+    }
+
+    throw new RuntimeException(
+        'Required Magento framework not found in vendor/magento/framework or vendor/mage-os/framework'
+    );
+}
+
+/**
  * @param string $path
  *
  * @return array
