@@ -8,6 +8,7 @@ interface UrlRequesterMetadataInterface
 {
     public const AREA_FRONTEND = 'frontend';
     public const INTERNAL_REFRESH_PROCESS_TIMEOUT = 120;
+    public const INTERNAL_REFRESH_PROCESS_TIMEOUT_BUFFER = 30;
     public const HTML_MAX_CHARS = 2 * 1024; // 2kB
 
     public const HEADER_NAME_PREFIX = 'Energetic-';

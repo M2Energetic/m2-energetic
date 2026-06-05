@@ -150,7 +150,8 @@ trait UrlRequesterTrait
             $customerId,
             false,
             $isDebug,
-            UrlRequesterMetadataInterface::INTERNAL_REFRESH_PROCESS_TIMEOUT,
+            UrlRequesterMetadataInterface::INTERNAL_REFRESH_PROCESS_TIMEOUT
+            + UrlRequesterMetadataInterface::INTERNAL_REFRESH_PROCESS_TIMEOUT_BUFFER,
             true
         );
     }

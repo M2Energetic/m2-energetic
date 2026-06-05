@@ -13,6 +13,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Session\SaveHandlerInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterServiceInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
@@ -189,15 +190,13 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $sessionData = $this->encodeSessionData(
             [
                 'customer' => $customerSessionData,
-                $this->getStoreCustomerSessionNamespace() => $customerSessionData,
+                $this->getWebsiteCustomerSessionNamespace() => $customerSessionData,
             ]
         );
 
-        if (!$this->sessionSaveHandler->write($sessionId, $sessionData)) {
-            throw new \RuntimeException('Magento did not write customer session data.');
-        }
+        $this->writeCustomerSessionData($sessionId, $sessionData);
 
-        $cookieHeader = 'Cookie: ' . $sessionName . '=' . $sessionId . ';' . ' XDEBUG_SESSION=XDEBUG_ECLIPSE;';
+        $cookieHeader = 'Cookie: ' . $sessionName . '=' . $sessionId . ';';
 
         return [
             $cookieHeader,
@@ -207,9 +206,52 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     /**
      * @return string
      */
-    private function getStoreCustomerSessionNamespace()
+    private function getWebsiteCustomerSessionNamespace()
     {
-        return 'customer_' . $this->storeManager->getStore()->getCode();
+        return 'customer_' . $this->storeManager->getWebsite()->getCode();
+    }
+
+    /**
+     * @param string $sessionId
+     * @param string $sessionData
+     *
+     * @return void
+     */
+    private function writeCustomerSessionData($sessionId, $sessionData)
+    {
+        $sessionConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::PHP_SESSION_CONFIG);
+        if ('files' === ($sessionConfig['save_handler'] ?? null)) {
+            $this->writeCustomerSessionFile($sessionId, $sessionData, $sessionConfig);
+            return;
+        }
+
+        if (!$this->sessionSaveHandler->write($sessionId, $sessionData)) {
+            throw new \RuntimeException('Magento did not write customer session data.');
+        }
+    }
+
+    /**
+     * @param string $sessionId
+     * @param string $sessionData
+     * @param array $sessionConfig
+     *
+     * @return void
+     */
+    private function writeCustomerSessionFile($sessionId, $sessionData, $sessionConfig)
+    {
+        $savePath = $sessionConfig['save_path'] ?? '';
+        if (!is_dir($savePath) && defined('BP')) {
+            $savePath = BP . '/var/session';
+        }
+
+        if (!is_dir($savePath)) {
+            throw new \RuntimeException('Magento session save path does not exist: ' . $savePath);
+        }
+
+        $sessionFile = rtrim($savePath, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'sess_' . $sessionId;
+        if (false === file_put_contents($sessionFile, $sessionData, LOCK_EX)) {
+            throw new \RuntimeException('Magento did not write customer session data.');
+        }
     }
 
     /**
