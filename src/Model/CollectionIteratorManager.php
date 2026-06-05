@@ -68,6 +68,11 @@ class CollectionIteratorManager
      */
     private $activeItemsCollectionIdPerNestingLevel = [];
 
+    /**
+     * @var int
+     */
+    private $nonIterativeCollectionAccessNestingLevel = 0;
+
     public function __construct(
         Registry $energeticRegistry
     ) {
@@ -92,6 +97,10 @@ class CollectionIteratorManager
      */
     public function beforeGetIterator($collection = null, $isLoaded = false)
     {
+        if ($this->isInsideNonIterativeCollectionAccess()) {
+            return;
+        }
+
         $this->nestingLevel++;
         $this->collectionIdPerNestingLevel[$this->nestingLevel] = $this->getCollectionId(
             $collection
@@ -112,6 +121,10 @@ class CollectionIteratorManager
      */
     public function afterGetIterator(ArrayIterator $result, $collection = null)
     {
+        if ($this->isInsideNonIterativeCollectionAccess()) {
+            return $result;
+        }
+
         $collectionId = $this->getCollectionId($collection);
         if (null === $collectionId) {
             $collectionId = $this->getCurrentCollectionId();
@@ -202,6 +215,14 @@ class CollectionIteratorManager
      */
     public function beforeCollectionLoad($collection = null, $isLoaded = false)
     {
+        if ($this->isInsideNonIterativeCollectionAccess()) {
+            $this->loadContextStack[] = [
+                'level' => $this->nestingLevel,
+                'is_skipped' => true,
+            ];
+            return;
+        }
+
         if ($isLoaded) {
             $this->loadContextStack[] = [
                 'level' => $this->nestingLevel,
@@ -285,6 +306,10 @@ class CollectionIteratorManager
      */
     public function activateItemsIteration($collection, $itemsOrHasItems)
     {
+        if ($this->isInsideNonIterativeCollectionAccess()) {
+            return;
+        }
+
         $this->clearActiveItemsCollectionIds();
 
         if (is_array($itemsOrHasItems)) {
@@ -315,6 +340,32 @@ class CollectionIteratorManager
     public function deactivateItemsIteration()
     {
         $this->clearActiveItemsCollectionIds();
+    }
+
+    /**
+     * @return void
+     */
+    public function beginNonIterativeCollectionAccess()
+    {
+        ++$this->nonIterativeCollectionAccessNestingLevel;
+    }
+
+    /**
+     * @return void
+     */
+    public function endNonIterativeCollectionAccess()
+    {
+        if ($this->nonIterativeCollectionAccessNestingLevel > 0) {
+            --$this->nonIterativeCollectionAccessNestingLevel;
+        }
+    }
+
+    /**
+     * @return bool
+     */
+    public function isInsideNonIterativeCollectionAccess()
+    {
+        return $this->nonIterativeCollectionAccessNestingLevel > 0;
     }
 
     /**

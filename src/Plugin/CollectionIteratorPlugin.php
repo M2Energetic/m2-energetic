@@ -31,12 +31,205 @@ class CollectionIteratorPlugin
 
     /**
      * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetFirstItem(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetLastItem(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetItemById(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetItemByColumnValue(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetItemsByColumnValue(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetColumnValues(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetAllIds(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundToArray(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundToOptionArray(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundToOptionHash(
+        Collection $subject,
+        callable $proceed,
+        ...$arguments
+    ) {
+        return $this->executeNonIterativeCollectionAccess(
+            $subject,
+            $proceed,
+            $arguments
+        );
+    }
+
+    /**
+     * @param Collection $subject
      *
      * @return void
      */
     public function beforeGetIterator(Collection $subject)
     {
-        if ($this->shouldProcess($subject)) {
+        if (
+            $this->shouldProcess($subject)
+            && !$this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
             $this->getCollectionIteratorManager()->beforeGetIterator(
@@ -58,7 +251,10 @@ class CollectionIteratorPlugin
         $printQuery = false,
         $logQuery = false
     ) {
-        if ($this->shouldProcess($subject)) {
+        if (
+            $this->shouldProcess($subject)
+            && !$this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
             $this->getCollectionIteratorManager()->beforeCollectionLoad(
@@ -78,7 +274,10 @@ class CollectionIteratorPlugin
         Collection $subject,
         Collection $result
     ) {
-        if ($this->shouldProcess($subject)) {
+        if (
+            $this->shouldProcess($subject)
+            && !$this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
             $this->getCollectionIteratorManager()->afterCollectionLoad();
@@ -97,7 +296,10 @@ class CollectionIteratorPlugin
         Collection $subject,
         ArrayIterator $result
     ) {
-        if ($this->shouldProcess($subject)) {
+        if (
+            $this->shouldProcess($subject)
+            && !$this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
             return $this->getCollectionIteratorManager()->afterGetIterator(
@@ -119,7 +321,10 @@ class CollectionIteratorPlugin
         Collection $subject,
         array $result
     ) {
-        if ($this->shouldProcess($subject)) {
+        if (
+            $this->shouldProcess($subject)
+            && !$this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
             // CollectionIteratorManager is used only during collect
             // pull it from deferred dependencies
             $this->getCollectionIteratorManager()->activateItemsIteration(
@@ -129,6 +334,34 @@ class CollectionIteratorPlugin
         }
 
         return $result;
+    }
+
+    /**
+     * @param Collection $subject
+     * @param callable $proceed
+     * @param array $arguments
+     *
+     * @return mixed
+     */
+    private function executeNonIterativeCollectionAccess(
+        Collection $subject,
+        callable $proceed,
+        array $arguments = []
+    ) {
+        if (!$this->shouldProcess($subject)) {
+            return $proceed(...$arguments);
+        }
+
+        // CollectionIteratorManager is used only during collect
+        // pull it from deferred dependencies
+        $collectionIteratorManager = $this->getCollectionIteratorManager();
+        $collectionIteratorManager->beginNonIterativeCollectionAccess();
+
+        try {
+            return $proceed(...$arguments);
+        } finally {
+            $collectionIteratorManager->endNonIterativeCollectionAccess();
+        }
     }
 
     /**

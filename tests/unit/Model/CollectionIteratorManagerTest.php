@@ -288,6 +288,108 @@ final class CollectionIteratorManagerTest extends TestCase
         $this->assertSame([111], $subject->getMainDriverQueryIndexes());
     }
 
+    public function testNonIterativeCollectionLoadIsNotRegisteredAsDriver()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $subject->beginNonIterativeCollectionAccess();
+        try {
+            $subject->beforeCollectionLoad($collection);
+
+            $this->assertNotTrue($subject->isInsideDriverQuery());
+            if ($subject->isInsideDriverQuery()) {
+                $subject->registerDriverQuery(48, true);
+            }
+
+            $subject->afterCollectionLoad();
+        } finally {
+            $subject->endNonIterativeCollectionAccess();
+        }
+
+        $subject->activateItemsIteration($collection, [new stdClass()]);
+
+        $this->assertNull($subject->isInsideIterator());
+        $this->assertNull($subject->getDriverQueryIndex());
+        $this->assertSame([], $subject->getDriverQueryIndexes());
+        $this->assertSame([], $subject->getMainDriverQueryIndexes());
+    }
+
+    public function testNonIterativeCollectionAccessDoesNotActivateItemsIteration()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers(
+            $subject,
+            $collection,
+            148,
+            149,
+            150
+        );
+
+        $subject->beginNonIterativeCollectionAccess();
+        try {
+            $subject->activateItemsIteration($collection, [new stdClass()]);
+
+            $this->assertNull($subject->isInsideIterator());
+            $this->assertNull($subject->getDriverQueryIndex());
+            $this->assertSame([], $subject->getDriverQueryIndexes());
+            $this->assertSame([], $subject->getMainDriverQueryIndexes());
+        } finally {
+            $subject->endNonIterativeCollectionAccess();
+        }
+    }
+
+    public function testNonIterativeCollectionAccessKeepsOuterIteratorContext()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $innerCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers(
+            $subject,
+            $outerCollection,
+            111,
+            112,
+            113
+        );
+
+        $outerIterator = $this->startIterator($subject, $outerCollection);
+        $outerIterator->current();
+
+        $subject->beginNonIterativeCollectionAccess();
+        try {
+            $subject->beforeCollectionLoad($innerCollection);
+
+            $this->assertNotTrue($subject->isInsideDriverQuery());
+            $this->assertTrue($subject->isInsideIterator());
+            $this->assertSame(111, $subject->getDriverQueryIndex());
+            $this->assertSame([111, 112, 113], $subject->getDriverQueryIndexes());
+            $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+
+            $subject->afterCollectionLoad();
+
+            $subject->beforeGetIterator($innerCollection);
+            $iterator = $subject->afterGetIterator(
+                new ArrayIterator([new stdClass()]),
+                $innerCollection
+            );
+            $iterator->rewind();
+            $iterator->valid();
+            $iterator->current();
+
+            $subject->activateItemsIteration($innerCollection, [new stdClass()]);
+
+            $this->assertTrue($subject->isInsideIterator());
+            $this->assertSame(111, $subject->getDriverQueryIndex());
+            $this->assertSame([111, 112, 113], $subject->getDriverQueryIndexes());
+            $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+        } finally {
+            $subject->endNonIterativeCollectionAccess();
+        }
+    }
+
     private function createSubject()
     {
         $registry = new Registry();
