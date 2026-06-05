@@ -8,8 +8,9 @@ namespace PCODE\M2Energetic\Service\UrlRequester;
 
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
-use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\State;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Session\SaveHandlerInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
@@ -30,9 +31,9 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     private $appState;
 
     /**
-     * @var CustomerSession
+     * @var SaveHandlerInterface
      */
-    private $customerSession;
+    private $sessionSaveHandler;
 
     /**
      * @var CustomerRepositoryInterface
@@ -56,14 +57,14 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
 
     public function __construct(
         State $appState,
-        CustomerSession $customerSession,
+        SaveHandlerInterface $sessionSaveHandler,
         CustomerRepositoryInterface $customerRepository,
         StoreManagerInterface $storeManager,
         EnergeticConfigProvider $energeticConfigProvider,
         EnergeticSessionIdProvider $energeticSessionIdProvider
     ) {
         $this->appState = $appState;
-        $this->customerSession = $customerSession;
+        $this->sessionSaveHandler = $sessionSaveHandler;
         $this->customerRepository = $customerRepository;
         $this->storeManager = $storeManager;
         $this->energeticConfigProvider = $energeticConfigProvider;
@@ -107,6 +108,8 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             // area already set
         }
 
+        $this->storeManager->setCurrentStore($storeId);
+
         $this->flushAndPrepareCaches(
             $storeId,
             $path,
@@ -117,12 +120,13 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $isDebug
         );
 
+        $collectRequestId = $this->energeticSessionIdProvider->provide();
         $headers = [];
         $headers = array_merge(
             $headers,
             $this->prepareRequest(
                 $fullActionName,
-                $this->energeticSessionIdProvider->provide(),
+                $collectRequestId,
                 $isInternalRefresh
             )
         );
@@ -138,7 +142,8 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $storeId,
             $path,
             $headers,
-            $isDebug
+            $isDebug,
+            $collectRequestId
         );
     }
 
@@ -174,14 +179,22 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     private function emulateCustomerLogin($customerId)
     {
         $customer = $this->findCustomerById($customerId);
-        $this->customerSession->setCustomerDataAsLoggedIn($customer);
+        $sessionName = session_name() ?: 'PHPSESSID';
+        $sessionId = bin2hex(random_bytes(16));
+        $customerSessionData = [
+            'customer_id' => (int) $customer->getId(),
+            'customer_group_id' => (int) $customer->getGroupId(),
+        ];
+        $sessionData = $this->encodeSessionData(
+            [
+                'customer' => $customerSessionData,
+                $this->getStoreCustomerSessionNamespace() => $customerSessionData,
+            ]
+        );
 
-        $sessionName = $this->customerSession->getName() ?: session_name();
-        $sessionId = $this->customerSession->getSessionId();
-        if ($sessionId === '') {
-            throw new \RuntimeException('Magento did not create customer session id.');
+        if (!$this->sessionSaveHandler->write($sessionId, $sessionData)) {
+            throw new \RuntimeException('Magento did not write customer session data.');
         }
-        $this->customerSession->writeClose();
 
         $cookieHeader = 'Cookie: ' . $sessionName . '=' . $sessionId . ';' . ' XDEBUG_SESSION=XDEBUG_ECLIPSE;';
 
@@ -191,10 +204,34 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     }
 
     /**
+     * @return string
+     */
+    private function getStoreCustomerSessionNamespace()
+    {
+        return 'customer_' . $this->storeManager->getStore()->getCode();
+    }
+
+    /**
+     * @param array $sessionData
+     *
+     * @return string
+     */
+    private function encodeSessionData($sessionData)
+    {
+        $encoded = '';
+        foreach ($sessionData as $key => $value) {
+            $encoded .= $key . '|' . serialize($value);
+        }
+
+        return $encoded;
+    }
+
+    /**
      * @param int $storeId
      * @param string $path
      * @param array $headers
      * @param bool $isDebug
+     * @param string $collectRequestId
      *
      * @return array
      */
@@ -202,39 +239,43 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $storeId,
         $path,
         $headers,
-        $isDebug
+        $isDebug,
+        $collectRequestId
     ) {
-        $url = $this->buildUrl($storeId, $path);
+        $url = $this->buildUrl($storeId, $path, $collectRequestId);
         $curl = curl_init($url);
         if (false === $curl) {
             throw new \RuntimeException('Failed to initialize cURL request.');
         }
 
-        curl_setopt_array(
-            $curl,
-            [
-                CURLOPT_CUSTOMREQUEST => 'GET',
-                CURLOPT_ENCODING => '',
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_HEADER => false,
-                CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_MAXREDIRS => 5,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => UrlRequesterMetadataInterface::INTERNAL_REFRESH_PROCESS_TIMEOUT,
-                CURLOPT_USERAGENT => 'M2Energetic',
-            ]
-        );
+        $curlResolve = $this->prepareCurlResolve($url);
+        $curlOptions = [
+            CURLOPT_CUSTOMREQUEST => 'GET',
+            CURLOPT_ENCODING => '',
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HEADER => false,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => UrlRequesterMetadataInterface::INTERNAL_REFRESH_PROCESS_TIMEOUT,
+            CURLOPT_USERAGENT => 'M2Energetic',
+        ];
+        if (count($curlResolve) > 0) {
+            $curlOptions[CURLOPT_RESOLVE] = $curlResolve;
+        }
+
+        curl_setopt_array($curl, $curlOptions);
 
         if ($isDebug) {
             echo 'Making request:' . PHP_EOL;
-            echo $this->formatCurlCommand($url, $headers) . PHP_EOL;
+            echo $this->formatCurlCommand($url, $headers, $curlResolve) . PHP_EOL;
         }
 
         $html = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
         if (false === $html) {
             $error = curl_error($curl);
-            curl_close($curl);
+            $this->closeCurl($curl);
 
             throw new \RuntimeException(
                 sprintf(
@@ -245,18 +286,99 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             );
         }
 
-        curl_close($curl);
+        $this->closeCurl($curl);
 
         return $this->makeRequestResult($status, $html);
     }
 
     /**
+     * @param resource $curl
+     *
+     * @return void
+     */
+    private function closeCurl($curl)
+    {
+        if (PHP_VERSION_ID < 80000) {
+            curl_close($curl);
+        }
+    }
+
+    /**
+     * Builds cURL host resolution overrides for an unresolved URL host.
+     *
+     * @param string $url
+     *
+     * @return array
+     */
+    private function prepareCurlResolve($url)
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (!is_string($host) || $host === '' || false !== gethostbynamel($host)) {
+            return [];
+        }
+
+        $resolvedParentHost = $this->findResolvableParentHost($host);
+        if (null === $resolvedParentHost) {
+            return [];
+        }
+
+        $resolvedParentHostAddresses = gethostbynamel($resolvedParentHost);
+        if (false === $resolvedParentHostAddresses || count($resolvedParentHostAddresses) === 0) {
+            return [];
+        }
+
+        return [
+            sprintf(
+                '%s:%d:%s',
+                $host,
+                $this->resolveUrlPort($url),
+                $resolvedParentHostAddresses[0]
+            ),
+        ];
+    }
+
+    /**
+     * @param string $host
+     *
+     * @return string|null
+     */
+    private function findResolvableParentHost($host)
+    {
+        $parts = explode('.', $host);
+        while (count($parts) > 2) {
+            array_shift($parts);
+            $candidate = implode('.', $parts);
+            if (false !== gethostbynamel($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param string $url
+     *
+     * @return int
+     */
+    private function resolveUrlPort($url)
+    {
+        $port = parse_url($url, PHP_URL_PORT);
+        if (is_int($port)) {
+            return $port;
+        }
+
+        return parse_url($url, PHP_URL_SCHEME) === 'http' ? 80 : 443;
+    }
+
+    /**
      * @param string $url
      * @param array $headers
+     * @param array $curlResolve
      *
      * @return string
      */
-    private function formatCurlCommand($url, $headers)
+    private function formatCurlCommand($url, $headers, $curlResolve)
     {
         $command = [
             'curl',
@@ -277,6 +399,11 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $command[] = $header;
         }
 
+        foreach ($curlResolve as $resolve) {
+            $command[] = '--resolve';
+            $command[] = $resolve;
+        }
+
         $command[] = $url;
 
         $parts = [];
@@ -295,16 +422,22 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     /**
      * @param int $storeId
      * @param string $path
+     * @param string $collectRequestId
      *
      * @return string
      */
-    private function buildUrl($storeId, $path)
+    private function buildUrl($storeId, $path, $collectRequestId)
     {
         $store = $this->storeManager->getStore($storeId);
         $isSecure = $store->isUrlSecure();
         $baseUrl = $store->getBaseUrl(UrlInterface::URL_TYPE_LINK, $isSecure);
+        $url = rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
+        $separator = false === strpos($url, '?') ? '?' : '&';
 
-        return rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
+        return $url . $separator
+            . UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM
+            . '='
+            . rawurlencode($collectRequestId);
     }
 
     /**
