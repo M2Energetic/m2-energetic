@@ -120,7 +120,7 @@ trait UrlRequesterTrait
                     : $path,
                 $fullActionName,
                 $customerId,
-                false
+                $isDebug
             );
         }
     }

@@ -143,7 +143,8 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $path,
             $headers,
             $isDebug,
-            $collectRequestId
+            $collectRequestId,
+            $isInternalRefresh
         );
     }
 
@@ -232,6 +233,7 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
      * @param array $headers
      * @param bool $isDebug
      * @param string $collectRequestId
+     * @param bool $isInternalRefresh
      *
      * @return array
      */
@@ -240,7 +242,8 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $path,
         $headers,
         $isDebug,
-        $collectRequestId
+        $collectRequestId,
+        $isInternalRefresh
     ) {
         $url = $this->buildUrl($storeId, $path, $collectRequestId);
         $curl = curl_init($url);
@@ -267,8 +270,8 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         curl_setopt_array($curl, $curlOptions);
 
         if ($isDebug) {
-            echo 'Making request:' . PHP_EOL;
-            echo $this->formatCurlCommand($url, $headers, $curlResolve) . PHP_EOL;
+            $this->writeDebugOutput($isInternalRefresh ? 'Making internal refresh request:' : 'Making request:');
+            $this->writeDebugOutput($this->formatCurlCommand($url, $headers, $curlResolve));
         }
 
         $html = curl_exec($curl);
@@ -289,6 +292,16 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $this->closeCurl($curl);
 
         return $this->makeRequestResult($status, $html);
+    }
+
+    /**
+     * @param string $message
+     *
+     * @return void
+     */
+    private function writeDebugOutput($message)
+    {
+        file_put_contents('php://stderr', $message . PHP_EOL);
     }
 
     /**

@@ -112,6 +112,10 @@ class UrlFetcherService
             );
         }
 
+        if ($isDebug) {
+            $this->writeDebugOutput($process->getErrorOutput());
+        }
+
         return $this->decodeProcessOutput($process->getOutput(), $isDebug);
     }
 
@@ -123,6 +127,12 @@ class UrlFetcherService
      */
     private function decodeProcessOutput($output, $isDebug)
     {
+        $trimmedOutput = trim($output);
+        $result = $this->decodeJsonLine($trimmedOutput);
+        if (null !== $result) {
+            return $result;
+        }
+
         $lines = preg_split('/\r\n|\r|\n/', trim($output));
         for ($index = count($lines) - 1; $index >= 0; --$index) {
             $line = trim($lines[$index]);
@@ -130,10 +140,10 @@ class UrlFetcherService
                 continue;
             }
 
-            $result = json_decode($line, true);
-            if (JSON_ERROR_NONE === json_last_error() && is_array($result)) {
+            $result = $this->decodeJsonLine($line);
+            if (null !== $result) {
                 if ($isDebug) {
-                    $this->echoDebugOutput($lines, $index);
+                    $this->writeStdoutDebugOutput($lines, $index);
                 }
 
                 return $result;
@@ -149,19 +159,55 @@ class UrlFetcherService
     }
 
     /**
+     * @param string $line
+     *
+     * @return array|null
+     */
+    private function decodeJsonLine($line)
+    {
+        if ('' === $line) {
+            return null;
+        }
+
+        $result = json_decode($line, true);
+        if (JSON_ERROR_NONE === json_last_error() && is_array($result)) {
+            return $result;
+        }
+
+        return null;
+    }
+
+    /**
      * @param array $lines
      * @param int $jsonLineIndex
      *
      * @return void
      */
-    private function echoDebugOutput($lines, $jsonLineIndex)
+    private function writeStdoutDebugOutput($lines, $jsonLineIndex)
     {
         foreach ($lines as $index => $line) {
             if ($index === $jsonLineIndex) {
                 continue;
             }
 
-            echo $line . PHP_EOL;
+            $this->writeDebugOutput($line);
         }
+    }
+
+    /**
+     * @param string $output
+     *
+     * @return void
+     */
+    private function writeDebugOutput($output)
+    {
+        if ('' === $output) {
+            return;
+        }
+
+        file_put_contents(
+            'php://stderr',
+            $output . (preg_match('/(?:\r\n|\r|\n)\z/', $output) ? '' : PHP_EOL)
+        );
     }
 }
