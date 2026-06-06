@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider;
 
+use Magento\Catalog\Api\Data\CategoryInterface;
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use Zend_Db_Expr;
+use Zend_Db_Select;
 
 class CurrentProductProvider
 {
@@ -24,6 +29,11 @@ class CurrentProductProvider
     private $resourceConnection;
 
     /**
+     * @var MetadataPool
+     */
+    private $metadataPool;
+
+    /**
      * @var Util
      */
     private $energeticUtil;
@@ -35,11 +45,13 @@ class CurrentProductProvider
 
     public function __construct(
         ResourceConnection $resourceConnection,
+        MetadataPool $metadataPool,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         Util $energeticUtil
     ) {
         $this->resourceConnection = $resourceConnection;
+        $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticUtil = $energeticUtil;
@@ -106,27 +118,24 @@ class CurrentProductProvider
     private function getBaseData($productId)
     {
         $connection = $this->resourceConnection->getConnection();
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    attribute_set_id,
-                    type_id,
-                    sku
-                FROM {catalog_product_entity_table}
-                WHERE entity_id = {entity_id}
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{catalog_product_entity_table}' => $this->resourceConnection->getTableName('catalog_product_entity'),
-                '{entity_id}' => $productId,
-            ]
-        );
+        $select = $connection->select()
+            ->from(
+                $metadata->getEntityTable(),
+                [
+                    ProductInterface::ATTRIBUTE_SET_ID,
+                    ProductInterface::TYPE_ID,
+                    ProductInterface::SKU,
+                ]
+            )
+            ->where($metadata->getIdentifierField() . ' = :entity_id');
 
         $result = $connection->fetchRow(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            [
+                ':entity_id' => (int) $productId,
+            ]
         );
 
         return $result;
@@ -141,31 +150,33 @@ SQL
     {
         $connection = $this->resourceConnection->getConnection();
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    ea.backend_type,
-                    GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
-                FROM {eav_entity_attribute_table} AS eea
-                JOIN {eav_attribute_table} AS ea
-                    ON ea.attribute_id = eea.attribute_id
-                WHERE eea.attribute_set_id = {attribute_set_id}
-                    AND ea.entity_type_id = {entity_type_id_product}
-                    AND ea.backend_type <> 'static'
-                GROUP BY ea.backend_type
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{eav_entity_attribute_table}' => $this->resourceConnection->getTableName('eav_entity_attribute'),
-                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                '{attribute_set_id}' => $attributeSetId,
-                '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
-            ]
-        );
+        $select = $connection->select()
+            ->from(
+                ['eea' => $this->resourceConnection->getTableName('eav_entity_attribute')],
+                []
+            )
+            ->join(
+                ['ea' => $this->resourceConnection->getTableName('eav_attribute')],
+                'ea.attribute_id = eea.attribute_id',
+                [
+                    'backend_type' => 'ea.backend_type',
+                    'attribute_ids' => new Zend_Db_Expr(
+                        "GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',')"
+                    ),
+                ]
+            )
+            ->where('eea.attribute_set_id = :attribute_set_id')
+            ->where('ea.entity_type_id = :entity_type_id_product')
+            ->where('ea.backend_type <> :static_backend_type')
+            ->group('ea.backend_type');
+
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            [
+                ':attribute_set_id' => (int) $attributeSetId,
+                ':entity_type_id_product' => self::ENTITY_TYPE_ID_PRODUCT,
+                ':static_backend_type' => 'static',
+            ]
         );
         $result = [];
         foreach ($data as $row) {
@@ -187,77 +198,68 @@ SQL
     private function getFrontendAttributeOptionIds($storeId, $productId, $attributeSetId)
     {
         $connection = $this->resourceConnection->getConnection();
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    ea.attribute_id,
-                    values_by_attribute.value
-                FROM {eav_entity_attribute_table} AS eea
-                JOIN {eav_attribute_table} AS ea
-                    ON ea.attribute_id = eea.attribute_id
-                JOIN {catalog_eav_attribute_table} AS cea
-                    ON cea.attribute_id = ea.attribute_id
-                LEFT JOIN (
-                    SELECT
-                        attribute_id,
-                        COALESCE(
-                            MAX(CASE WHEN store_id = {store_id} THEN value END),
-                            MAX(CASE WHEN store_id = 0 THEN value END)
-                        ) AS value
-                    FROM {catalog_product_entity_int_table}
-                    WHERE entity_id = {entity_id}
-                        AND store_id IN (0, {store_id})
-                    GROUP BY attribute_id
-                    UNION ALL
-                    SELECT
-                        attribute_id,
-                        COALESCE(
-                            MAX(CASE WHEN store_id = {store_id} THEN value END),
-                            MAX(CASE WHEN store_id = 0 THEN value END)
-                        ) AS value
-                    FROM {catalog_product_entity_text_table}
-                    WHERE entity_id = {entity_id}
-                        AND store_id IN (0, {store_id})
-                    GROUP BY attribute_id
-                    UNION ALL
-                    SELECT
-                        attribute_id,
-                        COALESCE(
-                            MAX(CASE WHEN store_id = {store_id} THEN value END),
-                            MAX(CASE WHEN store_id = 0 THEN value END)
-                        ) AS value
-                    FROM {catalog_product_entity_varchar_table}
-                    WHERE entity_id = {entity_id}
-                        AND store_id IN (0, {store_id})
-                    GROUP BY attribute_id
-                ) AS values_by_attribute
-                    ON values_by_attribute.attribute_id = ea.attribute_id
-                WHERE eea.attribute_set_id = {attribute_set_id}
-                    AND ea.entity_type_id = {entity_type_id_product}
-                    AND cea.is_visible_on_front = 1
-                    AND ea.frontend_input IN ('select', 'multiselect')
-                ORDER BY ea.attribute_id
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{eav_entity_attribute_table}' => $this->resourceConnection->getTableName('eav_entity_attribute'),
-                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
-                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName('catalog_product_entity_int'),
-                '{catalog_product_entity_text_table}' => $this->resourceConnection->getTableName('catalog_product_entity_text'),
-                '{catalog_product_entity_varchar_table}' => $this->resourceConnection->getTableName('catalog_product_entity_varchar'),
-                '{store_id}' => $storeId,
-                '{entity_id}' => $productId,
-                '{attribute_set_id}' => $attributeSetId,
-                '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
-            ]
-        );
+        $valueTables = [
+            'int' => 'catalog_product_entity_int',
+            'text' => 'catalog_product_entity_text',
+            'varchar' => 'catalog_product_entity_varchar',
+        ];
+        $valueSelects = [];
+        $bind = [
+            ':attribute_set_id' => (int) $attributeSetId,
+            ':entity_type_id_product' => self::ENTITY_TYPE_ID_PRODUCT,
+            ':is_visible_on_front' => 1,
+            ':frontend_input_select' => 'select',
+            ':frontend_input_multiselect' => 'multiselect',
+        ];
+
+        foreach ($valueTables as $bindPrefix => $valueTableName) {
+            $valueSelects[] = $this->getFrontendAttributeValueSelect(
+                $connection,
+                $metadata->getEntityTable(),
+                $metadata->getIdentifierField(),
+                $metadata->getLinkField(),
+                $this->resourceConnection->getTableName($valueTableName),
+                $bindPrefix
+            );
+            $bind[':' . $bindPrefix . '_entity_id'] = (int) $productId;
+            $bind[':' . $bindPrefix . '_store_id'] = (int) $storeId;
+            $bind[':' . $bindPrefix . '_filter_store_id'] = (int) $storeId;
+        }
+
+        $valuesByAttributeSelect = $connection->select()
+            ->union($valueSelects, Zend_Db_Select::SQL_UNION_ALL);
+
+        $select = $connection->select()
+            ->from(
+                ['eea' => $this->resourceConnection->getTableName('eav_entity_attribute')],
+                []
+            )
+            ->join(
+                ['ea' => $this->resourceConnection->getTableName('eav_attribute')],
+                'ea.attribute_id = eea.attribute_id',
+                ['attribute_id' => 'ea.attribute_id']
+            )
+            ->join(
+                ['cea' => $this->resourceConnection->getTableName('catalog_eav_attribute')],
+                'cea.attribute_id = ea.attribute_id',
+                []
+            )
+            ->joinLeft(
+                ['values_by_attribute' => $valuesByAttributeSelect],
+                'values_by_attribute.attribute_id = ea.attribute_id',
+                ['value' => 'values_by_attribute.value']
+            )
+            ->where('eea.attribute_set_id = :attribute_set_id')
+            ->where('ea.entity_type_id = :entity_type_id_product')
+            ->where('cea.is_visible_on_front = :is_visible_on_front')
+            ->where('ea.frontend_input IN (:frontend_input_select, :frontend_input_multiselect)')
+            ->order('ea.attribute_id');
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $bind
         );
 
         $result = [];
@@ -273,6 +275,53 @@ SQL
     }
 
     /**
+     * @param object $connection
+     * @param string $productEntityTable
+     * @param string $productIdentifierField
+     * @param string $productLinkField
+     * @param string $valueTable
+     * @param string $bindPrefix
+     *
+     * @return \Magento\Framework\DB\Select|\Zend_Db_Select
+     */
+    private function getFrontendAttributeValueSelect(
+        $connection,
+        $productEntityTable,
+        $productIdentifierField,
+        $productLinkField,
+        $valueTable,
+        $bindPrefix
+    ) {
+        return $connection->select()
+            ->from(
+                ['product_value' => $valueTable],
+                [
+                    'attribute_id' => 'product_value.attribute_id',
+                    'value' => new Zend_Db_Expr(
+                        sprintf(
+                            'COALESCE('
+                            . 'MAX(CASE WHEN product_value.store_id = :%1$s_store_id THEN product_value.value END), '
+                            . 'MAX(CASE WHEN product_value.store_id = 0 THEN product_value.value END)'
+                            . ')',
+                            $bindPrefix
+                        )
+                    ),
+                ]
+            )
+            ->join(
+                ['product_entity' => $productEntityTable],
+                sprintf(
+                    'product_entity.%1$s = product_value.%1$s',
+                    $productLinkField
+                ),
+                []
+            )
+            ->where(sprintf('product_entity.%s = :%s_entity_id', $productIdentifierField, $bindPrefix))
+            ->where(sprintf('product_value.store_id IN (0, :%s_filter_store_id)', $bindPrefix))
+            ->group('product_value.attribute_id');
+    }
+
+    /**
      * @param int $storeId
      * @param int $productId
      *
@@ -281,49 +330,77 @@ SQL
     private function getConfigurableSwatchOptionIds($storeId, $productId)
     {
         $connection = $this->resourceConnection->getConnection();
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
+        $productEntityTable = $metadata->getEntityTable();
+        $productIdentifierField = $metadata->getIdentifierField();
+        $productLinkField = $metadata->getLinkField();
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    COALESCE(store_value.value, default_value.value) AS option_id
-                FROM {catalog_product_super_attribute_table} AS super_attribute
-                INNER JOIN {catalog_product_super_link_table} AS product_link
-                    ON product_link.parent_id = super_attribute.product_id
-                LEFT JOIN {catalog_product_entity_int_table} AS default_value
-                    ON default_value.entity_id = product_link.product_id
-                    AND default_value.attribute_id = super_attribute.attribute_id
-                    AND default_value.store_id = 0
-                LEFT JOIN {catalog_product_entity_int_table} AS store_value
-                    ON store_value.entity_id = product_link.product_id
-                    AND store_value.attribute_id = super_attribute.attribute_id
-                    AND store_value.store_id = {store_id}
-                WHERE super_attribute.product_id = {product_id}
-                    AND COALESCE(store_value.value, default_value.value) IS NOT NULL
-                ORDER BY
-                    product_link.product_id ASC,
-                    super_attribute.position ASC,
-                    super_attribute.product_super_attribute_id ASC
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{catalog_product_super_attribute_table}' => $this->resourceConnection->getTableName(
-                    'catalog_product_super_attribute'
+        $optionIdExpression = 'COALESCE(store_value.value, default_value.value)';
+        $select = $connection->select()
+            ->from(
+                ['super_attribute' => $this->resourceConnection->getTableName('catalog_product_super_attribute')],
+                []
+            )
+            ->join(
+                ['parent_product' => $productEntityTable],
+                sprintf(
+                    'parent_product.%1$s = super_attribute.product_id',
+                    $productLinkField
                 ),
-                '{catalog_product_super_link_table}' => $this->resourceConnection->getTableName(
-                    'catalog_product_super_link'
+                []
+            )
+            ->join(
+                ['product_link' => $this->resourceConnection->getTableName('catalog_product_super_link')],
+                sprintf(
+                    'product_link.parent_id = parent_product.%s',
+                    $productLinkField
                 ),
-                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName(
-                    'catalog_product_entity_int'
+                []
+            )
+            ->join(
+                ['child_product' => $productEntityTable],
+                sprintf(
+                    'child_product.%s = product_link.product_id',
+                    $productIdentifierField
                 ),
-                '{store_id}' => (int) $storeId,
-                '{product_id}' => (int) $productId,
-            ]
-        );
+                []
+            )
+            ->joinLeft(
+                ['default_value' => $this->resourceConnection->getTableName('catalog_product_entity_int')],
+                sprintf(
+                    'default_value.%1$s = child_product.%1$s'
+                    . ' AND default_value.attribute_id = super_attribute.attribute_id'
+                    . ' AND default_value.store_id = 0',
+                    $productLinkField
+                ),
+                []
+            )
+            ->joinLeft(
+                ['store_value' => $this->resourceConnection->getTableName('catalog_product_entity_int')],
+                sprintf(
+                    'store_value.%1$s = child_product.%1$s'
+                    . ' AND store_value.attribute_id = super_attribute.attribute_id'
+                    . ' AND store_value.store_id = :store_id',
+                    $productLinkField
+                ),
+                ['option_id' => new Zend_Db_Expr($optionIdExpression)]
+            )
+            ->where(sprintf('parent_product.%s = :product_id', $productIdentifierField))
+            ->where($optionIdExpression . ' IS NOT NULL')
+            ->order(
+                [
+                    'product_link.product_id ASC',
+                    'super_attribute.position ASC',
+                    'super_attribute.product_super_attribute_id ASC',
+                ]
+            );
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            [
+                ':store_id' => (int) $storeId,
+                ':product_id' => (int) $productId,
+            ]
         );
 
         $result = [];
@@ -357,27 +434,32 @@ SQL
         // SystemEntitiesProvider is used only during logging or collect
         // pull it from deferred dependencies
         $systemEntities = $this->getSystemEntitiesProvider()->provide($storeId);
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT value
-                FROM {catalog_product_entity_int_table}
-                WHERE store_id = {store_id}
-                    AND attribute_id = {attribute_id}
-                    AND entity_id = {entity_id}
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{catalog_product_entity_int_table}' => $this->resourceConnection->getTableName('catalog_product_entity_int'),
-                '{store_id}' => $storeId,
-                '{attribute_id}' => $systemEntities['attributes']['product'][$attributeCode],
-                '{entity_id}' => $productId,
-            ]
-        );
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
+
+        $select = $connection->select()
+            ->from(
+                ['product_value' => $this->resourceConnection->getTableName('catalog_product_entity_int')],
+                ['value' => 'product_value.value']
+            )
+            ->join(
+                ['product_entity' => $metadata->getEntityTable()],
+                sprintf(
+                    'product_entity.%1$s = product_value.%1$s',
+                    $metadata->getLinkField()
+                ),
+                []
+            )
+            ->where('product_value.store_id = :store_id')
+            ->where('product_value.attribute_id = :attribute_id')
+            ->where(sprintf('product_entity.%s = :entity_id', $metadata->getIdentifierField()));
 
         return (int) $connection->fetchOne(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            [
+                ':store_id' => (int) $storeId,
+                ':attribute_id' => (int) $systemEntities['attributes']['product'][$attributeCode],
+                ':entity_id' => (int) $productId,
+            ]
         );
     }
 
@@ -390,52 +472,32 @@ SQL
     private function getCategoriesPaths($storeId, $productId)
     {
         $connection = $this->resourceConnection->getConnection();
+        $categoryMetadata = $this->metadataPool->getMetadata(CategoryInterface::class);
+        $categoryIdentifierField = $categoryMetadata->getIdentifierField();
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids
-                FROM {catalog_category_product_table}
-                WHERE product_id = {product_id}
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{catalog_category_product_table}' => $this->resourceConnection->getTableName('catalog_category_product'),
-                '{product_id}' => $productId,
-            ]
-        );
-
-        $categoryIds = array_filter(
-            explode(
-                ',',
-                $connection->fetchOne(
-                    $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
-                )
+        $select = $connection->select()
+            ->from(
+                ['category_product' => $this->resourceConnection->getTableName('catalog_category_product')],
+                []
             )
-        );
+            ->join(
+                ['category_entity' => $categoryMetadata->getEntityTable()],
+                sprintf(
+                    'category_entity.%s = category_product.category_id',
+                    $categoryIdentifierField
+                ),
+                [
+                    'entity_id' => 'category_entity.' . $categoryIdentifierField,
+                    'path' => 'category_entity.path',
+                ]
+            )
+            ->where('category_product.product_id = :product_id');
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    entity_id,
-                    path
-                FROM {catalog_category_entity_table}
-                WHERE entity_id IN (?)
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{catalog_category_entity_table}' => $this->resourceConnection->getTableName('catalog_category_entity'),
-            ]
-        );
-        $sql = $connection->quoteInto(
-            $sql,
-            $categoryIds
-        );
         $data = $connection->fetchAssoc(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentProductProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            [
+                ':product_id' => (int) $productId,
+            ]
         );
 
         // SystemEntitiesProvider is used only during logging or collect

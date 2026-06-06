@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
@@ -22,13 +23,41 @@ registerM2EnergeticContractAutoload($moduleRoot);
 
 $frameworkRoot = findM2EnergeticContractFrameworkRoot($magentoRoot);
 $resourceConnectionPath = $frameworkRoot . '/App/ResourceConnection.php';
+$metadataPoolPath = $frameworkRoot . '/EntityManager/MetadataPool.php';
+$zendDbExprPath = findCurrentProductContractVendorFile(
+    $magentoRoot,
+    [
+        'zend-db/library/Zend/Db/Expr.php',
+        'zendframework1/library/Zend/Db/Expr.php',
+    ]
+);
+$zendDbSelectPath = findCurrentProductContractVendorFile(
+    $magentoRoot,
+    [
+        'zend-db/library/Zend/Db/Select.php',
+        'zendframework1/library/Zend/Db/Select.php',
+    ]
+);
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
 $utilPath = $moduleRoot . '/src/Model/Util.php';
 $systemEntitiesProviderPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 $currentProductProviderPath = $moduleRoot . '/src/Provider/CurrentProductProvider.php';
 
-foreach ([$resourceConnectionPath, $registryMetadataInterfacePath, $registryPath, $utilPath, $systemEntitiesProviderPath, $currentProductProviderPath, $fixturePath] as $path) {
+foreach (
+    [
+        $resourceConnectionPath,
+        $metadataPoolPath,
+        $zendDbExprPath,
+        $zendDbSelectPath,
+        $registryMetadataInterfacePath,
+        $registryPath,
+        $utilPath,
+        $systemEntitiesProviderPath,
+        $currentProductProviderPath,
+        $fixturePath,
+    ] as $path
+) {
     if (!is_file($path)) {
         fwrite(STDERR, "Required file not found: " . $path . "\n");
         exit(2);
@@ -43,13 +72,55 @@ if (is_file($resetAfterRequestInterfacePath)) {
 }
 
 require_once $resourceConnectionPath;
+require_once $metadataPoolPath;
+require_once $zendDbExprPath;
+require_once $zendDbSelectPath;
 require_once $registryMetadataInterfacePath;
 require_once $registryPath;
 require_once $utilPath;
 require_once $systemEntitiesProviderPath;
+
+if (!interface_exists('Magento\Catalog\Api\Data\ProductInterface', false)) {
+    eval(
+        'namespace Magento\Catalog\Api\Data;'
+        . 'interface ProductInterface {'
+        . 'const SKU = "sku";'
+        . 'const ATTRIBUTE_SET_ID = "attribute_set_id";'
+        . 'const TYPE_ID = "type_id";'
+        . '}'
+    );
+}
+if (!interface_exists('Magento\Catalog\Api\Data\CategoryInterface', false)) {
+    eval('namespace Magento\Catalog\Api\Data; interface CategoryInterface {}');
+}
+
 require_once $currentProductProviderPath;
 
 $fixture = decodeM2EnergeticContractJsonFile($fixturePath);
+
+/**
+ * @param string $magentoRoot
+ * @param string[] $packageRelativePaths
+ *
+ * @return string
+ */
+function findCurrentProductContractVendorFile(string $magentoRoot, array $packageRelativePaths): string
+{
+    $magentoRoot = rtrim($magentoRoot, DIRECTORY_SEPARATOR);
+
+    foreach (['magento', 'mage-os'] as $packageVendor) {
+        foreach ($packageRelativePaths as $packageRelativePath) {
+            $candidate = $magentoRoot . '/vendor/' . $packageVendor . '/' . $packageRelativePath;
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+    }
+
+    throw new RuntimeException(
+        'Required Magento vendor file not found: ' . implode(' or ', $packageRelativePaths)
+    );
+}
 
 final class CurrentProductFixtureResourceConnection extends ResourceConnection
 {
@@ -120,6 +191,122 @@ final class CurrentProductFixtureResourceConnection extends ResourceConnection
     }
 }
 
+final class CurrentProductFixtureMetadataPool extends MetadataPool
+{
+    /**
+     * @var CurrentProductFixtureResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @param CurrentProductFixtureResourceConnection $resourceConnection
+     *
+     * @return void
+     */
+    public function __construct(CurrentProductFixtureResourceConnection $resourceConnection)
+    {
+        $this->resourceConnection = $resourceConnection;
+    }
+
+    /**
+     * @param string $entityType
+     *
+     * @return CurrentProductFixtureMetadata
+     */
+    public function getMetadata($entityType)
+    {
+        if ($entityType === \Magento\Catalog\Api\Data\CategoryInterface::class) {
+            return new CurrentCategoryFixtureMetadata($this->resourceConnection);
+        }
+
+        return new CurrentProductFixtureMetadata($this->resourceConnection);
+    }
+}
+
+final class CurrentProductFixtureMetadata
+{
+    /**
+     * @var CurrentProductFixtureResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @param CurrentProductFixtureResourceConnection $resourceConnection
+     *
+     * @return void
+     */
+    public function __construct(CurrentProductFixtureResourceConnection $resourceConnection)
+    {
+        $this->resourceConnection = $resourceConnection;
+    }
+
+    /**
+     * @return string
+     */
+    public function getEntityTable(): string
+    {
+        return $this->resourceConnection->getTableName('catalog_product_entity');
+    }
+
+    /**
+     * @return string
+     */
+    public function getIdentifierField(): string
+    {
+        return 'entity_id';
+    }
+
+    /**
+     * @return string
+     */
+    public function getLinkField(): string
+    {
+        return 'entity_id';
+    }
+}
+
+final class CurrentCategoryFixtureMetadata
+{
+    /**
+     * @var CurrentProductFixtureResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @param CurrentProductFixtureResourceConnection $resourceConnection
+     *
+     * @return void
+     */
+    public function __construct(CurrentProductFixtureResourceConnection $resourceConnection)
+    {
+        $this->resourceConnection = $resourceConnection;
+    }
+
+    /**
+     * @return string
+     */
+    public function getEntityTable(): string
+    {
+        return $this->resourceConnection->getTableName('catalog_category_entity');
+    }
+
+    /**
+     * @return string
+     */
+    public function getIdentifierField(): string
+    {
+        return 'entity_id';
+    }
+
+    /**
+     * @return string
+     */
+    public function getLinkField(): string
+    {
+        return 'entity_id';
+    }
+}
+
 final class CurrentProductFixtureConnection
 {
     /**
@@ -179,11 +366,20 @@ final class CurrentProductFixtureConnection
     }
 
     /**
+     * @return CurrentProductFixtureSelect
+     */
+    public function select(): CurrentProductFixtureSelect
+    {
+        return new CurrentProductFixtureSelect();
+    }
+
+    /**
      * @param string $sql
+     * @param array $bind
      *
      * @return array
      */
-    public function fetchRow($sql)
+    public function fetchRow($sql, array $bind = [])
     {
         if (
             strpos($sql, 'attribute_set_id') !== false
@@ -199,10 +395,11 @@ final class CurrentProductFixtureConnection
 
     /**
      * @param string $sql
+     * @param array $bind
      *
      * @return string|int
      */
-    public function fetchOne($sql)
+    public function fetchOne($sql, array $bind = [])
     {
         if (strpos($sql, 'GROUP_CONCAT(category_id SEPARATOR') !== false) {
             $this->assertTableInSQL($sql, 'catalog_category_product');
@@ -214,8 +411,14 @@ final class CurrentProductFixtureConnection
             return $this->fetchProductAttributeSetId();
         }
 
-        if (strpos($sql, 'SELECT value') !== false) {
+        if (
+            strpos($sql, 'catalog_product_entity_int') !== false
+            && strpos($sql, 'product_value.value') !== false
+            && strpos($sql, 'super_attribute') === false
+            && strpos($sql, 'values_by_attribute') === false
+        ) {
             $this->assertTableInSQL($sql, 'catalog_product_entity_int');
+            $this->assertTableInSQL($sql, 'catalog_product_entity');
             return $this->fetchProductManufacturerAttributeValue();
         }
 
@@ -230,10 +433,11 @@ final class CurrentProductFixtureConnection
 
     /**
      * @param string $sql
+     * @param array $bind
      *
      * @return array
      */
-    public function fetchAll($sql)
+    public function fetchAll($sql, array $bind = [])
     {
         if (strpos($sql, 'values_by_attribute.value') !== false) {
             $this->assertTableInSQL($sql, 'eav_entity_attribute');
@@ -278,12 +482,18 @@ final class CurrentProductFixtureConnection
 
     /**
      * @param string $sql
+     * @param array $bind
      *
      * @return array
      */
-    public function fetchAssoc($sql)
+    public function fetchAssoc($sql, array $bind = [])
     {
-        if (strpos($sql, 'SELECT entity_id, path') !== false) {
+        if (
+            strpos($sql, 'catalog_category_product') !== false
+            && strpos($sql, 'catalog_category_entity') !== false
+            && strpos($sql, 'category_entity.path') !== false
+        ) {
+            $this->assertTableInSQL($sql, 'catalog_category_product');
             $this->assertTableInSQL($sql, 'catalog_category_entity');
             return $this->fetchCategoryPathRows();
         }
@@ -790,6 +1000,232 @@ final class CurrentProductFixtureConnection
     }
 }
 
+final class CurrentProductFixtureSelect
+{
+    /**
+     * @var string[]
+     */
+    private $columns = [];
+
+    /**
+     * @var string|null
+     */
+    private $from;
+
+    /**
+     * @var string[]
+     */
+    private $joins = [];
+
+    /**
+     * @var string[]
+     */
+    private $where = [];
+
+    /**
+     * @var string[]
+     */
+    private $groups = [];
+
+    /**
+     * @var string[]
+     */
+    private $orders = [];
+
+    /**
+     * @var CurrentProductFixtureSelect[]
+     */
+    private $unions = [];
+
+    /**
+     * @var string
+     */
+    private $unionType = 'UNION';
+
+    /**
+     * @param string|array $name
+     * @param string|array $columns
+     *
+     * @return self
+     */
+    public function from($name, $columns = '*')
+    {
+        $this->from = $this->tableExpression($name);
+        $this->columns = array_merge($this->columns, $this->columnExpressions($columns));
+
+        return $this;
+    }
+
+    /**
+     * @param string|array $name
+     * @param string $condition
+     * @param string|array $columns
+     *
+     * @return self
+     */
+    public function join($name, $condition, $columns = '*')
+    {
+        $this->joins[] = sprintf(
+            'INNER JOIN %s ON %s',
+            $this->tableExpression($name),
+            $condition
+        );
+        $this->columns = array_merge($this->columns, $this->columnExpressions($columns));
+
+        return $this;
+    }
+
+    /**
+     * @param string|array|CurrentProductFixtureSelect $name
+     * @param string $condition
+     * @param string|array $columns
+     *
+     * @return self
+     */
+    public function joinLeft($name, $condition, $columns = '*')
+    {
+        $this->joins[] = sprintf(
+            'LEFT JOIN %s ON %s',
+            $this->tableExpression($name),
+            $condition
+        );
+        $this->columns = array_merge($this->columns, $this->columnExpressions($columns));
+
+        return $this;
+    }
+
+    /**
+     * @param string $condition
+     *
+     * @return self
+     */
+    public function where($condition)
+    {
+        $this->where[] = $condition;
+
+        return $this;
+    }
+
+    /**
+     * @param string $group
+     *
+     * @return self
+     */
+    public function group($group)
+    {
+        $this->groups[] = $group;
+
+        return $this;
+    }
+
+    public function order($order)
+    {
+        foreach ((array) $order as $orderExpression) {
+            $this->orders[] = $orderExpression;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param CurrentProductFixtureSelect[] $selects
+     * @param string $type
+     *
+     * @return self
+     */
+    public function union(array $selects = [], $type = 'UNION')
+    {
+        $this->unions = $selects;
+        $this->unionType = $type;
+
+        return $this;
+    }
+
+    /**
+     * @return string
+     */
+    public function __toString()
+    {
+        if ($this->unions) {
+            return implode(
+                ' ' . $this->unionType . ' ',
+                array_map(
+                    function ($select): string {
+                        return (string) $select;
+                    },
+                    $this->unions
+                )
+            );
+        }
+
+        $sql = sprintf(
+            'SELECT %s FROM %s',
+            $this->columns ? implode(', ', $this->columns) : '*',
+            $this->from
+        );
+        if ($this->joins) {
+            $sql .= ' ' . implode(' ', $this->joins);
+        }
+        if ($this->where) {
+            $sql .= ' WHERE ' . implode(' AND ', $this->where);
+        }
+        if ($this->groups) {
+            $sql .= ' GROUP BY ' . implode(', ', $this->groups);
+        }
+        if ($this->orders) {
+            $sql .= ' ORDER BY ' . implode(', ', $this->orders);
+        }
+
+        return $sql;
+    }
+
+    /**
+     * @param string|array $name
+     *
+     * @return string
+     */
+    private function tableExpression($name): string
+    {
+        if (is_array($name)) {
+            $alias = key($name);
+            $tableName = current($name);
+            if ($tableName instanceof self) {
+                $tableName = '(' . (string) $tableName . ')';
+            }
+
+            return sprintf('%s AS %s', $tableName, $alias);
+        }
+
+        return (string) $name;
+    }
+
+    /**
+     * @param string|array $columns
+     *
+     * @return string[]
+     */
+    private function columnExpressions($columns): array
+    {
+        if ($columns === [] || $columns === null) {
+            return [];
+        }
+        if (!is_array($columns)) {
+            return [(string) $columns];
+        }
+
+        $expressions = [];
+        foreach ($columns as $alias => $column) {
+            if (is_int($alias)) {
+                $expressions[] = (string) $column;
+                continue;
+            }
+            $expressions[] = sprintf('%s AS %s', (string) $column, $alias);
+        }
+
+        return $expressions;
+    }
+}
+
 $connection = new CurrentProductFixtureConnection($fixture);
 $resourceConnection = new CurrentProductFixtureResourceConnection(
     $connection,
@@ -800,7 +1236,8 @@ $configProvider = createM2EnergeticContractConfigProvider();
 initializeM2EnergeticContractRegistry($registry);
 $util = new Util();
 $systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
-$provider = new CurrentProductProvider($resourceConnection, $registry, $configProvider, $util);
+$metadataPool = new CurrentProductFixtureMetadataPool($resourceConnection);
+$provider = new CurrentProductProvider($resourceConnection, $metadataPool, $registry, $configProvider, $util);
 $reflection = new ReflectionClass($provider);
 $systemEntitiesProviderProperty = $reflection->getProperty('systemEntitiesProvider');
 if (PHP_VERSION_ID < 80100) {
