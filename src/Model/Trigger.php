@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Model;
 
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
@@ -49,6 +51,11 @@ class Trigger
     private $resourceConnection;
 
     /**
+     * @var MetadataPool
+     */
+    private $metadataPool;
+
+    /**
      * @var RemoteAddress
      */
     private $remoteAddress;
@@ -88,6 +95,7 @@ class Trigger
         RequestInterface $request,
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
+        MetadataPool $metadataPool,
         RemoteAddress $remoteAddress,
         ConfigProvider $energeticConfigProvider,
         Registry $energeticRegistry,
@@ -100,6 +108,7 @@ class Trigger
         $this->request = $request;
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
+        $this->metadataPool = $metadataPool;
         $this->remoteAddress = $remoteAddress;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticRegistry = $energeticRegistry;
@@ -283,22 +292,19 @@ class Trigger
         $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
         try {
             $connection = $this->resourceConnection->getConnection();
-            $sql = strtr(
-                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-                <<<SQL
-                    SELECT *
-                    FROM {url_rewrite_table}
-                    WHERE store_id = :store_id
-                        AND request_path = :uri
-SQL
-                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-                ,
-                [
-                    '{url_rewrite_table}' => $this->resourceConnection->getTableName('url_rewrite'),
-                ]
-            );
+            $select = $connection->select()
+                ->from(
+                    $this->resourceConnection->getTableName('url_rewrite'),
+                    [
+                        'entity_type',
+                        'entity_id',
+                    ]
+                )
+                ->where('store_id = :store_id')
+                ->where('request_path = :uri');
+
             $row = $connection->fetchRow(
-                $this->energeticUtil->normalizeEnergeticSql($sql, 'Trigger'),
+                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
                 [
                     ':store_id' => $storeId,
                     ':uri' => (isset($uri[0]) && '/' === $uri[0]) ? substr($uri, 1) : $uri,
@@ -325,24 +331,19 @@ SQL
         $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
         try {
             $connection = $this->resourceConnection->getConnection();
+            $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
+            $identifierField = $metadata->getIdentifierField();
 
-            $sql = strtr(
-                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-                <<<SQL
-                    SELECT entity_id
-                    FROM {catalog_product_entity_table}
-                    WHERE entity_id = :product_id
-                    LIMIT 1
-SQL
-                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-                ,
-                [
-                    '{catalog_product_entity_table}' => $this->resourceConnection->getTableName('catalog_product_entity'),
-                ]
-            );
+            $select = $connection->select()
+                ->from(
+                    $metadata->getEntityTable(),
+                    [$identifierField]
+                )
+                ->where($identifierField . ' = :product_id')
+                ->limit(1);
 
             return (bool) $connection->fetchOne(
-                $this->energeticUtil->normalizeEnergeticSql($sql, 'Trigger'),
+                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
                 [
                     ':product_id' => (int) $productId,
                 ]

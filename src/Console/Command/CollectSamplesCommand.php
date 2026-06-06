@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
+use Magento\Catalog\Api\Data\ProductInterface;
+use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Config\Share as CustomerConfigShare;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -21,6 +24,7 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Zend_Db_Expr;
 
 class CollectSamplesCommand extends Command
 {
@@ -67,20 +71,27 @@ class CollectSamplesCommand extends Command
      */
     private $resourceConnection;
 
+    /**
+     * @var MetadataPool
+     */
+    private $metadataPool;
+
     public function __construct(
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
+        ResourceConnection $resourceConnection,
+        MetadataPool $metadataPool,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
-        ResourceConnection $resourceConnection,
         ?string $name = null
     ) {
         parent::__construct($name);
         $this->storeManager = $storeManager;
         $this->scopeConfig = $scopeConfig;
+        $this->resourceConnection = $resourceConnection;
+        $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->resourceConnection = $resourceConnection;
     }
 
     /**
@@ -416,12 +427,22 @@ EOT
     private function findCustomerForValidation($customerId)
     {
         $connection = $this->resourceConnection->getConnection();
-        $customerEntityTable = $this->resourceConnection->getTableName('customer_entity');
+        $metadata = $this->metadataPool->getMetadata(CustomerInterface::class);
+
+        $select = $connection->select()
+            ->from(
+                $metadata->getEntityTable(),
+                [
+                    'entity_id' => $metadata->getIdentifierField(),
+                    CustomerInterface::WEBSITE_ID,
+                ]
+            )
+            ->where($metadata->getIdentifierField() . ' = :customer_id');
 
         $row = $connection->fetchRow(
-            'SELECT entity_id, website_id FROM ' . $customerEntityTable . ' WHERE entity_id = :customer_id',
+            (string) $select,
             [
-                'customer_id' => $customerId,
+                ':customer_id' => (int) $customerId,
             ]
         );
 
@@ -481,99 +502,143 @@ EOT
     private function findAutoProduct($storeId, $productType)
     {
         $connection = $this->resourceConnection->getConnection();
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
+        $productIdentifierField = $metadata->getIdentifierField();
+        $productIdentifierExpression = 'e.' . $productIdentifierField;
 
-        $catalogProductEntityTable = $this->resourceConnection->getTableName('catalog_product_entity');
-        $catalogProductLinkTable = $this->resourceConnection->getTableName('catalog_product_link');
-        $ratingOptionVoteTable = $this->resourceConnection->getTableName('rating_option_vote');
-        $reviewTable = $this->resourceConnection->getTableName('review');
-        $reviewStatusTable = $this->resourceConnection->getTableName('review_status');
-        $reviewStoreTable = $this->resourceConnection->getTableName('review_store');
-        $urlRewriteTable = $this->resourceConnection->getTableName('url_rewrite');
+        $linkCountsSelect = $connection->select()
+            ->from(
+                $this->resourceConnection->getTableName('catalog_product_link'),
+                [
+                    'product_id',
+                    'related_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :related_link_type THEN 1 ELSE 0 END)'
+                    ),
+                    'upsell_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :upsell_link_type THEN 1 ELSE 0 END)'
+                    ),
+                    'crosssell_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :crosssell_link_type THEN 1 ELSE 0 END)'
+                    ),
+                ]
+            )
+            ->group('product_id');
 
-        $sql = strtr(
-            <<<SQL
-SELECT
-    e.entity_id,
-    e.type_id,
-    ur.request_path,
-    COALESCE(link_counts.related_count, 0) AS related_count,
-    COALESCE(link_counts.upsell_count, 0) AS upsell_count,
-    COALESCE(link_counts.crosssell_count, 0) AS crosssell_count,
-    COALESCE(review_counts.approved_review_count, 0) AS approved_review_count,
-    COALESCE(review_counts.rating_vote_count, 0) AS rating_vote_count,
-    CASE
-        WHEN COALESCE(review_counts.approved_review_count, 0) > 0
-            AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
-        WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
-        ELSE 0
-    END AS review_data_score,
-    (
-        COALESCE(review_counts.approved_review_count, 0) * 10000000
-        + COALESCE(review_counts.rating_vote_count, 0) * 1000000
-        + COALESCE(link_counts.related_count, 0) * 100000
-        + COALESCE(link_counts.upsell_count, 0) * 10000
-        + COALESCE(link_counts.crosssell_count, 0) * 1000
-        + e.entity_id
-    ) AS auto_score
-FROM {catalog_product_entity_table} AS e
-INNER JOIN {url_rewrite_table} AS ur
-    ON ur.entity_id = e.entity_id
-    AND ur.entity_type = 'product'
-    AND ur.store_id = :store_id
-    AND ur.redirect_type = 0
-LEFT JOIN (
-    SELECT
-        product_id,
-        SUM(CASE WHEN link_type_id = {related_link_type} THEN 1 ELSE 0 END) AS related_count,
-        SUM(CASE WHEN link_type_id = {upsell_link_type} THEN 1 ELSE 0 END) AS upsell_count,
-        SUM(CASE WHEN link_type_id = {crosssell_link_type} THEN 1 ELSE 0 END) AS crosssell_count
-    FROM {catalog_product_link_table}
-    GROUP BY product_id
-) AS link_counts ON link_counts.product_id = e.entity_id
-LEFT JOIN (
-    SELECT
-        review.entity_pk_value AS product_id,
-        COUNT(DISTINCT review.review_id) AS approved_review_count,
-        COUNT(DISTINCT rating_option_vote.vote_id) AS rating_vote_count
-    FROM {review_table} AS review
-    INNER JOIN {review_status_table} AS review_status
-        ON review.status_id = review_status.status_id
-        AND review_status.status_code = 'Approved'
-    INNER JOIN {review_store_table} AS review_store
-        ON review.review_id = review_store.review_id
-        AND review_store.store_id = :review_store_id
-    LEFT JOIN {rating_option_vote_table} AS rating_option_vote
-        ON review.review_id = rating_option_vote.review_id
-        AND review.entity_pk_value = rating_option_vote.entity_pk_value
-    GROUP BY review.entity_pk_value
-) AS review_counts ON review_counts.product_id = e.entity_id
-WHERE e.type_id = :product_type
-    AND ur.request_path IS NOT NULL
-    AND ur.request_path <> ''
-ORDER BY review_data_score DESC, auto_score DESC, e.entity_id DESC, CHAR_LENGTH(ur.request_path) ASC
-LIMIT 1
-SQL
-            ,
-            [
-                '{catalog_product_entity_table}' => $catalogProductEntityTable,
-                '{catalog_product_link_table}' => $catalogProductLinkTable,
-                '{rating_option_vote_table}' => $ratingOptionVoteTable,
-                '{review_table}' => $reviewTable,
-                '{review_status_table}' => $reviewStatusTable,
-                '{review_store_table}' => $reviewStoreTable,
-                '{url_rewrite_table}' => $urlRewriteTable,
-                '{related_link_type}' => self::PRODUCT_LINK_TYPE_RELATED,
-                '{upsell_link_type}' => self::PRODUCT_LINK_TYPE_UPSELL,
-                '{crosssell_link_type}' => self::PRODUCT_LINK_TYPE_CROSSSELL,
-            ]
+        $reviewCountsSelect = $connection->select()
+            ->from(
+                ['review' => $this->resourceConnection->getTableName('review')],
+                [
+                    'product_id' => 'review.entity_pk_value',
+                    'approved_review_count' => new Zend_Db_Expr('COUNT(DISTINCT review.review_id)'),
+                    'rating_vote_count' => new Zend_Db_Expr('COUNT(DISTINCT rating_option_vote.vote_id)'),
+                ]
+            )
+            ->join(
+                ['review_status' => $this->resourceConnection->getTableName('review_status')],
+                'review.status_id = review_status.status_id'
+                . ' AND review_status.status_code = :approved_status_code',
+                []
+            )
+            ->join(
+                ['review_store' => $this->resourceConnection->getTableName('review_store')],
+                'review.review_id = review_store.review_id'
+                . ' AND review_store.store_id = :review_store_id',
+                []
+            )
+            ->joinLeft(
+                ['rating_option_vote' => $this->resourceConnection->getTableName('rating_option_vote')],
+                'review.review_id = rating_option_vote.review_id'
+                . ' AND review.entity_pk_value = rating_option_vote.entity_pk_value',
+                []
+            )
+            ->group('review.entity_pk_value');
+
+        $reviewDataScoreExpression = <<<'SQL'
+CASE
+    WHEN COALESCE(review_counts.approved_review_count, 0) > 0
+        AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
+    WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
+    ELSE 0
+END
+SQL;
+        $autoScoreExpression = sprintf(
+            'COALESCE(review_counts.approved_review_count, 0) * 10000000'
+            . ' + COALESCE(review_counts.rating_vote_count, 0) * 1000000'
+            . ' + COALESCE(link_counts.related_count, 0) * 100000'
+            . ' + COALESCE(link_counts.upsell_count, 0) * 10000'
+            . ' + COALESCE(link_counts.crosssell_count, 0) * 1000'
+            . ' + %s',
+            $productIdentifierExpression
         );
 
+        $select = $connection->select()
+            ->from(
+                ['e' => $metadata->getEntityTable()],
+                [
+                    'entity_id' => $productIdentifierExpression,
+                    'type_id' => 'e.' . ProductInterface::TYPE_ID,
+                ]
+            )
+            ->join(
+                ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
+                sprintf(
+                    'ur.entity_id = %s'
+                    . ' AND ur.entity_type = :url_rewrite_entity_type'
+                    . ' AND ur.store_id = :store_id'
+                    . ' AND ur.redirect_type = :redirect_type',
+                    $productIdentifierExpression
+                ),
+                ['request_path' => 'ur.request_path']
+            )
+            ->joinLeft(
+                ['link_counts' => $linkCountsSelect],
+                sprintf('link_counts.product_id = %s', $productIdentifierExpression),
+                [
+                    'related_count' => new Zend_Db_Expr('COALESCE(link_counts.related_count, 0)'),
+                    'upsell_count' => new Zend_Db_Expr('COALESCE(link_counts.upsell_count, 0)'),
+                    'crosssell_count' => new Zend_Db_Expr('COALESCE(link_counts.crosssell_count, 0)'),
+                ]
+            )
+            ->joinLeft(
+                ['review_counts' => $reviewCountsSelect],
+                sprintf('review_counts.product_id = %s', $productIdentifierExpression),
+                [
+                    'approved_review_count' => new Zend_Db_Expr(
+                        'COALESCE(review_counts.approved_review_count, 0)'
+                    ),
+                    'rating_vote_count' => new Zend_Db_Expr(
+                        'COALESCE(review_counts.rating_vote_count, 0)'
+                    ),
+                    'review_data_score' => new Zend_Db_Expr($reviewDataScoreExpression),
+                    'auto_score' => new Zend_Db_Expr($autoScoreExpression),
+                ]
+            )
+            ->where('e.' . ProductInterface::TYPE_ID . ' = :product_type')
+            ->where('ur.request_path IS NOT NULL')
+            ->where('ur.request_path <> :empty_request_path')
+            ->order(
+                [
+                    'review_data_score DESC',
+                    'auto_score DESC',
+                    $productIdentifierExpression . ' DESC',
+                    new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC'),
+                ]
+            )
+            ->limit(1);
+
         $row = $connection->fetchRow(
-            $sql,
+            (string) $select,
             [
-                'store_id' => $storeId,
-                'review_store_id' => $storeId,
-                'product_type' => $productType,
+                ':store_id' => (int) $storeId,
+                ':review_store_id' => (int) $storeId,
+                ':product_type' => $productType,
+                ':url_rewrite_entity_type' => 'product',
+                ':redirect_type' => 0,
+                ':empty_request_path' => '',
+                ':approved_status_code' => 'Approved',
+                ':related_link_type' => self::PRODUCT_LINK_TYPE_RELATED,
+                ':upsell_link_type' => self::PRODUCT_LINK_TYPE_UPSELL,
+                ':crosssell_link_type' => self::PRODUCT_LINK_TYPE_CROSSSELL,
             ]
         );
 
@@ -590,31 +655,35 @@ SQL
     {
         $connection = $this->resourceConnection->getConnection();
 
-        $ratingTable = $this->resourceConnection->getTableName('rating');
-        $ratingEntityTable = $this->resourceConnection->getTableName('rating_entity');
-        $ratingStoreTable = $this->resourceConnection->getTableName('rating_store');
+        $select = $connection->select()
+            ->from(
+                ['main_table' => $this->resourceConnection->getTableName('rating')],
+                ['rating_count' => new Zend_Db_Expr('COUNT(*)')]
+            )
+            ->join(
+                ['rating_entity' => $this->resourceConnection->getTableName('rating_entity')],
+                'main_table.entity_id = rating_entity.entity_id',
+                []
+            )
+            ->join(
+                ['rating_store' => $this->resourceConnection->getTableName('rating_store')],
+                'main_table.rating_id = rating_store.rating_id',
+                []
+            )
+            ->where('rating_store.store_id = :store_id')
+            ->where('main_table.is_active = :is_active')
+            ->where('rating_entity.entity_code = :rating_entity_code');
 
-        $sql = strtr(
-            <<<SQL
-SELECT COUNT(*)
-FROM {rating_table} AS main_table
-INNER JOIN {rating_entity_table} AS rating_entity
-    ON main_table.entity_id = rating_entity.entity_id
-INNER JOIN {rating_store_table} AS rating_store
-    ON main_table.rating_id = rating_store.rating_id
-WHERE rating_store.store_id = :store_id
-    AND main_table.is_active = 1
-    AND rating_entity.entity_code = 'product'
-SQL
-            ,
-            [
-                '{rating_table}' => $ratingTable,
-                '{rating_entity_table}' => $ratingEntityTable,
-                '{rating_store_table}' => $ratingStoreTable,
-            ]
-        );
-
-        if ((int) $connection->fetchOne($sql, ['store_id' => $storeId]) === 0) {
+        if (
+            (int) $connection->fetchOne(
+                (string) $select,
+                [
+                    ':store_id' => (int) $storeId,
+                    ':is_active' => 1,
+                    ':rating_entity_code' => 'product',
+                ]
+            ) === 0
+        ) {
             $output->writeln(
                 '<comment>Selected store has no active product ratings; '
                 . 'review rating option queries may be absent from samples.</comment>'

@@ -9,6 +9,7 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
+use Zend_Db_Expr;
 
 class SystemEntitiesProvider
 {
@@ -75,35 +76,37 @@ class SystemEntitiesProvider
             try {
                 $connection = $this->resourceConnection->getConnection();
 
-                $sql = strtr(
-                    // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-                    <<<SQL
-                        SELECT
-                            entity_type_id,
-                            attribute_code,
-                            attribute_id
-                        FROM {eav_attribute_table}
-                        WHERE entity_type_id IN ({entity_type_ids}) AND attribute_code IN (?)
-SQL
-                    // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-                    ,
-                    [
-                        '{entity_type_ids}' => implode(
-                            ', ',
-                            [self::ENTITY_TYPE_ID_CATEGORY, self::ENTITY_TYPE_ID_PRODUCT]
-                        ),
-                        '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                    ]
-                );
-                $sql = $connection->quoteInto(
-                    $sql,
-                    array_merge(
-                        self::CATEGORY_ATTRIBUTE_CODES,
-                        self::PRODUCT_ATTRIBUTE_CODES
+                $entityTypesBind = [
+                    ':entity_type_id_category' => self::ENTITY_TYPE_ID_CATEGORY,
+                    ':entity_type_id_product' => self::ENTITY_TYPE_ID_PRODUCT,
+                ];
+                $attributeCodesBind = [];
+                foreach (
+                    array_merge(self::CATEGORY_ATTRIBUTE_CODES, self::PRODUCT_ATTRIBUTE_CODES)
+                    as $index => $attributeCode
+                ) {
+                    $attributeCodesBind[':attribute_code_' . $index] = $attributeCode;
+                }
+
+                $select = $connection->select()
+                    ->from(
+                        $this->resourceConnection->getTableName('eav_attribute'),
+                        [
+                            'entity_type_id',
+                            'attribute_code',
+                            'attribute_id',
+                        ]
                     )
-                );
+                    ->where(
+                        'entity_type_id IN (' . implode(', ', array_keys($entityTypesBind)) . ')'
+                    )
+                    ->where(
+                        'attribute_code IN (' . implode(', ', array_keys($attributeCodesBind)) . ')'
+                    );
+
                 $data = $connection->fetchAll(
-                    $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+                    $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+                    array_merge($entityTypesBind, $attributeCodesBind)
                 );
 
                 $productData = [];
@@ -158,32 +161,40 @@ SQL
     ) {
         $connection = $this->resourceConnection->getConnection();
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT
-                    ea.backend_type,
-                    GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
-                FROM {eav_attribute_table} AS ea
-                JOIN {catalog_eav_attribute_table} AS cea
-                    ON cea.attribute_id = ea.attribute_id
-                WHERE ea.entity_type_id = {entity_type_id_product}
-                AND cea.used_in_product_listing = 1
-                AND ea.backend_type <> 'static'
-                {exclude_clause}
-                GROUP BY ea.backend_type
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{eav_attribute_table}' => $this->resourceConnection->getTableName('eav_attribute'),
-                '{catalog_eav_attribute_table}' => $this->resourceConnection->getTableName('catalog_eav_attribute'),
-                '{entity_type_id_product}' => self::ENTITY_TYPE_ID_PRODUCT,
-                '{exclude_clause}' => $excludeAttributeCode ? "AND ea.attribute_code <> '$excludeAttributeCode'" : '',
-            ]
-        );
+        $select = $connection->select()
+            ->from(
+                ['ea' => $this->resourceConnection->getTableName('eav_attribute')],
+                [
+                    'backend_type' => 'ea.backend_type',
+                    'attribute_ids' => new Zend_Db_Expr(
+                        "GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',')"
+                    ),
+                ]
+            )
+            ->join(
+                ['cea' => $this->resourceConnection->getTableName('catalog_eav_attribute')],
+                'cea.attribute_id = ea.attribute_id',
+                []
+            )
+            ->where('ea.entity_type_id = :entity_type_id_product')
+            ->where('cea.used_in_product_listing = :used_in_product_listing')
+            ->where('ea.backend_type <> :static_backend_type')
+            ->group('ea.backend_type');
+
+        $bind = [
+            ':entity_type_id_product' => self::ENTITY_TYPE_ID_PRODUCT,
+            ':used_in_product_listing' => 1,
+            ':static_backend_type' => 'static',
+        ];
+
+        if ($excludeAttributeCode) {
+            $select->where('ea.attribute_code <> :exclude_attribute_code');
+            $bind[':exclude_attribute_code'] = $excludeAttributeCode;
+        }
+
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+            $bind
         );
         $result = [];
         foreach ($data as $row) {
@@ -208,26 +219,23 @@ SQL
     {
         $connection = $this->resourceConnection->getConnection();
 
-        $sql = strtr(
-            // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-            <<<SQL
-                SELECT sg.root_category_id
-                FROM {store_table} AS s
-                JOIN {store_group_table} AS sg
-                    ON sg.group_id = s.group_id
-                WHERE s.store_id = {store_id}
-SQL
-            // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-            ,
-            [
-                '{store_table}' => $this->resourceConnection->getTableName('store'),
-                '{store_group_table}' => $this->resourceConnection->getTableName('store_group'),
-                '{store_id}' => $storeId,
-            ]
-        );
+        $select = $connection->select()
+            ->from(
+                ['s' => $this->resourceConnection->getTableName('store')],
+                []
+            )
+            ->join(
+                ['sg' => $this->resourceConnection->getTableName('store_group')],
+                'sg.group_id = s.group_id',
+                ['root_category_id' => 'sg.root_category_id']
+            )
+            ->where('s.store_id = :store_id');
 
         return (int) $connection->fetchOne(
-            $this->energeticUtil->normalizeEnergeticSql($sql, 'SystemEntitiesProvider')
+            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+            [
+                ':store_id' => (int) $storeId,
+            ]
         );
     }
 }

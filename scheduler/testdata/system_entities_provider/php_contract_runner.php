@@ -21,12 +21,29 @@ registerM2EnergeticContractAutoload($moduleRoot);
 
 $frameworkRoot = findM2EnergeticContractFrameworkRoot($magentoRoot);
 $resourceConnectionPath = $frameworkRoot . '/App/ResourceConnection.php';
+$zendDbExprPath = findSystemEntitiesContractVendorFile(
+    $magentoRoot,
+    [
+        'zend-db/library/Zend/Db/Expr.php',
+        'zendframework1/library/Zend/Db/Expr.php',
+    ]
+);
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
 $utilPath = $moduleRoot . '/src/Model/Util.php';
 $providerPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 
-foreach ([$resourceConnectionPath, $registryMetadataInterfacePath, $registryPath, $utilPath, $providerPath, $fixturePath] as $path) {
+foreach (
+    [
+        $resourceConnectionPath,
+        $zendDbExprPath,
+        $registryMetadataInterfacePath,
+        $registryPath,
+        $utilPath,
+        $providerPath,
+        $fixturePath,
+    ] as $path
+) {
     if (!is_file($path)) {
         fwrite(STDERR, "Required file not found: " . $path . "\n");
         exit(2);
@@ -41,12 +58,37 @@ if (is_file($resetAfterRequestInterfacePath)) {
 }
 
 require_once $resourceConnectionPath;
+require_once $zendDbExprPath;
 require_once $registryMetadataInterfacePath;
 require_once $registryPath;
 require_once $utilPath;
 require_once $providerPath;
 
 $fixture = decodeM2EnergeticContractJsonFile($fixturePath);
+
+/**
+ * @param string $magentoRoot
+ * @param string[] $packageRelativePaths
+ *
+ * @return string
+ */
+function findSystemEntitiesContractVendorFile(string $magentoRoot, array $packageRelativePaths): string
+{
+    $magentoRoot = rtrim($magentoRoot, DIRECTORY_SEPARATOR);
+
+    foreach (['magento', 'mage-os'] as $packageVendor) {
+        foreach ($packageRelativePaths as $packageRelativePath) {
+            $candidate = $magentoRoot . '/vendor/' . $packageVendor . '/' . $packageRelativePath;
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+    }
+
+    throw new RuntimeException(
+        'Required Magento vendor file not found: ' . implode(' or ', $packageRelativePaths)
+    );
+}
 
 final class SystemEntitiesFixtureResourceConnection extends ResourceConnection
 {
@@ -166,13 +208,27 @@ final class SystemEntitiesFixtureConnection
     }
 
     /**
+     * @return SystemEntitiesFixtureSelect
+     */
+    public function select(): SystemEntitiesFixtureSelect
+    {
+        return new SystemEntitiesFixtureSelect();
+    }
+
+    /**
      * @param string $sql
+     * @param array $bind
      *
      * @return array
      */
-    public function fetchAll($sql)
+    public function fetchAll($sql, array $bind = [])
     {
-        if (strpos($sql, 'SELECT entity_type_id, attribute_code, attribute_id') !== false) {
+        if (
+            strpos($sql, 'entity_type_id') !== false
+            && strpos($sql, 'attribute_code') !== false
+            && strpos($sql, 'attribute_id') !== false
+            && strpos($sql, 'GROUP_CONCAT') === false
+        ) {
             $this->assertTableInSQL($sql, 'eav_attribute');
             return $this->fetchKnownAttributeRows();
         }
@@ -180,7 +236,8 @@ final class SystemEntitiesFixtureConnection
         if (strpos($sql, 'GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR') !== false) {
             $this->assertTableInSQL($sql, 'eav_attribute');
             $this->assertTableInSQL($sql, 'catalog_eav_attribute');
-            $excludePrice = strpos($sql, "ea.attribute_code <> 'price'") !== false;
+            $excludePrice = ($bind[':exclude_attribute_code'] ?? null) === 'price'
+                || strpos($sql, "ea.attribute_code <> 'price'") !== false;
             return $this->fetchUsedInProductListingRows($excludePrice);
         }
 
@@ -189,15 +246,22 @@ final class SystemEntitiesFixtureConnection
 
     /**
      * @param string $sql
+     * @param array $bind
      *
      * @return int|null
      */
-    public function fetchOne($sql)
+    public function fetchOne($sql, array $bind = [])
     {
-        if (strpos($sql, 'SELECT sg.root_category_id') !== false) {
+        if (
+            strpos($sql, 'root_category_id') !== false
+            && strpos($sql, 'store_group') !== false
+            && strpos($sql, 'store_id') !== false
+        ) {
             $this->assertTableInSQL($sql, 'store');
             $this->assertTableInSQL($sql, 'store_group');
-            return $this->fetchStoreRootCategoryId();
+            return $this->fetchStoreRootCategoryId(
+                (int) ($bind[':store_id'] ?? $this->fixture['store_id'])
+            );
         }
 
         throw new RuntimeException('Unsupported SQL in PHP contract runner: ' . $sql);
@@ -313,11 +377,13 @@ final class SystemEntitiesFixtureConnection
     }
 
     /**
+     * @param int|null $storeId
+     *
      * @return int|null
      */
-    private function fetchStoreRootCategoryId(): ?int
+    private function fetchStoreRootCategoryId(?int $storeId = null): ?int
     {
-        $storeId = (int) $this->fixture['store_id'];
+        $storeId = $storeId ?? (int) $this->fixture['store_id'];
         $groupId = null;
         foreach ($this->fixture['store'] as $row) {
             if ((int) $row['store_id'] === $storeId) {
@@ -350,6 +416,157 @@ final class SystemEntitiesFixtureConnection
         if (strpos($sql, $expected) === false) {
             throw new RuntimeException(sprintf('Expected SQL to reference table "%s": %s', $expected, $sql));
         }
+    }
+}
+
+final class SystemEntitiesFixtureSelect
+{
+    /**
+     * @var string[]
+     */
+    private $columns = [];
+
+    /**
+     * @var string|null
+     */
+    private $from;
+
+    /**
+     * @var string[]
+     */
+    private $joins = [];
+
+    /**
+     * @var string[]
+     */
+    private $where = [];
+
+    /**
+     * @var string[]
+     */
+    private $groups = [];
+
+    /**
+     * @param string|array $name
+     * @param string|array $columns
+     *
+     * @return self
+     */
+    public function from($name, $columns = '*')
+    {
+        $this->from = $this->tableExpression($name);
+        $this->columns = array_merge($this->columns, $this->columnExpressions($columns));
+
+        return $this;
+    }
+
+    /**
+     * @param string|array $name
+     * @param string $condition
+     * @param string|array $columns
+     *
+     * @return self
+     */
+    public function join($name, $condition, $columns = '*')
+    {
+        $this->joins[] = sprintf(
+            'INNER JOIN %s ON %s',
+            $this->tableExpression($name),
+            $condition
+        );
+        $this->columns = array_merge($this->columns, $this->columnExpressions($columns));
+
+        return $this;
+    }
+
+    /**
+     * @param string $condition
+     *
+     * @return self
+     */
+    public function where($condition)
+    {
+        $this->where[] = $condition;
+
+        return $this;
+    }
+
+    /**
+     * @param string $group
+     *
+     * @return self
+     */
+    public function group($group)
+    {
+        $this->groups[] = $group;
+
+        return $this;
+    }
+
+    /**
+     * @return string
+     */
+    public function __toString()
+    {
+        $sql = sprintf(
+            'SELECT %s FROM %s',
+            $this->columns ? implode(', ', $this->columns) : '*',
+            $this->from
+        );
+        if ($this->joins) {
+            $sql .= ' ' . implode(' ', $this->joins);
+        }
+        if ($this->where) {
+            $sql .= ' WHERE ' . implode(' AND ', $this->where);
+        }
+        if ($this->groups) {
+            $sql .= ' GROUP BY ' . implode(', ', $this->groups);
+        }
+
+        return $sql;
+    }
+
+    /**
+     * @param string|array $name
+     *
+     * @return string
+     */
+    private function tableExpression($name): string
+    {
+        if (is_array($name)) {
+            $alias = key($name);
+            $tableName = current($name);
+
+            return sprintf('%s AS %s', $tableName, $alias);
+        }
+
+        return (string) $name;
+    }
+
+    /**
+     * @param string|array $columns
+     *
+     * @return string[]
+     */
+    private function columnExpressions($columns): array
+    {
+        if ($columns === [] || $columns === null) {
+            return [];
+        }
+        if (!is_array($columns)) {
+            return [(string) $columns];
+        }
+
+        $expressions = [];
+        foreach ($columns as $alias => $column) {
+            if (is_int($alias)) {
+                $expressions[] = (string) $column;
+                continue;
+            }
+            $expressions[] = sprintf('%s AS %s', (string) $column, $alias);
+        }
+
+        return $expressions;
     }
 }
 
