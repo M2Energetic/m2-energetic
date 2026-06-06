@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true"
+         bootstrap="./local_bootstrap.php"
+         backupGlobals="false"
+         failOnWarning="false"
+         failOnRisky="false">
+    <testsuites>
+        <testsuite name="unit">
+            <directory suffix="Test.php">./local/unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true"
+         bootstrap="./local_bootstrap.php"
+         backupGlobals="false"
+         failOnAllIssues="false"
+         failOnDeprecation="false"
+         failOnPhpunitDeprecation="false"
+         failOnPhpunitNotice="false"
+         failOnPhpunitWarning="false"
+         failOnEmptyTestSuite="true"
+         failOnIncomplete="false"
+         failOnNotice="false"
+         failOnRisky="false"
+         failOnSkipped="false"
+         failOnWarning="false"
+         displayDetailsOnAllIssues="true"
+         displayDetailsOnIncompleteTests="true"
+         displayDetailsOnSkippedTests="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         displayDetailsOnPhpunitDeprecations="true"
+         displayDetailsOnPhpunitNotices="true"
+         displayDetailsOnTestsThatTriggerErrors="true"
+         displayDetailsOnTestsThatTriggerNotices="true"
+         displayDetailsOnTestsThatTriggerWarnings="true">
+    <testsuites>
+        <testsuite name="unit">
+            <directory suffix="Test.php">./local/unit</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

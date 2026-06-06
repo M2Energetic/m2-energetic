@@ -2,15 +2,10 @@
 
 declare(strict_types=1);
 
-spl_autoload_register(static function ($class): void {
-    $prefix = 'PCODE\\M2Energetic\\';
-    if (strpos($class, $prefix) !== 0) {
-        return;
-    }
+$autoloadFilePath = 'vendor/autoload.php';
 
-    $relativeClass = substr($class, strlen($prefix));
-    $path = dirname(__DIR__) . '/src/' . str_replace('\\', DIRECTORY_SEPARATOR, $relativeClass) . '.php';
-    if (is_file($path)) {
-        require_once $path;
-    }
-});
+if (file_exists('../../../vendor/autoload.php')) {
+    $autoloadFilePath = '../../../vendor/autoload.php';
+}
+
+require_once($autoloadFilePath);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true"
+         bootstrap="./bootstrap.php"
+         backupGlobals="false"
+         failOnWarning="false"
+         failOnRisky="false">
+
+    <testsuite name="Energetic Unit Tests">
+        <directory suffix="Test.php">../src/Test/Unit</directory>
+    </testsuite>
+
+    <php>
+        <ini name="date.timezone" value="America/Los_Angeles"/>
+    </php>
+</phpunit>

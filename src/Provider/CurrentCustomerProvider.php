@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider;
 
+use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util;
@@ -29,6 +31,11 @@ class CurrentCustomerProvider
     private $resourceConnection;
 
     /**
+     * @var MetadataPool
+     */
+    private $metadataPool;
+
+    /**
      * @var Util
      */
     private $energeticUtil;
@@ -41,12 +48,14 @@ class CurrentCustomerProvider
     public function __construct(
         CustomerSession $customerSession,
         ResourceConnection $resourceConnection,
+        MetadataPool $metadataPool,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         Util $energeticUtil
     ) {
         $this->customerSession = $customerSession;
         $this->resourceConnection = $resourceConnection;
+        $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticUtil = $energeticUtil;
@@ -94,23 +103,14 @@ class CurrentCustomerProvider
         $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
         try {
             $connection = $this->resourceConnection->getConnection();
+            $metadata = $this->metadataPool->getMetadata(CustomerInterface::class);
 
-            $sql = strtr(
-                // phpcs:disable Magento2.SQL.RawQuery.FoundRawSql
-                <<<SQL
-                    SELECT email
-                    FROM {customer_entity_table}
-                    WHERE entity_id = :entity_id
-SQL
-                // phpcs:enable Magento2.SQL.RawQuery.FoundRawSql
-                ,
-                [
-                    '{customer_entity_table}' => $this->resourceConnection->getTableName('customer_entity'),
-                ]
-            );
+            $select = $connection->select()
+                ->from($metadata->getEntityTable(), [CustomerInterface::EMAIL])
+                ->where($metadata->getIdentifierField() . ' = :entity_id');
 
             $email = $connection->fetchOne(
-                $this->energeticUtil->normalizeEnergeticSql($sql, 'CurrentCustomerProvider'),
+                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentCustomerProvider'),
                 [
                     ':entity_id' => $entityId,
                 ]

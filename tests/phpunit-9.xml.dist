@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true"
+         bootstrap="./bootstrap.php"
+         backupGlobals="false"
+         verbose="true"
+         convertDeprecationsToExceptions="false"
+         convertErrorsToExceptions="true"
+         convertNoticesToExceptions="true"
+         convertWarningsToExceptions="true"
+         failOnEmptyTestSuite="true"
+         failOnIncomplete="false"
+         failOnSkipped="false"
+         failOnWarning="false"
+         failOnRisky="false">
+
+    <testsuite name="Energetic Unit Tests">
+        <directory suffix="Test.php">../src/Test/Unit</directory>
+    </testsuite>
+
+    <php>
+        <ini name="date.timezone" value="America/Los_Angeles"/>
+        <ini name="xdebug.max_nesting_level" value="200"/>
+    </php>
+</phpunit>

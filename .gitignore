@@ -2,5 +2,5 @@
 /scheduler/queries.yaml
 /scheduler/trace.out
 /tests/benchmark/targets.txt
-/.phpunit.result.cache
+/tests/.phpunit.result.cache
 *.swp
