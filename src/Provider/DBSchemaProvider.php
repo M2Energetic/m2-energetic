@@ -17,6 +17,16 @@ class DBSchemaProvider
      */
     private $resourceConnection;
 
+    /**
+     * @var array|null
+     */
+    private $tablesColumnsCache = null;
+
+    /**
+     * @var array|null
+     */
+    private $foreignKeysCache = null;
+
     public function __construct(
         ResourceConnection $resourceConnection,
         Registry $energeticRegistry,
@@ -41,20 +51,24 @@ class DBSchemaProvider
      */
     public function getTablesColumns(): array
     {
-        $result = [];
+        if (null === $this->tablesColumnsCache) {
+            $result = [];
 
-        $connection = $this->resourceConnection->getConnection();
+            $connection = $this->resourceConnection->getConnection();
 
-        $tables = $connection->fetchCol('SHOW TABLES');
-        foreach ($tables as $table) {
-            $columns = $connection->fetchCol(
-                'SHOW COLUMNS FROM ' . $connection->quoteIdentifier($table)
-            );
+            $tables = $connection->fetchCol('SHOW TABLES');
+            foreach ($tables as $table) {
+                $columns = $connection->fetchCol(
+                    'SHOW COLUMNS FROM ' . $connection->quoteIdentifier($table)
+                );
 
-            $result[$table] = $columns;
+                $result[$table] = $columns;
+            }
+
+            $this->tablesColumnsCache = $result;
         }
 
-        return $result;
+        return $this->tablesColumnsCache;
     }
 
     /**
@@ -62,44 +76,48 @@ class DBSchemaProvider
      */
     public function getForeignKeys(): array
     {
-        $connection = $this->resourceConnection->getConnection();
+        if (null === $this->foreignKeysCache) {
+            $connection = $this->resourceConnection->getConnection();
 
-        $tables = $connection->fetchCol('SHOW TABLES');
+            $tables = $connection->fetchCol('SHOW TABLES');
 
-        $relations = [];
-        $pattern = '/CONSTRAINT `[^`]+` FOREIGN KEY \(`([^`]+)`\) '
-            . 'REFERENCES `([^`]+)` \(`([^`]+)`\)/';
+            $relations = [];
+            $pattern = '/CONSTRAINT `[^`]+` FOREIGN KEY \(`([^`]+)`\) '
+                . 'REFERENCES `([^`]+)` \(`([^`]+)`\)/';
 
-        foreach ($tables as $table) {
-            $sql = 'SHOW CREATE TABLE ' . $connection->quoteIdentifier($table);
-            $row = $connection->fetchRow($sql);
-            if (!$row) {
-                continue;
-            }
+            foreach ($tables as $table) {
+                $sql = 'SHOW CREATE TABLE ' . $connection->quoteIdentifier($table);
+                $row = $connection->fetchRow($sql);
+                if (!$row) {
+                    continue;
+                }
 
-            $values = array_values($row);
-            $createStmt = $values[1] ?? '';
-            if ($createStmt === '') {
-                continue;
-            }
+                $values = array_values($row);
+                $createStmt = $values[1] ?? '';
+                if ($createStmt === '') {
+                    continue;
+                }
 
-            $matches = [];
-            if (preg_match_all($pattern, $createStmt, $matches, PREG_SET_ORDER)) {
-                foreach ($matches as $match) {
-                    $col = $match[1];
-                    $refTable = $match[2];
-                    $refCol = $match[3];
+                $matches = [];
+                if (preg_match_all($pattern, $createStmt, $matches, PREG_SET_ORDER)) {
+                    foreach ($matches as $match) {
+                        $col = $match[1];
+                        $refTable = $match[2];
+                        $refCol = $match[3];
 
-                    $relations[] = [$table, $col, $refTable, $refCol];
+                        $relations[] = [$table, $col, $refTable, $refCol];
+                    }
                 }
             }
+
+            $result = [];
+            foreach ($relations as [$table, $col, $refTable, $refCol]) {
+                $result["{$table}.{$col}"] = [$refTable, $refCol];
+            }
+
+            $this->foreignKeysCache = $result;
         }
 
-        $result = [];
-        foreach ($relations as [$table, $col, $refTable, $refCol]) {
-            $result["{$table}.{$col}"] = [$refTable, $refCol];
-        }
-
-        return $result;
+        return $this->foreignKeysCache;
     }
 }
