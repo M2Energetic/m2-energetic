@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"strings"
 
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
 type CurrentProductProvider struct {
 	DB                     *sql.DB
 	TablePrefix            string
+	SchemaType             string
 	SystemEntitiesProvider *SystemEntitiesProvider
 
 	cache *CurrentProductData
@@ -35,6 +37,11 @@ type currentProductBaseData struct {
 	AttributeSetID int64
 	ProductType    string
 	SKU            string
+}
+
+type currentProductEntityFields struct {
+	ProductIdentifierField string
+	ProductLinkField       string
 }
 
 func (provider *CurrentProductProvider) Provide(ctx context.Context, storeID int64, productID int64) (CurrentProductData, error) {
@@ -154,6 +161,7 @@ func ApplyCurrentProductOverrides(ctx context.Context, db *sql.DB, systemEntitie
 	provider := &CurrentProductProvider{
 		DB:                     db,
 		TablePrefix:            parsedPayload.TablePrefix,
+		SchemaType:             parsedPayload.SchemaType,
 		SystemEntitiesProvider: systemEntitiesProvider,
 	}
 	currentProductData, err := provider.Provide(ctx, *storeID, *productID)
@@ -175,15 +183,23 @@ func (provider *CurrentProductProvider) getBaseData(ctx context.Context, product
 	if err != nil {
 		return currentProductBaseData{}, err
 	}
+	entityFields := currentProductEntityFieldsForSchemaType(provider.SchemaType)
 
 	var attributeSetID sql.NullInt64
 	var productType sql.NullString
 	var sku sql.NullString
-	err = provider.DB.QueryRowContext(
+	err = schedulerdb.QueryRowContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT attribute_set_id, type_id, sku FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			`
+				SELECT attribute_set_id, type_id, sku
+				FROM %s
+				WHERE %s = ?
+				-- initiator: M2Energetic scheduler
+			`,
 			catalogProductEntityTable,
+			entityFields.ProductIdentifierField,
 		),
 		productID,
 	).Scan(&attributeSetID, &productType, &sku)
@@ -218,10 +234,22 @@ func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.C
 		return nil, err
 	}
 
-	rows, err := provider.DB.QueryContext(
+	rows, err := schedulerdb.QueryContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS eea JOIN %s AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
+			`
+				SELECT
+					ea.backend_type,
+					GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
+				FROM %s AS eea
+				JOIN %s AS ea ON ea.attribute_id = eea.attribute_id
+				WHERE eea.attribute_set_id = ?
+					AND ea.entity_type_id = ?
+					AND ea.backend_type <> 'static'
+				GROUP BY ea.backend_type
+				-- initiator: M2Energetic scheduler
+			`,
 			eavEntityAttributeTable,
 			eavAttributeTable,
 		),
@@ -250,6 +278,10 @@ func (provider *CurrentProductProvider) getAttributesIDsPerBackend(ctx context.C
 }
 
 func (provider *CurrentProductProvider) getFrontendAttributeOptionIDs(ctx context.Context, storeID int64, productID int64, attributeSetID int64) (map[string][]string, error) {
+	catalogProductEntityTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity")
+	if err != nil {
+		return nil, err
+	}
 	eavEntityAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "eav_entity_attribute")
 	if err != nil {
 		return nil, err
@@ -274,17 +306,39 @@ func (provider *CurrentProductProvider) getFrontendAttributeOptionIDs(ctx contex
 	if err != nil {
 		return nil, err
 	}
+	entityFields := currentProductEntityFieldsForSchemaType(provider.SchemaType)
 
-	rows, err := provider.DB.QueryContext(
+	rows, err := schedulerdb.QueryContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT ea.attribute_id, values_by_attribute.value FROM %s AS eea JOIN %s AS ea ON ea.attribute_id = eea.attribute_id JOIN %s AS cea ON cea.attribute_id = ea.attribute_id LEFT JOIN (SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM %s WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND cea.is_visible_on_front = 1 AND ea.frontend_input IN ('select', 'multiselect') ORDER BY ea.attribute_id -- initiator: M2Energetic scheduler",
+			`
+				SELECT
+					ea.attribute_id,
+					values_by_attribute.value
+				FROM %s AS eea
+				JOIN %s AS ea ON ea.attribute_id = eea.attribute_id
+				JOIN %s AS cea ON cea.attribute_id = ea.attribute_id
+				LEFT JOIN (
+					%s
+					UNION ALL
+					%s
+					UNION ALL
+					%s
+				) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id
+				WHERE eea.attribute_set_id = ?
+					AND ea.entity_type_id = ?
+					AND cea.is_visible_on_front = 1
+					AND ea.frontend_input IN ('select', 'multiselect')
+				ORDER BY ea.attribute_id
+				-- initiator: M2Energetic scheduler
+			`,
 			eavEntityAttributeTable,
 			eavAttributeTable,
 			catalogEAVAttributeTable,
-			catalogProductEntityIntTable,
-			catalogProductEntityTextTable,
-			catalogProductEntityVarcharTable,
+			currentProductFrontendAttributeValueSelectSQL(catalogProductEntityIntTable, catalogProductEntityTable, entityFields),
+			currentProductFrontendAttributeValueSelectSQL(catalogProductEntityTextTable, catalogProductEntityTable, entityFields),
+			currentProductFrontendAttributeValueSelectSQL(catalogProductEntityVarcharTable, catalogProductEntityTable, entityFields),
 		),
 		storeID,
 		productID,
@@ -327,6 +381,10 @@ func (provider *CurrentProductProvider) getFrontendAttributeOptionIDs(ctx contex
 }
 
 func (provider *CurrentProductProvider) getConfigurableSwatchOptionIDs(ctx context.Context, storeID int64, productID int64) ([]string, error) {
+	catalogProductEntityTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity")
+	if err != nil {
+		return nil, err
+	}
 	catalogProductSuperAttributeTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_super_attribute")
 	if err != nil {
 		return nil, err
@@ -339,15 +397,51 @@ func (provider *CurrentProductProvider) getConfigurableSwatchOptionIDs(ctx conte
 	if err != nil {
 		return nil, err
 	}
+	entityFields := currentProductEntityFieldsForSchemaType(provider.SchemaType)
 
-	rows, err := provider.DB.QueryContext(
+	rows, err := schedulerdb.QueryContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT COALESCE(store_value.value, default_value.value) AS option_id FROM %s AS super_attribute INNER JOIN %s AS product_link ON product_link.parent_id = super_attribute.product_id LEFT JOIN %s AS default_value ON default_value.entity_id = product_link.product_id AND default_value.attribute_id = super_attribute.attribute_id AND default_value.store_id = 0 LEFT JOIN %s AS store_value ON store_value.entity_id = product_link.product_id AND store_value.attribute_id = super_attribute.attribute_id AND store_value.store_id = ? WHERE super_attribute.product_id = ? AND COALESCE(store_value.value, default_value.value) IS NOT NULL ORDER BY product_link.product_id ASC, super_attribute.position ASC, super_attribute.product_super_attribute_id ASC -- initiator: M2Energetic scheduler",
+			`
+				SELECT COALESCE(store_value.value, default_value.value) AS option_id
+				FROM %s AS super_attribute
+				INNER JOIN %s AS parent_product
+					ON parent_product.%s = super_attribute.product_id
+				INNER JOIN %s AS product_link
+					ON product_link.parent_id = parent_product.%s
+				INNER JOIN %s AS child_product
+					ON child_product.%s = product_link.product_id
+				LEFT JOIN %s AS default_value
+					ON default_value.%s = child_product.%s
+					AND default_value.attribute_id = super_attribute.attribute_id
+					AND default_value.store_id = 0
+				LEFT JOIN %s AS store_value
+					ON store_value.%s = child_product.%s
+					AND store_value.attribute_id = super_attribute.attribute_id
+					AND store_value.store_id = ?
+				WHERE parent_product.%s = ?
+					AND COALESCE(store_value.value, default_value.value) IS NOT NULL
+				ORDER BY
+					product_link.product_id ASC,
+					super_attribute.position ASC,
+					super_attribute.product_super_attribute_id ASC
+				-- initiator: M2Energetic scheduler
+			`,
 			catalogProductSuperAttributeTable,
+			catalogProductEntityTable,
+			entityFields.ProductLinkField,
 			catalogProductSuperLinkTable,
+			entityFields.ProductLinkField,
+			catalogProductEntityTable,
+			entityFields.ProductIdentifierField,
 			catalogProductEntityIntTable,
+			entityFields.ProductLinkField,
+			entityFields.ProductLinkField,
 			catalogProductEntityIntTable,
+			entityFields.ProductLinkField,
+			entityFields.ProductLinkField,
+			entityFields.ProductIdentifierField,
 		),
 		storeID,
 		productID,
@@ -407,13 +501,32 @@ func (provider *CurrentProductProvider) getProductAttributeOptionID(
 	if err != nil {
 		return 0, err
 	}
+	catalogProductEntityTable, err := magento.MagentoTableName(provider.TablePrefix, "catalog_product_entity")
+	if err != nil {
+		return 0, err
+	}
+	entityFields := currentProductEntityFieldsForSchemaType(provider.SchemaType)
 
 	var value sql.NullInt64
-	err = provider.DB.QueryRowContext(
+	err = schedulerdb.QueryRowContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT value FROM %s WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
+			`
+				SELECT product_value.value
+				FROM %s AS product_value
+				JOIN %s AS product_entity
+					ON product_entity.%s = product_value.%s
+				WHERE product_value.store_id = ?
+					AND product_value.attribute_id = ?
+					AND product_entity.%s = ?
+				-- initiator: M2Energetic scheduler
+			`,
 			catalogProductEntityIntTable,
+			catalogProductEntityTable,
+			entityFields.ProductLinkField,
+			entityFields.ProductLinkField,
+			entityFields.ProductIdentifierField,
 		),
 		storeID,
 		attributeID,
@@ -439,10 +552,16 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 	}
 
 	var categoryIDsRaw sql.NullString
-	err = provider.DB.QueryRowContext(
+	err = schedulerdb.QueryRowContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM %s WHERE product_id = ? -- initiator: M2Energetic scheduler",
+			`
+				SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids
+				FROM %s
+				WHERE product_id = ?
+				-- initiator: M2Energetic scheduler
+			`,
 			catalogCategoryProductTable,
 		),
 		productID,
@@ -467,10 +586,16 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 			args = append(args, categoryID)
 		}
 
-		rows, err := provider.DB.QueryContext(
+		rows, err := schedulerdb.QueryContext(
 			ctx,
+			provider.DB,
 			fmt.Sprintf(
-				"SELECT entity_id, path FROM %s WHERE entity_id IN (%s) -- initiator: M2Energetic scheduler",
+				`
+					SELECT entity_id, path
+					FROM %s
+					WHERE entity_id IN (%s)
+					-- initiator: M2Energetic scheduler
+				`,
 				catalogCategoryEntityTable,
 				magento.SqlPlaceholders(len(categoryIDs)),
 			),
@@ -514,6 +639,43 @@ func (provider *CurrentProductProvider) getCategoriesPaths(ctx context.Context, 
 	}
 
 	return resultIDs, resultPaths, nil
+}
+
+func currentProductEntityFieldsForSchemaType(schemaType string) currentProductEntityFields {
+	productLinkField := "entity_id"
+	switch strings.ToLower(strings.TrimSpace(schemaType)) {
+	case SchemaTypeEE, SchemaTypeB2B:
+		productLinkField = "row_id"
+	}
+
+	return currentProductEntityFields{
+		ProductIdentifierField: "entity_id",
+		ProductLinkField:       productLinkField,
+	}
+}
+
+func currentProductFrontendAttributeValueSelectSQL(valueTable, productEntityTable string, entityFields currentProductEntityFields) string {
+	return schedulerdb.OneLineSQL(fmt.Sprintf(
+		`
+			SELECT
+				product_value.attribute_id,
+				COALESCE(
+					MAX(CASE WHEN product_value.store_id = ? THEN product_value.value END),
+					MAX(CASE WHEN product_value.store_id = 0 THEN product_value.value END)
+				) AS value
+			FROM %s AS product_value
+			JOIN %s AS product_entity
+				ON product_entity.%s = product_value.%s
+			WHERE product_entity.%s = ?
+				AND product_value.store_id IN (0, ?)
+			GROUP BY product_value.attribute_id
+		`,
+		valueTable,
+		productEntityTable,
+		entityFields.ProductLinkField,
+		entityFields.ProductLinkField,
+		entityFields.ProductIdentifierField,
+	))
 }
 
 type currentProductCategoryRow struct {

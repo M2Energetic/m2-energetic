@@ -29,6 +29,7 @@ type SessionConnectionConfig struct {
 
 type ParsedPayload struct {
 	ScheduleName             string
+	SchemaType               string
 	FullActionName           string
 	ContextOverrides         map[string]interface{}
 	MySQLConnection          string
@@ -60,6 +61,24 @@ func normalizeScheduleName(name string) string {
 	}
 
 	return trimmed
+}
+
+const (
+	SchemaTypeMagento = "magento"
+	SchemaTypeMageOS  = "mageos"
+	SchemaTypeEE      = "ee"
+	SchemaTypeB2B     = "b2b"
+	SchemaTypeAuto    = "auto"
+)
+
+func NormalizeSchemaType(schemaType string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(schemaType))
+	switch normalized {
+	case SchemaTypeMagento, SchemaTypeMageOS, SchemaTypeEE, SchemaTypeB2B, SchemaTypeAuto:
+		return normalized, nil
+	default:
+		return "", fmt.Errorf("unsupported schema_type %q", schemaType)
+	}
 }
 
 func payloadStringValue(values map[string]interface{}, key, label string, required bool) (string, error) {
@@ -219,6 +238,21 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 		return result, err
 	}
 	delete(raw, "table_prefix")
+
+	// schema_type - required, string
+	schemaTypeRaw, ok := raw["schema_type"]
+	if !ok {
+		return result, fmt.Errorf("schema_type required in payload")
+	}
+	schemaTypeValue, ok := schemaTypeRaw.(string)
+	if !ok {
+		return result, fmt.Errorf("schema_type must be a string")
+	}
+	result.SchemaType, err = NormalizeSchemaType(schemaTypeValue)
+	if err != nil {
+		return result, err
+	}
+	delete(raw, "schema_type")
 
 	// redis_connection - required
 	redisConnectionRaw, ok := raw["redis_connection"]

@@ -105,7 +105,7 @@ namespace {
     use Magento\Framework\EntityManager\MetadataPool;
     use PCODE\M2Energetic\Api\RegistryMetadataInterface;
     use PCODE\M2Energetic\Model\Registry;
-    use PCODE\M2Energetic\Model\Util;
+    use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
     use PCODE\M2Energetic\Provider\ConfigProvider;
     use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
     use PHPUnit\Framework\TestCase;
@@ -128,7 +128,7 @@ namespace {
                 $metadataPool,
                 $registry,
                 $this->createConfigProvider(),
-                new Util()
+                new SqlUtil()
             );
 
             $result = $subject->provide();

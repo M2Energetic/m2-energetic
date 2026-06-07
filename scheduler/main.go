@@ -300,6 +300,13 @@ func main() {
 				defer db.LogMySQLPoolStats(addr.String(), runDB)
 			}
 
+			if err := overrides.ApplySchemaType(runCtx, runDB, &parsedPayload); err != nil {
+				if consts.LogPrint {
+					log.Printf("failed to resolve schema type for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
 			if err := overrides.ApplyCurrentWebsiteOverrides(contextOverrides, &parsedPayload); err != nil {
 				if consts.LogPrint {
 					log.Printf("failed to apply current website override for %s: %v", addr.String(), err)

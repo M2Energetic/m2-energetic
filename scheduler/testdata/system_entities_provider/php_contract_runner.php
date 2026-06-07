@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
 require_once __DIR__ . '/../php_contract_bootstrap.php';
@@ -30,7 +30,7 @@ $zendDbExprPath = findSystemEntitiesContractVendorFile(
 );
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
-$utilPath = $moduleRoot . '/src/Model/Util.php';
+$utilPath = $moduleRoot . '/src/Model/Util/Sql.php';
 $providerPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 
 foreach (
@@ -578,7 +578,7 @@ $resourceConnection = new SystemEntitiesFixtureResourceConnection(
 $registry = new Registry();
 $configProvider = createM2EnergeticContractConfigProvider();
 initializeM2EnergeticContractRegistry($registry);
-$util = new Util();
+$util = new SqlUtil();
 $provider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
 
 echo encodeM2EnergeticContractJson(

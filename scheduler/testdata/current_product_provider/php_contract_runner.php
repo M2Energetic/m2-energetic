@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 
@@ -40,7 +40,7 @@ $zendDbSelectPath = findCurrentProductContractVendorFile(
 );
 $registryMetadataInterfacePath = $moduleRoot . '/src/Api/RegistryMetadataInterface.php';
 $registryPath = $moduleRoot . '/src/Model/Registry.php';
-$utilPath = $moduleRoot . '/src/Model/Util.php';
+$utilPath = $moduleRoot . '/src/Model/Util/Sql.php';
 $systemEntitiesProviderPath = $moduleRoot . '/src/Provider/SystemEntitiesProvider.php';
 $currentProductProviderPath = $moduleRoot . '/src/Provider/CurrentProductProvider.php';
 
@@ -1234,7 +1234,7 @@ $resourceConnection = new CurrentProductFixtureResourceConnection(
 $registry = new Registry();
 $configProvider = createM2EnergeticContractConfigProvider();
 initializeM2EnergeticContractRegistry($registry);
-$util = new Util();
+$util = new SqlUtil();
 $systemEntitiesProvider = new SystemEntitiesProvider($resourceConnection, $registry, $configProvider, $util);
 $metadataPool = new CurrentProductFixtureMetadataPool($resourceConnection);
 $provider = new CurrentProductProvider($resourceConnection, $metadataPool, $registry, $configProvider, $util);

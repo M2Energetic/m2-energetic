@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 	"github.com/elliotchance/phpserialize"
 	"github.com/redis/go-redis/v9"
@@ -381,9 +382,16 @@ func customerDataFromDB(db *sql.DB, customerID int64, tablePrefix string) (dbCus
 
 	var groupID int64
 	var email sql.NullString
-	err = db.QueryRow(
+	err = schedulerdb.QueryRowContext(
+		context.Background(),
+		db,
 		fmt.Sprintf(
-			"SELECT group_id, email FROM %s WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			`
+				SELECT group_id, email
+				FROM %s
+				WHERE entity_id = ?
+				-- initiator: M2Energetic scheduler
+			`,
 			tableName,
 		),
 		customerID,

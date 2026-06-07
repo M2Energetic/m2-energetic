@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/PCODE-pl/M2Energetic/scheduler/consts"
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 	prepipeline "github.com/PCODE-pl/M2Energetic/scheduler/pipeline/pre_pipeline"
@@ -66,7 +67,7 @@ func fetchRows(
 	db *sql.DB,
 	query string,
 ) ([]map[string]interface{}, []string, error) {
-	rows, err := db.QueryContext(ctx, query)
+	rows, err := schedulerdb.QueryContext(ctx, db, query)
 	if err != nil {
 		return nil, nil, err
 	}

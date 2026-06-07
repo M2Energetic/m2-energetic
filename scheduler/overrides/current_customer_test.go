@@ -5,11 +5,13 @@ import (
 	"compress/zlib"
 	"context"
 	"database/sql/driver"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
@@ -50,7 +52,7 @@ func TestParsePHPSessionValuesAllowsTrailingWhitespace(t *testing.T) {
 func TestCurrentCustomerDataFromSessionBytesLoadsCustomerEmailFromDB(t *testing.T) {
 	db, _ := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
-			Query:   "SELECT group_id, email FROM `mage_customer_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			Query:   currentCustomerDBQuery("mage_"),
 			Args:    []driver.Value{int64(123)},
 			Columns: []string{"group_id", "email"},
 			Rows: [][]driver.Value{
@@ -79,6 +81,20 @@ func TestCurrentCustomerDataFromSessionBytesLoadsCustomerEmailFromDB(t *testing.
 	if result.Email == nil || *result.Email != "customer@example.com" {
 		t.Fatalf("unexpected customer email: %v", result.Email)
 	}
+}
+
+func currentCustomerDBQuery(tablePrefix string) string {
+	customerEntityTable := fmt.Sprintf("`%scustomer_entity`", tablePrefix)
+
+	return schedulerdb.OneLineSQL(fmt.Sprintf(
+		`
+			SELECT group_id, email
+			FROM %s
+			WHERE entity_id = ?
+			-- initiator: M2Energetic scheduler
+		`,
+		customerEntityTable,
+	))
 }
 
 func TestCurrentCustomerDataToOverridesIncludesEmail(t *testing.T) {
@@ -169,6 +185,7 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		"cache_hash_algorithm": "xxh3",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"table_prefix": "mage_",
+		"schema_type": "magento",
 		"redis_connection": {
 			"addr": "redis:6379",
 			"password": "cachepass",
@@ -205,6 +222,9 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	if parsedPayload.TablePrefix != "mage_" {
 		t.Fatalf("unexpected table prefix: %q", parsedPayload.TablePrefix)
 	}
+	if parsedPayload.SchemaType != SchemaTypeMagento {
+		t.Fatalf("unexpected schema type: %q", parsedPayload.SchemaType)
+	}
 	if parsedPayload.RedisConnection.Addr != "redis:6379" || parsedPayload.RedisConnection.Password != "cachepass" || parsedPayload.RedisConnection.Database != 0 {
 		t.Fatalf("unexpected redis connection: %+v", parsedPayload.RedisConnection)
 	}
@@ -234,6 +254,9 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	}
 	if _, ok := parsedPayload.ContextOverrides["table_prefix"]; ok {
 		t.Fatal("table_prefix should not remain in overrides")
+	}
+	if _, ok := parsedPayload.ContextOverrides["schema_type"]; ok {
+		t.Fatal("schema_type should not remain in overrides")
 	}
 	if _, ok := parsedPayload.ContextOverrides["current_product_id"]; ok {
 		t.Fatal("current_product_id should not remain in overrides")
@@ -308,6 +331,7 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 		"cache_hash_algorithm": "md5",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"table_prefix": "mage_",
+		"schema_type": "ee",
 		"redis_connection": {
 			"addr": "redis:6379",
 			"database": "0",
@@ -335,6 +359,9 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	}
 	if parsedPayload.CacheHashAlgorithm != helper.CacheHashAlgorithmMD5 {
 		t.Fatalf("unexpected default cache hash algorithm: %q", parsedPayload.CacheHashAlgorithm)
+	}
+	if parsedPayload.SchemaType != SchemaTypeEE {
+		t.Fatalf("unexpected schema type: %q", parsedPayload.SchemaType)
 	}
 	if !parsedPayload.IsTablesBlacklistEnabled {
 		t.Fatal("expected enabled tables blacklist flag")

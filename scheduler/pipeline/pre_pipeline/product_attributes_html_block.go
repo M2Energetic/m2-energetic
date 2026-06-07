@@ -11,15 +11,18 @@ import (
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
+// do not reformat this, it's a template
 const productAttributesHtmlBlockCompositeSqlTemplate = "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
 	" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
 	" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` IN ({{{attribute_ids}}})) AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC -- initiator: M2Energetic scheduler"
 
 var productAttributesHtmlBlockSqlTemplateVariations = map[int]string{
+	// do not reformat this, it's a template
 	1: "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
 		" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
 		" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` = '{{{attribute_id}}}') AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, `value` ASC",
 
+	// do not reformat this, it's a template
 	2: "SELECT `main_table`.*, `tdv`.`value` AS `default_value`, `tsv`.`value` AS `store_default_value`, IF(tsv.value_id > 0, tsv.value, tdv.value) AS `value` FROM `{{{table_prefix}}}eav_attribute_option` AS `main_table`" +
 		" INNER JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tdv` ON tdv.option_id = main_table.option_id" +
 		" LEFT JOIN `{{{table_prefix}}}eav_attribute_option_value` AS `tsv` ON tsv.option_id = main_table.option_id AND tsv.store_id = '{{{store_id}}}' WHERE (`main_table`.`attribute_id` = '{{{attribute_id}}}') AND (`main_table`.`option_id` IN({{{option_ids}}})) AND (tdv.store_id = 0) ORDER BY main_table.sort_order ASC, value ASC",

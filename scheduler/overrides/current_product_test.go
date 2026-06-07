@@ -13,7 +13,7 @@ import (
 func TestCurrentProductProviderProvide(t *testing.T) {
 	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
-			Query:   "SELECT attribute_set_id, type_id, sku FROM `mage_catalog_product_entity` WHERE entity_id = ? -- initiator: M2Energetic scheduler",
+			Query:   currentProductBaseDataQuery("mage_", SchemaTypeMagento),
 			Args:    []driver.Value{int64(1234)},
 			Columns: []string{"attribute_set_id", "type_id", "sku"},
 			Rows: [][]driver.Value{
@@ -21,7 +21,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT GROUP_CONCAT(category_id SEPARATOR ',') AS category_ids FROM `mage_catalog_category_product` WHERE product_id = ? -- initiator: M2Energetic scheduler",
+			Query:   currentProductCategoryIDsQuery("mage_"),
 			Args:    []driver.Value{int64(1234)},
 			Columns: []string{"category_ids"},
 			Rows: [][]driver.Value{
@@ -29,7 +29,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT entity_id, path FROM `mage_catalog_category_entity` WHERE entity_id IN (?, ?) -- initiator: M2Energetic scheduler",
+			Query:   currentProductCategoryRowsQuery("mage_", 2),
 			Args:    []driver.Value{"12", "15"},
 			Columns: []string{"entity_id", "path"},
 			Rows: [][]driver.Value{
@@ -38,7 +38,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
+			Query:   currentProductAttributesIDsPerBackendQuery("mage_"),
 			Args:    []driver.Value{int64(4), int64(SystemEntityTypeIDProduct)},
 			Columns: []string{"backend_type", "attribute_ids"},
 			Rows: [][]driver.Value{
@@ -48,7 +48,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT ea.attribute_id, values_by_attribute.value FROM `mage_eav_entity_attribute` AS eea JOIN `mage_eav_attribute` AS ea ON ea.attribute_id = eea.attribute_id JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id LEFT JOIN (SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_int` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_text` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id UNION ALL SELECT attribute_id, COALESCE(MAX(CASE WHEN store_id = ? THEN value END), MAX(CASE WHEN store_id = 0 THEN value END)) AS value FROM `mage_catalog_product_entity_varchar` WHERE entity_id = ? AND store_id IN (0, ?) GROUP BY attribute_id) AS values_by_attribute ON values_by_attribute.attribute_id = ea.attribute_id WHERE eea.attribute_set_id = ? AND ea.entity_type_id = ? AND cea.is_visible_on_front = 1 AND ea.frontend_input IN ('select', 'multiselect') ORDER BY ea.attribute_id -- initiator: M2Energetic scheduler",
+			Query:   currentProductFrontendAttributeOptionIDsQuery("mage_", SchemaTypeMagento),
 			Args:    []driver.Value{int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(4), int64(SystemEntityTypeIDProduct)},
 			Columns: []string{"attribute_id", "value"},
 			Rows: [][]driver.Value{
@@ -58,7 +58,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT COALESCE(store_value.value, default_value.value) AS option_id FROM `mage_catalog_product_super_attribute` AS super_attribute INNER JOIN `mage_catalog_product_super_link` AS product_link ON product_link.parent_id = super_attribute.product_id LEFT JOIN `mage_catalog_product_entity_int` AS default_value ON default_value.entity_id = product_link.product_id AND default_value.attribute_id = super_attribute.attribute_id AND default_value.store_id = 0 LEFT JOIN `mage_catalog_product_entity_int` AS store_value ON store_value.entity_id = product_link.product_id AND store_value.attribute_id = super_attribute.attribute_id AND store_value.store_id = ? WHERE super_attribute.product_id = ? AND COALESCE(store_value.value, default_value.value) IS NOT NULL ORDER BY product_link.product_id ASC, super_attribute.position ASC, super_attribute.product_super_attribute_id ASC -- initiator: M2Energetic scheduler",
+			Query:   currentProductConfigurableSwatchOptionIDsQuery("mage_", SchemaTypeMagento),
 			Args:    []driver.Value{int64(1), int64(1234)},
 			Columns: []string{"option_id"},
 			Rows: [][]driver.Value{
@@ -70,7 +70,7 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT value FROM `mage_catalog_product_entity_int` WHERE store_id = ? AND attribute_id = ? AND entity_id = ? -- initiator: M2Energetic scheduler",
+			Query:   currentProductAttributeOptionIDQuery("mage_", SchemaTypeMagento),
 			Args:    []driver.Value{int64(0), int64(83), int64(1234)},
 			Columns: []string{"value"},
 			Rows: [][]driver.Value{
@@ -136,6 +136,84 @@ func TestCurrentProductProviderProvide(t *testing.T) {
 	if !reflect.DeepEqual(cachedResult, expected) {
 		t.Fatalf("unexpected cached current product data:\nexpected: %#v\nactual:   %#v", expected, cachedResult)
 	}
+	state.AssertConsumed(t)
+}
+
+func TestCurrentProductProviderUsesRowIDLinkFieldForEnterpriseSchema(t *testing.T) {
+	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
+		{
+			Query:   currentProductFrontendAttributeOptionIDsQuery("mage_", SchemaTypeEE),
+			Args:    []driver.Value{int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(1), int64(1234), int64(1), int64(4), int64(SystemEntityTypeIDProduct)},
+			Columns: []string{"attribute_id", "value"},
+			Rows: [][]driver.Value{
+				{int64(135), "9"},
+			},
+		},
+		{
+			Query:   currentProductConfigurableSwatchOptionIDsQuery("mage_", SchemaTypeEE),
+			Args:    []driver.Value{int64(1), int64(1234)},
+			Columns: []string{"option_id"},
+			Rows: [][]driver.Value{
+				{"166"},
+			},
+		},
+		{
+			Query:   currentProductAttributeOptionIDQuery("mage_", SchemaTypeEE),
+			Args:    []driver.Value{int64(0), int64(83), int64(1234)},
+			Columns: []string{"value"},
+			Rows: [][]driver.Value{
+				{int64(7)},
+			},
+		},
+	})
+	defer db.Close()
+
+	provider := &CurrentProductProvider{
+		DB:          db,
+		TablePrefix: "mage_",
+		SchemaType:  SchemaTypeEE,
+		SystemEntitiesProvider: &SystemEntitiesProvider{
+			DB:          db,
+			TablePrefix: "mage_",
+			Cache: &SystemEntitiesData{
+				Attributes: SystemEntitiesAttributes{
+					Product: map[string]int64{
+						SystemProductAttributeCodeManufacturer: 83,
+					},
+				},
+			},
+		},
+	}
+
+	attributeOptionIDs, err := provider.getFrontendAttributeOptionIDs(context.Background(), 1, 1234, 4)
+	if err != nil {
+		t.Fatalf("unexpected frontend attribute option ids error: %v", err)
+	}
+	if !reflect.DeepEqual(attributeOptionIDs, map[string][]string{"135": {"9"}}) {
+		t.Fatalf("unexpected frontend attribute option ids: %#v", attributeOptionIDs)
+	}
+
+	swatchOptionIDs, err := provider.getConfigurableSwatchOptionIDs(context.Background(), 1, 1234)
+	if err != nil {
+		t.Fatalf("unexpected configurable swatch option ids error: %v", err)
+	}
+	if !reflect.DeepEqual(swatchOptionIDs, []string{"166"}) {
+		t.Fatalf("unexpected configurable swatch option ids: %#v", swatchOptionIDs)
+	}
+
+	manufacturerOptionID, err := provider.getProductAttributeOptionID(
+		context.Background(),
+		0,
+		SystemProductAttributeCodeManufacturer,
+		1234,
+	)
+	if err != nil {
+		t.Fatalf("unexpected product attribute option id error: %v", err)
+	}
+	if manufacturerOptionID != 7 {
+		t.Fatalf("unexpected manufacturer option id: %d", manufacturerOptionID)
+	}
+
 	state.AssertConsumed(t)
 }
 

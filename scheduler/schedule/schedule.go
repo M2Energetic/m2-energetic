@@ -205,6 +205,12 @@ func scheduleNameFromPath(rootDir string, schedulePath string) (string, error) {
 	if len(parts) == 1 {
 		return strings.TrimSuffix(parts[0], filepath.Ext(parts[0])), nil
 	}
+	if strings.HasPrefix(parts[0], "default_") {
+		if strings.TrimSpace(parts[1]) == "" {
+			return "", fmt.Errorf("failed to determine default schedule schema type from %s", schedulePath)
+		}
+		return parts[0] + "/" + parts[1], nil
+	}
 
 	return parts[0], nil
 }

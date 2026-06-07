@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
@@ -97,10 +98,17 @@ func (provider *SystemEntitiesProvider) Provide(ctx context.Context, storeID int
 		args = append(args, attributeCode)
 	}
 
-	rows, err := provider.DB.QueryContext(
+	rows, err := schedulerdb.QueryContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT entity_type_id, attribute_code, attribute_id FROM %s WHERE entity_type_id IN (?, ?) AND attribute_code IN (%s) -- initiator: M2Energetic scheduler",
+			`
+				SELECT entity_type_id, attribute_code, attribute_id
+				FROM %s
+				WHERE entity_type_id IN (?, ?)
+					AND attribute_code IN (%s)
+				-- initiator: M2Energetic scheduler
+			`,
 			eavAttributeTable,
 			magento.SqlPlaceholders(len(attributeCodes)),
 		),
@@ -179,10 +187,17 @@ func (provider *SystemEntitiesProvider) getStoreRootCategoryID(ctx context.Conte
 	}
 
 	var rootCategoryID sql.NullInt64
-	err = provider.DB.QueryRowContext(
+	err = schedulerdb.QueryRowContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT sg.root_category_id FROM %s AS s JOIN %s AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
+			`
+				SELECT sg.root_category_id
+				FROM %s AS s
+				JOIN %s AS sg ON sg.group_id = s.group_id
+				WHERE s.store_id = ?
+				-- initiator: M2Energetic scheduler
+			`,
 			storeTable,
 			storeGroupTable,
 		),
@@ -226,10 +241,20 @@ func (provider *SystemEntitiesProvider) getUsedInProductListingAttributesIDsPerB
 		args = append(args, excludeAttributeCode)
 	}
 
-	rows, err := provider.DB.QueryContext(
+	rows, err := schedulerdb.QueryContext(
 		ctx,
+		provider.DB,
 		fmt.Sprintf(
-			"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM %s AS ea JOIN %s AS cea ON cea.attribute_id = ea.attribute_id WHERE %s GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
+			`
+				SELECT
+					ea.backend_type,
+					GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
+				FROM %s AS ea
+				JOIN %s AS cea ON cea.attribute_id = ea.attribute_id
+				WHERE %s
+				GROUP BY ea.backend_type
+				-- initiator: M2Energetic scheduler
+			`,
 			eavAttributeTable,
 			catalogEavAttributeTable,
 			magento.SqlAndConditions(whereParts),

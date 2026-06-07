@@ -11,11 +11,14 @@ import (
 	"github.com/PCODE-pl/M2Energetic/scheduler/pipeline/model"
 )
 
+// do not reformat this, it's a template
 const categoriesBreadcrumbHtmlBlockCompositeSqlTemplate = "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ({{{category_ids}}})) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}}))"
 
 var categoryBreadcrumbsHtmlBlockSqlTemplateVariations = map[int]string{
+	// do not reformat this, it's a template
 	1: "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ('{{{category_id}}}')) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}}))",
 
+	// do not reformat this, it's a template
 	2: "SELECT `{{{table_prefix}}}url_rewrite`.* FROM `{{{table_prefix}}}url_rewrite` WHERE (`entity_id` IN ('{{{category_id}}}')) AND (`entity_type` IN ('category')) AND (`store_id` IN ({{{store_id}}})) AND (`redirect_type` IN (0))",
 }
 

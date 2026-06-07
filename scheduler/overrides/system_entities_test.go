@@ -13,7 +13,7 @@ import (
 func TestSystemEntitiesProviderProvide(t *testing.T) {
 	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
-			Query: "SELECT entity_type_id, attribute_code, attribute_id FROM `mage_eav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",
+			Query: systemEntitiesKnownAttributesQuery("mage_", 5),
 			Args: []driver.Value{
 				int64(systemEntityTypeIDCategory),
 				int64(SystemEntityTypeIDProduct),
@@ -33,7 +33,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
+			Query: systemEntitiesUsedInProductListingQuery("mage_", ""),
 			Args:  []driver.Value{int64(SystemEntityTypeIDProduct)},
 			Columns: []string{
 				"backend_type",
@@ -46,7 +46,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query: "SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `mage_eav_attribute` AS ea JOIN `mage_catalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
+			Query: systemEntitiesUsedInProductListingQuery("mage_", systemProductAttributeCodePrice),
 			Args:  []driver.Value{int64(SystemEntityTypeIDProduct), systemProductAttributeCodePrice},
 			Columns: []string{
 				"backend_type",
@@ -57,7 +57,7 @@ func TestSystemEntitiesProviderProvide(t *testing.T) {
 			},
 		},
 		{
-			Query:   "SELECT sg.root_category_id FROM `mage_store` AS s JOIN `mage_store_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
+			Query:   systemEntitiesRootCategoryQuery("mage_"),
 			Args:    []driver.Value{int64(1)},
 			Columns: []string{"root_category_id"},
 			Rows: [][]driver.Value{

@@ -13,7 +13,7 @@ use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PHPUnit\Framework\TestCase;
@@ -69,7 +69,7 @@ final class CurrentCustomerProviderTest extends TestCase
             ->method('getConnection')
             ->willReturn($connection);
 
-        $energeticUtil = $this->createMock(Util::class);
+        $energeticUtil = $this->createMock(SqlUtil::class);
         $energeticUtil->expects($this->once())
             ->method('normalizeEnergeticSql')
             ->with(
@@ -119,7 +119,7 @@ final class CurrentCustomerProviderTest extends TestCase
         $metadataPool->expects($this->never())
             ->method('getMetadata');
 
-        $energeticUtil = $this->createMock(Util::class);
+        $energeticUtil = $this->createMock(SqlUtil::class);
         $energeticUtil->expects($this->never())
             ->method('normalizeEnergeticSql');
 
@@ -148,7 +148,7 @@ final class CurrentCustomerProviderTest extends TestCase
         MetadataPool $metadataPool,
         Registry $registry,
         ConfigProvider $configProvider,
-        Util $energeticUtil
+        SqlUtil $energeticUtil
     ) {
         $objectManager = new ObjectManager($this);
 
@@ -160,7 +160,7 @@ final class CurrentCustomerProviderTest extends TestCase
                 'metadataPool' => $metadataPool,
                 'energeticRegistry' => $registry,
                 'energeticConfigProvider' => $configProvider,
-                'energeticUtil' => $energeticUtil,
+                'energeticSqlUtil' => $energeticUtil,
             ]
         );
     }

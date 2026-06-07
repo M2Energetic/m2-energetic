@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/helper"
+	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
 type SystemEntitiesProviderFixture struct {
@@ -57,45 +59,92 @@ func SystemEntitiesFixtureQueries(fixture SystemEntitiesProviderFixture) []helpe
 
 	return []helper.QuerySequenceTestQuery{
 		{
-			Query: fmt.Sprintf(
-				"SELECT entity_type_id, attribute_code, attribute_id FROM `%seav_attribute` WHERE entity_type_id IN (?, ?) AND attribute_code IN (?, ?, ?, ?, ?) -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-			),
+			Query:   systemEntitiesKnownAttributesQuery(fixture.TablePrefix, len(attributeCodes)),
 			Args:    args,
 			Columns: []string{"entity_type_id", "attribute_code", "attribute_id"},
 			Rows:    systemEntitiesKnownAttributeRows(fixture),
 		},
 		{
-			Query: fmt.Sprintf(
-				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-				fixture.TablePrefix,
-			),
+			Query:   systemEntitiesUsedInProductListingQuery(fixture.TablePrefix, ""),
 			Args:    []driver.Value{int64(SystemEntityTypeIDProduct)},
 			Columns: []string{"backend_type", "attribute_ids"},
 			Rows:    systemEntitiesUsedInProductListingRows(fixture, ""),
 		},
 		{
-			Query: fmt.Sprintf(
-				"SELECT ea.backend_type, GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids FROM `%seav_attribute` AS ea JOIN `%scatalog_eav_attribute` AS cea ON cea.attribute_id = ea.attribute_id WHERE ea.entity_type_id = ? AND cea.used_in_product_listing = 1 AND ea.backend_type <> 'static' AND ea.attribute_code <> ? GROUP BY ea.backend_type -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-				fixture.TablePrefix,
-			),
+			Query:   systemEntitiesUsedInProductListingQuery(fixture.TablePrefix, systemProductAttributeCodePrice),
 			Args:    []driver.Value{int64(SystemEntityTypeIDProduct), systemProductAttributeCodePrice},
 			Columns: []string{"backend_type", "attribute_ids"},
 			Rows:    systemEntitiesUsedInProductListingRows(fixture, systemProductAttributeCodePrice),
 		},
 		{
-			Query: fmt.Sprintf(
-				"SELECT sg.root_category_id FROM `%sstore` AS s JOIN `%sstore_group` AS sg ON sg.group_id = s.group_id WHERE s.store_id = ? -- initiator: M2Energetic scheduler",
-				fixture.TablePrefix,
-				fixture.TablePrefix,
-			),
+			Query:   systemEntitiesRootCategoryQuery(fixture.TablePrefix),
 			Args:    []driver.Value{fixture.StoreID},
 			Columns: []string{"root_category_id"},
 			Rows:    systemEntitiesRootCategoryRows(fixture),
 		},
 	}
+}
+
+func systemEntitiesKnownAttributesQuery(tablePrefix string, attributeCodesCount int) string {
+	eavAttributeTable := fmt.Sprintf("`%seav_attribute`", tablePrefix)
+
+	return schedulerdb.OneLineSQL(fmt.Sprintf(
+		`
+			SELECT entity_type_id, attribute_code, attribute_id
+			FROM %s
+			WHERE entity_type_id IN (?, ?)
+				AND attribute_code IN (%s)
+			-- initiator: M2Energetic scheduler
+		`,
+		eavAttributeTable,
+		magento.SqlPlaceholders(attributeCodesCount),
+	))
+}
+
+func systemEntitiesUsedInProductListingQuery(tablePrefix, excludeAttributeCode string) string {
+	whereParts := []string{
+		"ea.entity_type_id = ?",
+		"cea.used_in_product_listing = 1",
+		"ea.backend_type <> 'static'",
+	}
+	if excludeAttributeCode != "" {
+		whereParts = append(whereParts, "ea.attribute_code <> ?")
+	}
+	eavAttributeTable := fmt.Sprintf("`%seav_attribute`", tablePrefix)
+	catalogEAVAttributeTable := fmt.Sprintf("`%scatalog_eav_attribute`", tablePrefix)
+
+	return schedulerdb.OneLineSQL(fmt.Sprintf(
+		`
+			SELECT
+				ea.backend_type,
+				GROUP_CONCAT(ea.attribute_id ORDER BY ea.attribute_id SEPARATOR ',') AS attribute_ids
+			FROM %s AS ea
+			JOIN %s AS cea ON cea.attribute_id = ea.attribute_id
+			WHERE %s
+			GROUP BY ea.backend_type
+			-- initiator: M2Energetic scheduler
+		`,
+		eavAttributeTable,
+		catalogEAVAttributeTable,
+		magento.SqlAndConditions(whereParts),
+	))
+}
+
+func systemEntitiesRootCategoryQuery(tablePrefix string) string {
+	storeTable := fmt.Sprintf("`%sstore`", tablePrefix)
+	storeGroupTable := fmt.Sprintf("`%sstore_group`", tablePrefix)
+
+	return schedulerdb.OneLineSQL(fmt.Sprintf(
+		`
+			SELECT sg.root_category_id
+			FROM %s AS s
+			JOIN %s AS sg ON sg.group_id = s.group_id
+			WHERE s.store_id = ?
+			-- initiator: M2Energetic scheduler
+		`,
+		storeTable,
+		storeGroupTable,
+	))
 }
 
 func systemEntitiesRootCategoryRows(fixture SystemEntitiesProviderFixture) [][]driver.Value {

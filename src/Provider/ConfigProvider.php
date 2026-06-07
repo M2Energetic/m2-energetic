@@ -49,7 +49,7 @@ class ConfigProvider
     private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
     private const TRIGGER_DEFAULT_PORT = 9444;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
-    private const DEFAULT_SCHEDULE_NAME = 'default_luma';
+    public const DEFAULT_SCHEDULE_NAME = 'default_luma';
     private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
 
     private const URL_REQUESTER_MODES = [
