@@ -86,9 +86,10 @@ class TriggerPlugin
                     $sessionId = $data[UrlRequesterMetadataInterface::HEADER_FIELD_SESSION_ID];
                     $isInternalRefresh = $data[UrlRequesterMetadataInterface::HEADER_FIELD_IS_INTERNAL_REFRESH];
 
+                    $this->setIsCollect($fullActionName);
                     $this->energeticConfigProvider->reconfigureForCollect();
 
-                    $this->setIsCollect($fullActionName);
+                    // $this->setIsCollect($fullActionName); // TODO: remove
                     if ($isInternalRefresh) {
                         $this->energeticRegistry->set(RegistryMetadataInterface::IS_INTERNAL_REFRESH, true);
                     }

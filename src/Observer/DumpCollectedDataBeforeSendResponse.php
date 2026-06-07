@@ -11,7 +11,6 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
@@ -34,19 +33,12 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
      */
     private $energeticConfigProvider;
 
-    /**
-     * @var Util
-     */
-    private $energeticUtil;
-
     public function __construct(
         Registry $energeticRegistry,
-        ConfigProvider $energeticConfigProvider,
-        Util $energeticUtil
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->energeticUtil = $energeticUtil;
     }
 
     /**
@@ -158,7 +150,9 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             4,
         ];
 
-        $yamlDumpHasFlagsParam = $this->energeticUtil->methodHasParameter(
+        // ReflectionUtil is used only during collect
+        // pull it from deferred dependencies
+        $yamlDumpHasFlagsParam = $this->getReflectionUtil()->methodHasParameter(
             Yaml::class,
             'dump',
             'flags'

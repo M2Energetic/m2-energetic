@@ -10,7 +10,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 /**
@@ -36,9 +36,9 @@ class CurrentCustomerProvider
     private $metadataPool;
 
     /**
-     * @var Util
+     * @var SqlUtil
      */
-    private $energeticUtil;
+    private $energeticSqlUtil;
 
     /**
      * @var array|null
@@ -51,14 +51,14 @@ class CurrentCustomerProvider
         MetadataPool $metadataPool,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
-        Util $energeticUtil
+        SqlUtil $energeticSqlUtil
     ) {
         $this->customerSession = $customerSession;
         $this->resourceConnection = $resourceConnection;
         $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->energeticUtil = $energeticUtil;
+        $this->energeticSqlUtil = $energeticSqlUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -110,7 +110,7 @@ class CurrentCustomerProvider
                 ->where($metadata->getIdentifierField() . ' = :entity_id');
 
             $email = $connection->fetchOne(
-                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentCustomerProvider'),
+                $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentCustomerProvider'),
                 [
                     ':entity_id' => $entityId,
                 ]

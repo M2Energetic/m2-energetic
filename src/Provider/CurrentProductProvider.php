@@ -10,7 +10,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use Zend_Db_Expr;
@@ -34,9 +34,9 @@ class CurrentProductProvider
     private $metadataPool;
 
     /**
-     * @var Util
+     * @var SqlUtil
      */
-    private $energeticUtil;
+    private $energeticSqlUtil;
 
     /**
      * @var array|null
@@ -48,13 +48,13 @@ class CurrentProductProvider
         MetadataPool $metadataPool,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
-        Util $energeticUtil
+        SqlUtil $energeticSqlUtil
     ) {
         $this->resourceConnection = $resourceConnection;
         $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->energeticUtil = $energeticUtil;
+        $this->energeticSqlUtil = $energeticSqlUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -132,7 +132,7 @@ class CurrentProductProvider
             ->where($metadata->getIdentifierField() . ' = :entity_id');
 
         $result = $connection->fetchRow(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             [
                 ':entity_id' => (int) $productId,
             ]
@@ -171,7 +171,7 @@ class CurrentProductProvider
             ->group('ea.backend_type');
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             [
                 ':attribute_set_id' => (int) $attributeSetId,
                 ':entity_type_id_product' => self::ENTITY_TYPE_ID_PRODUCT,
@@ -258,7 +258,7 @@ class CurrentProductProvider
             ->order('ea.attribute_id');
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             $bind
         );
 
@@ -396,7 +396,7 @@ class CurrentProductProvider
             );
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             [
                 ':store_id' => (int) $storeId,
                 ':product_id' => (int) $productId,
@@ -454,7 +454,7 @@ class CurrentProductProvider
             ->where(sprintf('product_entity.%s = :entity_id', $metadata->getIdentifierField()));
 
         return (int) $connection->fetchOne(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             [
                 ':store_id' => (int) $storeId,
                 ':attribute_id' => (int) $systemEntities['attributes']['product'][$attributeCode],
@@ -494,7 +494,7 @@ class CurrentProductProvider
             ->where('category_product.product_id = :product_id');
 
         $data = $connection->fetchAssoc(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'CurrentProductProvider'),
             [
                 ':product_id' => (int) $productId,
             ]

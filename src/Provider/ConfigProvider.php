@@ -13,12 +13,14 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Traits\CollectTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 
 class ConfigProvider
 {
     // used in normal flow - not deferrable
 
     use CollectTrait;
+    use DeferredDependenciesTrait;
 
     // mysql
     private const MYSQL_DEFAULT_PORT = 3306;
@@ -493,11 +495,20 @@ class ConfigProvider
      */
     private function getMagentoMetadata()
     {
-        return [
+        $resutl = [
             'name' => $this->productMetadata->getName(),
             'edition' => $this->productMetadata->getEdition(),
             'version' => $this->productMetadata->getVersion(),
         ];
+
+        // ReflectionUtil is used only during collect
+        // pull it from deferred dependencies
+        $reflectionUtil = $this->getReflectionUtil();
+        if ($reflectionUtil->hasMethod($this->productMetadata, 'getDistributionName')) {
+            $resutl['distribution'] = $this->productMetadata->getDistributionName();
+        }
+
+        return $resutl;
     }
 
     /**

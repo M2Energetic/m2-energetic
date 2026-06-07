@@ -16,6 +16,7 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
@@ -82,9 +83,9 @@ class Trigger
     private $isColdRequestProvider;
 
     /**
-     * @var Util
+     * @var SqlUtil
      */
-    private $energeticUtil;
+    private $energeticSqlUtil;
 
     /**
      * @var LoggerInterface
@@ -102,7 +103,7 @@ class Trigger
         SessionIdProvider $sessionIdProvider,
         // TODO: duplicate and use in scheduler, remove from here
         IsColdRequestProvider $isColdRequestProvider,
-        Util $util,
+        SqlUtil $energeticSqlUtil,
         LoggerInterface $logger
     ) {
         $this->request = $request;
@@ -115,7 +116,7 @@ class Trigger
         $this->energeticSessionIdProvider = $sessionIdProvider;
         // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
-        $this->energeticUtil = $util;
+        $this->energeticSqlUtil = $energeticSqlUtil;
         $this->logger = $logger;
     }
 
@@ -304,7 +305,7 @@ class Trigger
                 ->where('request_path = :uri');
 
             $row = $connection->fetchRow(
-                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
+                $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
                 [
                     ':store_id' => $storeId,
                     ':uri' => (isset($uri[0]) && '/' === $uri[0]) ? substr($uri, 1) : $uri,
@@ -343,7 +344,7 @@ class Trigger
                 ->limit(1);
 
             return (bool) $connection->fetchOne(
-                $this->energeticUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
+                $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
                 [
                     ':product_id' => (int) $productId,
                 ]

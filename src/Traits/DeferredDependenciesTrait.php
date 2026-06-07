@@ -11,6 +11,7 @@ use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
 use PCODE\M2Energetic\Model\CollectionIteratorManager;
 use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
+use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
@@ -128,6 +129,11 @@ trait DeferredDependenciesTrait
      * @var CollectionIteratorManager
      */
     private $collectionIteratorManager;
+
+    /**
+     * @var ReflectionUtil
+     */
+    private $reflectionUtil;
 
     /**
      * @return QueryLogger
@@ -388,5 +394,18 @@ trait DeferredDependenciesTrait
         }
 
         return $this->collectionIteratorManager;
+    }
+
+    /**
+     * @return ReflectionUtil
+     */
+    private function getReflectionUtil()
+    {
+        if (null === $this->reflectionUtil) {
+            $this->reflectionUtil = ObjectManager::getInstance()
+                ->get(ReflectionUtil::class);
+        }
+
+        return $this->reflectionUtil;
     }
 }

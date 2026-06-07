@@ -8,7 +8,7 @@ use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util;
+use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use Zend_Db_Expr;
 
 class SystemEntitiesProvider
@@ -36,9 +36,9 @@ class SystemEntitiesProvider
     private $resourceConnection;
 
     /**
-     * @var Util
+     * @var SqlUtil
      */
-    private $energeticUtil;
+    private $energeticSqlUtil;
 
     /**
      * @var array|null
@@ -49,12 +49,12 @@ class SystemEntitiesProvider
         ResourceConnection $resourceConnection,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
-        Util $energeticUtil
+        SqlUtil $energeticSqlUtil
     ) {
         $this->resourceConnection = $resourceConnection;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->energeticUtil = $energeticUtil;
+        $this->energeticSqlUtil = $energeticSqlUtil;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -105,7 +105,7 @@ class SystemEntitiesProvider
                     );
 
                 $data = $connection->fetchAll(
-                    $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+                    $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
                     array_merge($entityTypesBind, $attributeCodesBind)
                 );
 
@@ -193,7 +193,7 @@ class SystemEntitiesProvider
         }
 
         $data = $connection->fetchAll(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
             $bind
         );
         $result = [];
@@ -232,7 +232,7 @@ class SystemEntitiesProvider
             ->where('s.store_id = :store_id');
 
         return (int) $connection->fetchOne(
-            $this->energeticUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
+            $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'SystemEntitiesProvider'),
             [
                 ':store_id' => (int) $storeId,
             ]

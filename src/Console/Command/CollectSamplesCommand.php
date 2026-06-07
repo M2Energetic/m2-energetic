@@ -263,7 +263,7 @@ class CollectSamplesCommand extends Command
         // pull it from deferred dependencies
         $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
 
-        $this->handleVariations(
+        return $this->handleVariations(
             $output,
             $storeId,
             $fullActionName,
@@ -273,8 +273,6 @@ class CollectSamplesCommand extends Command
             $excludeGuestVariation,
             $excludeCustomerVariation
         );
-
-        return 0;
     }
 
     /**
@@ -287,7 +285,7 @@ class CollectSamplesCommand extends Command
      * @param bool $excludeGuestVariation
      * @param bool $excludeCustomerVariation
      *
-     * @return void
+     * @return int
      */
     private function handleVariations(
         $output,
@@ -308,6 +306,7 @@ class CollectSamplesCommand extends Command
             $requestCustomerIds = [null, $customerId];
         }
 
+        $result = 0;
         foreach ($paths as $requestPath) {
             foreach (array_unique($requestCustomerIds) as $requestCustomerId) {
                 foreach ($excludeColdVariation ? [false] : [true, false] as $isColdRequest) {
@@ -353,11 +352,14 @@ EOT
                     $output->writeln('<info>Response length:</info> ' . $htmlLength);
                     if (200 != $status) {
                         $output->writeln('<error>Expected status 200 - sample not collected</error>');
+                        $result = 1;
                     }
                     $output->writeln('');
                 }
             }
         }
+
+        return $result;
     }
 
     /**
