@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Observer;
 
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
+use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Framework\Locale\Resolver as LocaleResolver;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
@@ -36,6 +37,11 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     private $localeResolver;
 
     /**
+     * @var RemoteAddress
+     */
+    private $remoteAddress;
+
+    /**
      * @var Registry
      */
     private $energeticRegistry;
@@ -53,14 +59,16 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
     public function __construct(
         StoreManagerInterface $storeManager,
         LocaleResolver $localeResolver,
+        RemoteAddress $remoteAddress,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         SessionIdProvider $sessionIdProvider
     ) {
-        $this->energeticRegistry = $energeticRegistry;
-        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->storeManager = $storeManager;
         $this->localeResolver = $localeResolver;
+        $this->remoteAddress = $remoteAddress;
+        $this->energeticRegistry = $energeticRegistry;
+        $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSessionIdProvider = $sessionIdProvider;
     }
 
@@ -142,7 +150,10 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
         $requestAttributes = [
             'session_id' => $this->energeticSessionIdProvider->provide(),
             'date' => date('Y-m-d'),
-            'client_ip' => $request->getServerValue('REMOTE_ADDR'),
+
+            // TODO: remove
+            // 'client_ip' => $request->getServerValue('REMOTE_ADDR'),
+            'client_ip' => $this->remoteAddress->getRemoteAddress(),
 
             'website_id' => $websiteId,
             'website_code' => $websiteCode,
