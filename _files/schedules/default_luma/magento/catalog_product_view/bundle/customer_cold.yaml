@@ -4,6 +4,7 @@ system_config:
     edition: Community
     version: 2.4.9
   table_prefix: abc
+  schema_type: magento
   mage_mode: production
   cache_types:
     config: 1
@@ -171,7 +172,7 @@ inputs:
 - name: any.current_customer_group_id
   value: 1
 - name: any.date.current
-  value: '2026-06-05'
+  value: '2026-06-08'
 - name: any.attribute_id.product_status
   value: 97
 - name: any.customer_group_id.0
@@ -204,6 +205,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchRow
 - index: 1
   input_index: 1
@@ -278,6 +280,7 @@ queries:
   - store_label
   - used_for_sort_by
   - used_in_product_listing
+  html_block: null
   result_type: fetchAll
 - index: 2
   input_index: 2
@@ -306,6 +309,7 @@ queries:
   - attribute_group_id
   - sort_order
   - group_sort_order
+  html_block: null
   result_type: fetchAll
 - index: 3
   input_index: 3
@@ -330,6 +334,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchRow
 - index: 4
   input_index: 4
@@ -395,6 +400,7 @@ queries:
   - attribute_id
   - store_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 5
   input_index: 5
@@ -445,6 +451,7 @@ queries:
   - store_title
   - title
   - type
+  html_block: null
   result_type: fetchAll
 - index: 6
   input_index: 6
@@ -496,6 +503,7 @@ queries:
   - video_title_default
   - video_description_default
   - video_metadata_default
+  html_block: null
   result_type: fetchAll
 - index: 7
   input_index: 7
@@ -514,6 +522,7 @@ queries:
   all_columns:
   - category_id
   - position
+  html_block: null
   result_type: fetchAll
 - index: 8
   input_index: 8
@@ -531,6 +540,7 @@ queries:
   - abccatalog_product_website
   all_columns:
   - website_id
+  html_block: null
   result_type: fetchCol
 - index: 9
   input_index: 9
@@ -562,6 +572,7 @@ queries:
   - required
   - title
   - type
+  html_block: null
   result_type: fetchAll
 - index: 10
   input_index: 10
@@ -581,6 +592,7 @@ queries:
   - abcinventory_stock_sales_channel
   all_columns:
   - stock_id
+  html_block: null
   result_type: fetchOne
 - index: 11
   input_index: 11
@@ -599,6 +611,7 @@ queries:
   all_columns:
   - name
   - stock_id
+  html_block: null
   result_type: fetchRow
 - index: 12
   input_index: 12
@@ -618,6 +631,7 @@ queries:
   - code
   - stock_id
   - type
+  html_block: null
   result_type: fetchAll
 - index: 13
   input_index: 13
@@ -668,6 +682,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchAll
 - index: 14
   input_index: 14
@@ -733,6 +748,7 @@ queries:
   - default_value
   - store_value
   - value
+  html_block: null
   result_type: fetchAll
 - index: 15
   input_index: 15
@@ -783,6 +799,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchAll
 - index: 16
   input_index: 16
@@ -853,6 +870,7 @@ queries:
   - default_value
   - store_value
   - value
+  html_block: null
   result_type: fetchAll
 - index: 17
   input_index: 17
@@ -903,6 +921,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchAll
 - index: 18
   input_index: 18
@@ -968,6 +987,7 @@ queries:
   - default_value
   - store_value
   - value
+  html_block: null
   result_type: fetchAll
 - index: 19
   input_index: 19
@@ -1018,6 +1038,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchAll
 - index: 20
   input_index: 20
@@ -1088,6 +1109,7 @@ queries:
   - default_value
   - store_value
   - value
+  html_block: null
   result_type: fetchAll
 - index: 21
   input_index: 21
@@ -1115,6 +1137,7 @@ queries:
   - price_qty
   - percentage_value
   - product_id
+  html_block: null
   result_type: fetchAll
 - index: 22
   input_index: 22
@@ -1159,6 +1182,7 @@ queries:
   - use_config_notify_stock_qty
   - use_config_qty_increments
   - website_id
+  html_block: null
   result_type: fetchAll
 - index: 23
   input_index: 23
@@ -1177,6 +1201,7 @@ queries:
   all_columns:
   - category_id
   - position
+  html_block: null
   result_type: fetchAll
 - index: 24
   input_index: 24
@@ -1198,6 +1223,7 @@ queries:
   all_columns:
   - sku
   - entity_id
+  html_block: null
   result_type: fetchAll
 - index: 25
   input_index: 25
@@ -1221,6 +1247,7 @@ queries:
   - sku
   - quantity
   - is_salable
+  html_block: null
   result_type: fetchAll
 - index: 26
   input_index: 27
@@ -1238,6 +1265,7 @@ queries:
   - abccatalog_product_website
   all_columns:
   - website_id
+  html_block: null
   result_type: fetchCol
 - index: 27
   input_index: 30
@@ -1272,6 +1300,7 @@ queries:
   all_columns:
   - xml
   - handle
+  html_block: null
   result_type: fetchAll
 - index: 28
   input_index: 31
@@ -1301,6 +1330,7 @@ queries:
   - abcreview_store
   all_columns:
   - COUNT(*)
+  html_block: null
   result_type: fetchOne
 - index: 29
   input_index: 32
@@ -4950,6 +4980,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 101
   input_index: 105
@@ -4971,6 +5002,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 102
   input_index: 106
@@ -4992,6 +5024,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 103
   input_index: 107
@@ -5013,6 +5046,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 104
   input_index: 108
@@ -5034,6 +5068,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 105
   input_index: 109
@@ -5055,6 +5090,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 106
   input_index: 110
@@ -5076,6 +5112,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 107
   input_index: 111
@@ -5097,6 +5134,7 @@ queries:
   - abccatalog_product_super_link
   all_columns:
   - entity_id
+  html_block: null
   result_type: fetchCol
 - index: 108
   input_index: 112
@@ -5158,6 +5196,7 @@ queries:
   - abccatalog_product_website
   all_columns:
   - COUNT(DISTINCT e.entity_id)
+  html_block: null
   result_type: fetchOne
 - index: 110
   input_index: 118
@@ -5192,6 +5231,7 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 111
   input_index: 119
@@ -5215,6 +5255,7 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 112
   input_index: 120
@@ -5249,6 +5290,7 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 113
   input_index: 121
@@ -5272,6 +5314,7 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 114
   input_index: 122
@@ -5301,6 +5344,7 @@ queries:
   - abcrating_title
   all_columns:
   - COUNT(*)
+  html_block: null
   result_type: fetchOne
 - index: 115
   input_index: 123
@@ -5335,6 +5379,7 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 116
   input_index: 124
@@ -5358,6 +5403,7 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 117
   input_index: 125
@@ -5810,6 +5856,6 @@ queries_attributes:
   has_product_attributes_html_block: true
   product_attributes_html_block_sql_template_id: 1
   has_categories_breadcrumb_html_block: false
-  categories_breadcrumb_html_block_sql_template_id: ''
+  categories_breadcrumb_html_block_sql_template_id: null
 stats:
   non_limit_constants: 24

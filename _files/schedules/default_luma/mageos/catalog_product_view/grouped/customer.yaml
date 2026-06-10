@@ -3,7 +3,9 @@ system_config:
     name: Magento
     edition: Community
     version: 2.4.9
+    distribution: Mage-OS
   table_prefix: abc
+  schema_type: mageos
   mage_mode: production
   cache_types:
     config: 1
@@ -15,12 +17,13 @@ system_config:
     compiled_config: 1
     eav: 1
     customer_notification: 1
-    config_integration: 1
-    config_integration_api: 1
     graphql_query_resolver_result: 1
     full_page: 0
+    config_integration: 1
+    config_integration_api: 1
     config_webservice: 1
     translate: 1
+    compiled_plugins: 1
 request_attributes:
   uri: /set-of-sprite-yoga-straps.html
   full_action_name: catalog_product_view
@@ -29,7 +32,7 @@ request_attributes:
   is_cold_request: false
 inputs:
 - name: any.entity_id.current_product
-  value: 45
+  value: 52
 - name: store.store_ids.current_and_0
   value:
   - 3
@@ -52,6 +55,7 @@ inputs:
   - '95'
   - '101'
   - '102'
+  - '157'
 - name: any.attributes_ids.current_product_decimal_attributes_ids
   value:
   - '77'
@@ -60,7 +64,7 @@ inputs:
   - '82'
   - '92'
   - '98'
-  - '127'
+  - '128'
 - name: any.attributes_ids.current_product_varchar_attributes_ids
   value:
   - '73'
@@ -81,9 +85,9 @@ inputs:
   - '117'
   - '121'
   - '122'
-  - '124'
-  - '125'
-  - '128'
+  - '129'
+  - '132'
+  - '133'
   - '135'
   - '156'
 - name: any.attributes_ids.current_product_int_attributes_ids
@@ -94,18 +98,22 @@ inputs:
   - '99'
   - '115'
   - '123'
+  - '124'
+  - '125'
   - '126'
-  - '129'
+  - '127'
   - '130'
   - '131'
-  - '132'
-  - '133'
   - '134'
   - '144'
   - '145'
   - '146'
   - '147'
   - '148'
+  - '158'
+  - '162'
+  - '163'
+  - '164'
 - name: any.current_store_id
   value: 3
 - name: any.store_id.0
@@ -121,7 +129,7 @@ inputs:
 - name: any.entity_code.product
   value: product
 - name: any.current_website_id
-  value: 5
+  value: 3
 - name: any.catalog_product_link.link_type_id.up_sell
   value: 4
 - name: any.catalog_product_link.link_type_id.cross_sell
@@ -134,11 +142,11 @@ inputs:
   value:
   - '77'
   - '78'
-  - '127'
+  - '128'
 - name: any.current_customer_group_id
   value: 1
 - name: any.date.current
-  value: '2026-06-05'
+  value: '2026-06-08'
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
 - name: any.entity_type_id.4
@@ -169,6 +177,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchRow
 - index: 1
   input_index: 1
@@ -193,6 +202,7 @@ queries:
   - sku
   - type_id
   - updated_at
+  html_block: null
   result_type: fetchRow
 - index: 2
   input_index: 2
@@ -258,6 +268,7 @@ queries:
   - attribute_id
   - store_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 3
   input_index: 3
@@ -308,6 +319,7 @@ queries:
   - store_title
   - title
   - type
+  html_block: null
   result_type: fetchAll
 - index: 4
   input_index: 4
@@ -359,6 +371,7 @@ queries:
   - video_title_default
   - video_description_default
   - video_metadata_default
+  html_block: null
   result_type: fetchAll
 - index: 5
   input_index: 5
@@ -377,6 +390,7 @@ queries:
   all_columns:
   - category_id
   - position
+  html_block: null
   result_type: fetchAll
 - index: 6
   input_index: 6
@@ -394,6 +408,7 @@ queries:
   - abccatalog_product_website
   all_columns:
   - website_id
+  html_block: null
   result_type: fetchCol
 - index: 7
   input_index: 7
@@ -438,6 +453,7 @@ queries:
   - use_config_notify_stock_qty
   - use_config_qty_increments
   - website_id
+  html_block: null
   result_type: fetchAll
 - index: 8
   input_index: 8
@@ -456,6 +472,7 @@ queries:
   all_columns:
   - category_id
   - position
+  html_block: null
   result_type: fetchAll
 - index: 9
   input_index: 9
@@ -477,6 +494,7 @@ queries:
   all_columns:
   - sku
   - entity_id
+  html_block: null
   result_type: fetchAll
 - index: 10
   input_index: 10
@@ -496,6 +514,7 @@ queries:
   - abcinventory_stock_sales_channel
   all_columns:
   - stock_id
+  html_block: null
   result_type: fetchOne
 - index: 11
   input_index: 11
@@ -514,6 +533,7 @@ queries:
   all_columns:
   - name
   - stock_id
+  html_block: null
   result_type: fetchRow
 - index: 12
   input_index: 12
@@ -533,6 +553,7 @@ queries:
   - code
   - stock_id
   - type
+  html_block: null
   result_type: fetchAll
 - index: 13
   input_index: 13
@@ -556,6 +577,7 @@ queries:
   - sku
   - quantity
   - is_salable
+  html_block: null
   result_type: fetchAll
 - index: 14
   input_index: 15
@@ -573,6 +595,7 @@ queries:
   - abccatalog_product_website
   all_columns:
   - website_id
+  html_block: null
   result_type: fetchCol
 - index: 15
   input_index: 18
@@ -602,6 +625,7 @@ queries:
   - abcreview_store
   all_columns:
   - COUNT(*)
+  html_block: null
   result_type: fetchOne
 - index: 16
   input_index: 19
@@ -742,7 +766,7 @@ queries:
   - 18
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:8 index:18 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:10 index:18 column:entity_id])) AND (t_d.attribute_id IN (73, 87, 89)) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:6 index:18 column:entity_id])) AND (t_d.attribute_id IN (79, 80)) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:4 index:18 column:entity_id])) AND (t_d.attribute_id IN (134)) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:8 index:18 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:10 index:18 column:entity_id])) AND (t_d.attribute_id IN (73, 87, 89)) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:6 index:18 column:entity_id])) AND (t_d.attribute_id IN (79, 80)) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.entity_id = t_d.entity_id LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.entity_id = t_d.entity_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:4 index:18 column:entity_id])) AND (t_d.attribute_id IN (130)) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -772,7 +796,7 @@ queries:
     column: entity_id
   constants:
   - is_limit: false
-    value: '134'
+    value: '130'
   - is_limit: false
     value:
     - '79'
@@ -882,7 +906,7 @@ queries:
   html_block: currency
   result_type: fetchAll
 - index: 27
-  input_index: 31
+  input_index: 30
   parent_indexes:
   - 26
   has_children: false
@@ -911,7 +935,7 @@ queries:
   html_block: store.settings.currency
   result_type: fetchAll
 - index: 28
-  input_index: 32
+  input_index: 31
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -942,7 +966,7 @@ queries:
   html_block: product.info.review
   result_type: fetchAll
 - index: 29
-  input_index: 33
+  input_index: 32
   parent_indexes:
   - 18
   has_children: false
@@ -990,7 +1014,7 @@ queries:
   html_block: product.info.grouped
   result_type: fetchAll
 - index: 30
-  input_index: 34
+  input_index: 33
   parent_indexes:
   - 18
   has_children: false
@@ -1038,7 +1062,7 @@ queries:
   html_block: product.info.grouped
   result_type: fetchAll
 - index: 31
-  input_index: 35
+  input_index: 34
   parent_indexes:
   - 18
   has_children: false
@@ -1086,7 +1110,7 @@ queries:
   html_block: product.info.grouped
   result_type: fetchAll
 - index: 32
-  input_index: 36
+  input_index: 35
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1134,7 +1158,7 @@ queries:
   html_block: product.info.grouped.stock-composite
   result_type: fetchAll
 - index: 33
-  input_index: 37
+  input_index: 36
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1159,9 +1183,10 @@ queries:
   - price_qty
   - percentage_value
   - product_id
+  html_block: null
   result_type: fetchAll
 - index: 34
-  input_index: 42
+  input_index: 44
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1193,9 +1218,10 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 35
-  input_index: 43
+  input_index: 45
   parent_indexes:
   - 34
   has_children: false
@@ -1216,9 +1242,10 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 36
-  input_index: 44
+  input_index: 46
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1250,9 +1277,10 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 37
-  input_index: 45
+  input_index: 47
   parent_indexes:
   - 34
   has_children: false
@@ -1273,9 +1301,10 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 38
-  input_index: 46
+  input_index: 48
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1302,9 +1331,10 @@ queries:
   - abcrating_title
   all_columns:
   - COUNT(*)
+  html_block: null
   result_type: fetchOne
 - index: 39
-  input_index: 47
+  input_index: 49
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1336,9 +1366,10 @@ queries:
   - position
   - rating_code
   - rating_id
+  html_block: null
   result_type: fetchAll
 - index: 40
-  input_index: 48
+  input_index: 50
   parent_indexes:
   - 34
   has_children: false
@@ -1359,9 +1390,10 @@ queries:
   - position
   - rating_id
   - value
+  html_block: null
   result_type: fetchAll
 - index: 41
-  input_index: 49
+  input_index: 51
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1394,7 +1426,7 @@ queries:
   html_block: product_viewed_counter
   result_type: fetchRow
 - index: 42
-  input_index: 50
+  input_index: 52
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1433,7 +1465,7 @@ queries:
   html_block: product_viewed_counter
   result_type: fetchRow
 - index: 43
-  input_index: 51
+  input_index: 53
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1454,7 +1486,7 @@ queries:
   html_block: product_viewed_counter
   result_type: fetchOne
 - index: 44
-  input_index: 52
+  input_index: 54
   parent_indexes:
   - 42
   has_children: false
@@ -1502,7 +1534,7 @@ queries:
   html_block: product_viewed_counter
   result_type: fetchRow
 - index: 45
-  input_index: 53
+  input_index: 55
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1533,7 +1565,7 @@ queries:
   html_block: product_viewed_counter
   result_type: fetchAll
 - index: 46
-  input_index: 54
+  input_index: 56
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1553,7 +1585,7 @@ queries:
   html_block: catalog.product.related
   result_type: fetchAll
 - index: 47
-  input_index: 56
+  input_index: 58
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1587,7 +1619,7 @@ queries:
   html_block: catalog.product.related
   result_type: fetchAll
 - index: 48
-  input_index: 58
+  input_index: 60
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1607,7 +1639,7 @@ queries:
   html_block: product.info.upsell
   result_type: fetchAll
 - index: 49
-  input_index: 60
+  input_index: 62
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1641,7 +1673,7 @@ queries:
   html_block: product.info.upsell
   result_type: fetchAll
 - index: 50
-  input_index: 61
+  input_index: 63
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1665,10 +1697,10 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: w7QdRB8CJoYqvmuRIoEXW853tPZfOa8o
+  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
   result_type: fetchCol
 - index: 51
-  input_index: 62
+  input_index: 64
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1689,10 +1721,10 @@ queries:
   - is_active
   - title
   - update_time
-  html_block: w7QdRB8CJoYqvmuRIoEXW853tPZfOa8o
+  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
   result_type: fetchRow
 - index: 52
-  input_index: 63
+  input_index: 65
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1711,7 +1743,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: w7QdRB8CJoYqvmuRIoEXW853tPZfOa8o
+  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
   result_type: fetchCol
 queries_periods_templates:
 - period: 2
@@ -1723,6 +1755,6 @@ queries_attributes:
   has_product_attributes_html_block: true
   product_attributes_html_block_sql_template_id: 1
   has_categories_breadcrumb_html_block: false
-  categories_breadcrumb_html_block_sql_template_id: ''
+  categories_breadcrumb_html_block_sql_template_id: null
 stats:
   non_limit_constants: 7
