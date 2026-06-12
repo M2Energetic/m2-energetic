@@ -2116,16 +2116,16 @@ queries_attributes:
   categories_breadcrumb_html_block_sql_template_id: null
 stats:
   non_limit_constants: 16
-  processing_time: 38.277
+  processing_time: 35.449
   value_index_filter_candidate_checks_per_mille: 615
-  value_index_filter_candidate_query_checks: 41884
+  value_index_filter_candidate_query_checks: 10471
   value_index_filter_enabled: 1
-  value_index_filter_fallback_queries: 40
-  value_index_filter_filtered_queries: 204
-  value_index_filter_no_filterable_item_queries: 496
-  value_index_filter_previous_query_checks: 68080
+  value_index_filter_fallback_queries: 10
+  value_index_filter_filtered_queries: 51
+  value_index_filter_no_filterable_item_queries: 124
+  value_index_filter_previous_query_checks: 17020
   value_index_filter_pruned_checks_per_mille: 384
-  value_index_filter_pruned_query_checks: 26196
+  value_index_filter_pruned_query_checks: 6549
   value_index_shadow_actual_query_matches: 2047
   value_index_shadow_candidate_checks_per_mille: 95
   value_index_shadow_candidate_query_checks: 2856
