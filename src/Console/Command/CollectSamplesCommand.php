@@ -34,6 +34,7 @@ class CollectSamplesCommand extends Command
     private const COMMAND_NAME = 'energetic:collect-samples';
     private const ARGUMENT_FULL_ACTION_NAME = 'full_action_name';
     private const OPTION_STORE_ID = 'store-id';
+    private const OPTION_HYVA_STORE_ID = 'hyva-store-id';
     private const OPTION_PATH = 'path';
     private const OPTION_CUSTOMER_ID = 'customer-id';
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
@@ -118,6 +119,12 @@ class CollectSamplesCommand extends Command
             1
         );
         $this->addOption(
+            self::OPTION_HYVA_STORE_ID,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Optional Hyva store ID. When provided, collect the same variations for this store into samples/hyva.'
+        );
+        $this->addOption(
             self::OPTION_PATH,
             null,
             InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
@@ -176,6 +183,10 @@ class CollectSamplesCommand extends Command
         }
 
         $storeId = (int) $input->getOption(self::OPTION_STORE_ID);
+        $hyvaStoreId = $input->getOption(self::OPTION_HYVA_STORE_ID);
+        if (null !== $hyvaStoreId) {
+            $hyvaStoreId = (int) $hyvaStoreId;
+        }
         $paths = $input->getOption(self::OPTION_PATH);
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
         if (null !== $customerId) {
@@ -240,6 +251,12 @@ class CollectSamplesCommand extends Command
         if (null !== $customerId && !$this->validateCustomerForStore($customerId, $storeId, $output)) {
             return 1;
         }
+        if (null !== $customerId
+            && null !== $hyvaStoreId
+            && !$this->validateCustomerForStore($customerId, $hyvaStoreId, $output)
+        ) {
+            return 1;
+        }
 
         if ($auto) {
             $paths = $this->getAutoPaths($storeId, $productType, $output);
@@ -256,14 +273,21 @@ class CollectSamplesCommand extends Command
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $fullActionName
         );
+        $hyvaOutputDirectory = sprintf(
+            '%s/hyva/%s',
+            CollectMetadataInterface::OUTPUT_DIRECTORY,
+            $fullActionName
+        );
         if ($productType) {
             $outputDirectory .= '/' . $productType;
+            $hyvaOutputDirectory .= '/' . $productType;
         }
         // Filesystem is used only during logging or collect
         // pull it from deferred dependencies
         $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
+        $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
 
-        return $this->handleVariations(
+        $result = $this->handleVariations(
             $output,
             $storeId,
             $fullActionName,
@@ -273,6 +297,24 @@ class CollectSamplesCommand extends Command
             $excludeGuestVariation,
             $excludeCustomerVariation
         );
+
+        if (null !== $hyvaStoreId) {
+            $hyvaResult = $this->handleVariations(
+                $output,
+                $hyvaStoreId,
+                $fullActionName,
+                $paths,
+                $customerId,
+                $excludeColdVariation,
+                $excludeGuestVariation,
+                $excludeCustomerVariation
+            );
+            if (0 !== $hyvaResult) {
+                $result = $hyvaResult;
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -460,6 +502,8 @@ EOT
      */
     private function getAutoPaths($storeId, $productType, OutputInterface $output)
     {
+        // TODO: when --hyva-store-id is used with --auto, consider selecting paths per store,
+        // because URL rewrites, visibility, reviews and theme-specific blocks may differ.
         $result = [];
         $productTypes = $productType
             ? [$productType]

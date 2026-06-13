@@ -117,13 +117,17 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         // pull it from deferred dependencies
         $dbSchemaProvider = $this->getDBSchemaProvider();
 
+        $systemConfig = $this->getSystemConfigProvider()->provide();
+        $systemConfig['magento_metadata']['is_hyva'] = $this
+            ->getIsHyvaProvider()
+            ->provide($requestAttributes['store_id']);
         $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
 
         $yamlDumpArgs = [
             [
                 // SystemConfigProvider is used only during collect
                 // pull it from deferred dependencies
-                'system_config' => $this->getSystemConfigProvider()->provide(),
+                'system_config' => $systemConfig,
 
                 'request_attributes' => $requestAttributes,
 
@@ -182,9 +186,15 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             $fileNameSuffix = '_cold';
         }
 
+        $hyvaDirectory = '';
+        if ($this->getIsHyvaProvider()->provide($requestAttributes['store_id'])) {
+            $hyvaDirectory = 'hyva/';
+        }
+
         return sprintf(
-            '%s/%s/%s/%s%s.yaml',
+            '%s/%s%s/%s/%s%s.yaml',
             CollectMetadataInterface::OUTPUT_DIRECTORY,
+            $hyvaDirectory,
             $collectFullActionName,
             $requestAttributes['current_product']['product_type'],
             $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',

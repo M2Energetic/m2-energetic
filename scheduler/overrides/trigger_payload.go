@@ -46,6 +46,7 @@ type ParsedPayload struct {
 	ProductType              string
 	IsGuest                  bool
 	IsColdRequest            bool
+	IsHyva                   bool
 	IsTablesBlacklistEnabled bool
 }
 
@@ -68,7 +69,7 @@ const (
 	SchemaTypeMageOS  = "mageos"
 	SchemaTypeEE      = "ee"
 	SchemaTypeB2B     = "b2b"
-	SchemaTypeAuto    = "auto"
+	SchemaTypeAuto    = "__auto__"
 )
 
 func NormalizeSchemaType(schemaType string) (string, error) {

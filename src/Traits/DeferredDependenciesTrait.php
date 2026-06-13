@@ -18,6 +18,7 @@ use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\DBSchemaProvider;
 use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
+use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
@@ -79,6 +80,11 @@ trait DeferredDependenciesTrait
      * @var IsHtmlProvider
      */
     private $isHtmlProvider;
+
+    /**
+     * @var IsHyvaProvider
+     */
+    private $isHyvaProvider;
 
     /**
      * @var DBSchemaProvider
@@ -264,6 +270,19 @@ trait DeferredDependenciesTrait
         }
 
         return $this->isHtmlProvider;
+    }
+
+    /**
+     * @return IsHyvaProvider
+     */
+    private function getIsHyvaProvider()
+    {
+        if (null === $this->isHyvaProvider) {
+            $this->isHyvaProvider = ObjectManager::getInstance()
+                ->get(IsHyvaProvider::class);
+        }
+
+        return $this->isHyvaProvider;
     }
 
     /**

@@ -40,7 +40,7 @@ class Trigger
     private const SCHEMA_TYPE_MAGEOS = 'mageos';
     private const SCHEMA_TYPE_EE = 'ee';
     private const SCHEMA_TYPE_B2B = 'b2b';
-    private const SCHEMA_TYPE_AUTO = 'auto';
+    private const SCHEMA_TYPE_AUTO = '__auto__';
 
     /**
      * @var RequestInterface

@@ -32,7 +32,7 @@ func ApplySchemaType(ctx context.Context, db *sql.DB, parsedPayload *ParsedPaylo
 
 	if parsedPayload.SchemaType == SchemaTypeAuto {
 		if !strings.HasPrefix(parsedPayload.ScheduleName, defaultScheduleNamePrefix) {
-			return fmt.Errorf("schema_type auto is supported only for default schedules")
+			return fmt.Errorf("schema_type __auto__ is supported only for default schedules")
 		}
 
 		schemaType, err := ResolveSchemaType(ctx, db, parsedPayload.TablePrefix)

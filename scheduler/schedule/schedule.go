@@ -37,6 +37,7 @@ type ScheduleKey struct {
 	ProductType    string
 	IsGuest        bool
 	IsColdRequest  bool
+	IsHyva         bool
 }
 
 func (key ScheduleKey) String() string {
@@ -49,12 +50,13 @@ func (key ScheduleKey) String() string {
 		cacheStatus = "cold"
 	}
 	return fmt.Sprintf(
-		"%s/%s/%s/%s/%s",
+		"%s/%s/%s/%s/%s/%s",
 		key.ScheduleName,
 		key.FullActionName,
 		key.ProductType,
 		userType,
 		cacheStatus,
+		map[bool]string{true: "hyva", false: "luma"}[key.IsHyva],
 	)
 }
 
@@ -135,6 +137,11 @@ func LoadScheduleKey(rootDir string, schedulePath string) (ScheduleKey, error) {
 	}
 
 	var metadata struct {
+		SystemConfig struct {
+			MagentoMetadata struct {
+				IsHyva *bool `yaml:"is_hyva"`
+			} `yaml:"magento_metadata"`
+		} `yaml:"system_config"`
 		RequestAttributes struct {
 			FullActionName string `yaml:"full_action_name"`
 			ProductType    string `yaml:"product_type"`
@@ -160,6 +167,9 @@ func LoadScheduleKey(rootDir string, schedulePath string) (ScheduleKey, error) {
 	if metadata.RequestAttributes.IsColdRequest == nil {
 		return ScheduleKey{}, fmt.Errorf("schedule %s missing request_attributes.is_cold_request", schedulePath)
 	}
+	if metadata.SystemConfig.MagentoMetadata.IsHyva == nil {
+		return ScheduleKey{}, fmt.Errorf("schedule %s missing system_config.magento_metadata.is_hyva", schedulePath)
+	}
 
 	return ScheduleKey{
 		ScheduleName:   scheduleName,
@@ -167,6 +177,7 @@ func LoadScheduleKey(rootDir string, schedulePath string) (ScheduleKey, error) {
 		ProductType:    productType,
 		IsGuest:        *metadata.RequestAttributes.IsGuest,
 		IsColdRequest:  *metadata.RequestAttributes.IsColdRequest,
+		IsHyva:         *metadata.SystemConfig.MagentoMetadata.IsHyva,
 	}, nil
 }
 

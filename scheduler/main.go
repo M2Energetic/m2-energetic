@@ -321,6 +321,13 @@ func main() {
 				return
 			}
 
+			if err := overrides.ApplyHyvaThemeOverrides(runCtx, runDB, &parsedPayload); err != nil {
+				if consts.LogPrint {
+					log.Printf("failed to resolve Hyva theme for %s: %v", addr.String(), err)
+				}
+				return
+			}
+
 			systemEntitiesProvider := &overrides.SystemEntitiesProvider{
 				DB:          runDB,
 				TablePrefix: parsedPayload.TablePrefix,
@@ -353,6 +360,7 @@ func main() {
 				ProductType:    parsedPayload.ProductType,
 				IsGuest:        parsedPayload.IsGuest,
 				IsColdRequest:  parsedPayload.IsColdRequest,
+				IsHyva:         parsedPayload.IsHyva,
 			}
 
 			scheduleMu.RLock()
