@@ -117,6 +117,8 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         // pull it from deferred dependencies
         $dbSchemaProvider = $this->getDBSchemaProvider();
 
+        // SystemConfigProvider is used only during collect
+        // pull it from deferred dependencies
         $systemConfig = $this->getSystemConfigProvider()->provide();
         $systemConfig['magento_metadata']['is_hyva'] = $this
             ->getIsHyvaProvider()
@@ -125,8 +127,6 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
 
         $yamlDumpArgs = [
             [
-                // SystemConfigProvider is used only during collect
-                // pull it from deferred dependencies
                 'system_config' => $systemConfig,
 
                 'request_attributes' => $requestAttributes,

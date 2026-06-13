@@ -12,6 +12,11 @@
         <plugin name="PCODE_M2Energetic::stable_lowest_price_options_sort" type="PCODE\M2Energetic\Plugin\StableLowestPriceOptionsSortPlugin" sortOrder="1000"/>
     </type>
 
+    <!-- only for EE -->
+    <type name="Magento\TargetRule\Block\Product\AbstractProduct">
+        <plugin name="PCODE_M2Energetic::deterministic_target_rule_rotation" type="PCODE\M2Energetic\Plugin\DeterministicTargetRuleRotationPlugin"/>
+    </type>
+
     <type name="Magento\Framework\Data\Collection">
         <plugin name="PCODE_M2Energetic::collection_iterator" type="PCODE\M2Energetic\Plugin\CollectionIteratorPlugin"/>
     </type>
