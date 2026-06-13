@@ -49,7 +49,7 @@ class ConfigProvider
     private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
     private const TRIGGER_DEFAULT_PORT = 9444;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
-    public const DEFAULT_SCHEDULE_NAME = 'default_luma';
+    public const DEFAULT_SCHEDULE_TYPE = 'default';
     private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
 
     private const URL_REQUESTER_MODES = [
@@ -131,7 +131,7 @@ class ConfigProvider
                     ConfigMetadataInterface::CONNECTIONS_CONFIG => $this->getConnectionsConfig(),
                     ConfigMetadataInterface::PHP_SESSION_CONFIG => $this->getPhpSessionConfig(),
                     ConfigMetadataInterface::CACHE_ID_PREFIX => $this->getCacheIdPrefix(),
-                    ConfigMetadataInterface::SCHEDULE_NAME => $this->getScheduleName(),
+                    ConfigMetadataInterface::SCHEDULE_TYPE => $this->getScheduleType(),
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
                     ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
@@ -293,11 +293,11 @@ class ConfigProvider
     /**
      * @return string
      */
-    private function getScheduleName()
+    private function getScheduleType()
     {
         return $this->getFromDeploymentData(
-            'energetic/schedule_name',
-            self::DEFAULT_SCHEDULE_NAME
+            'energetic/schedule_type',
+            self::DEFAULT_SCHEDULE_TYPE
         );
     }
 

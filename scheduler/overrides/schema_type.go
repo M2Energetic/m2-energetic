@@ -1,56 +1,53 @@
 package overrides
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"sync"
 
 	schedulerdb "github.com/PCODE-pl/M2Energetic/scheduler/db"
 	"github.com/PCODE-pl/M2Energetic/scheduler/magento"
 )
 
-const defaultScheduleNamePrefix = "default_"
+const defaultLumaScheduleName = "default_luma"
 
-var composerSchemaTypeProvider = composerSchemaType
+var mageOSSchemaTypeProvider = mageOSSchemaType
 
 var (
-	composerSchemaTypeOnce   sync.Once
-	cachedComposerSchemaType string
-	hasComposerSchemaType    bool
+	mageOSSchemaTypeOnce   sync.Once
+	cachedMageOSSchemaType string
+	hasMageOSSchemaType    bool
 )
+
+var mageOSDistributionNamePattern = regexp.MustCompile(`const\s+DISTRIBUTION_NAME\s*=\s*['"]Mage-OS['"]`)
 
 func ApplySchemaType(ctx context.Context, db *sql.DB, parsedPayload *ParsedPayload) error {
 	if parsedPayload == nil {
 		return fmt.Errorf("parsed payload is required")
 	}
 
-	if parsedPayload.SchemaType == SchemaTypeAuto {
-		if !strings.HasPrefix(parsedPayload.ScheduleName, defaultScheduleNamePrefix) {
-			return fmt.Errorf("schema_type __auto__ is supported only for default schedules")
-		}
-
-		schemaType, err := ResolveSchemaType(ctx, db, parsedPayload.TablePrefix)
-		if err != nil {
-			return err
-		}
-		parsedPayload.SchemaType = schemaType
+	schemaType, err := ResolveSchemaType(ctx, db, parsedPayload.TablePrefix)
+	if err != nil {
+		return err
 	}
+	parsedPayload.SchemaType = schemaType
 
-	if strings.HasPrefix(parsedPayload.ScheduleName, defaultScheduleNamePrefix) && !strings.Contains(parsedPayload.ScheduleName, "/") {
-		parsedPayload.ScheduleName += "/" + parsedPayload.SchemaType
+	if parsedPayload.ScheduleType == ScheduleTypeDefault {
+		parsedPayload.ScheduleName = defaultLumaScheduleName + "/" + parsedPayload.SchemaType
+	} else {
+		parsedPayload.ScheduleName = parsedPayload.ScheduleType
 	}
 
 	return nil
 }
 
 func ResolveSchemaType(ctx context.Context, db *sql.DB, tablePrefix string) (string, error) {
-	if schemaType, ok := composerSchemaTypeProvider(); ok {
+	if schemaType, ok := mageOSSchemaTypeProvider(); ok {
 		return schemaType, nil
 	}
 
@@ -77,42 +74,20 @@ func ResolveSchemaType(ctx context.Context, db *sql.DB, tablePrefix string) (str
 	return SchemaTypeMagento, nil
 }
 
-func composerSchemaType() (string, bool) {
-	composerSchemaTypeOnce.Do(func() {
-		raw, err := os.ReadFile(filepath.Join(magento.FindMagentoRoot(), "vendor", "composer", "installed.php"))
+func mageOSSchemaType() (string, bool) {
+	mageOSSchemaTypeOnce.Do(func() {
+		raw, err := os.ReadFile(filepath.Join(magento.FindMagentoRoot(), "vendor", "mage-os", "framework", "App", "ProductMetadata.php"))
 		if err != nil {
 			return
 		}
 
-		cachedComposerSchemaType, hasComposerSchemaType = schemaTypeFromComposerInstalled(raw)
+		if mageOSDistributionNamePattern.Match(raw) {
+			cachedMageOSSchemaType = SchemaTypeMageOS
+			hasMageOSSchemaType = true
+		}
 	})
 
-	return cachedComposerSchemaType, hasComposerSchemaType
-}
-
-func schemaTypeFromComposerInstalled(composerInstalled []byte) (string, bool) {
-	if composerInstalledContainsPackage(composerInstalled, "mage-os/product-community-edition") {
-		return SchemaTypeMageOS, true
-	}
-	if composerInstalledContainsPackage(composerInstalled, "magento/extension-b2b") ||
-		composerInstalledContainsPackage(composerInstalled, "magento/module-company") ||
-		composerInstalledContainsPackage(composerInstalled, "magento/module-shared-catalog") ||
-		composerInstalledContainsPackage(composerInstalled, "magento/module-negotiable-quote") {
-		return SchemaTypeB2B, true
-	}
-	if composerInstalledContainsPackage(composerInstalled, "magento/product-enterprise-edition") {
-		return SchemaTypeEE, true
-	}
-	if composerInstalledContainsPackage(composerInstalled, "magento/product-community-edition") {
-		return SchemaTypeMagento, true
-	}
-
-	return "", false
-}
-
-func composerInstalledContainsPackage(composerInstalled []byte, packageName string) bool {
-	return bytes.Contains(composerInstalled, []byte(`'`+packageName+`'`)) ||
-		bytes.Contains(composerInstalled, []byte(`"`+packageName+`"`))
+	return cachedMageOSSchemaType, hasMageOSSchemaType
 }
 
 func tableColumnExists(ctx context.Context, db *sql.DB, tablePrefix, tableName, columnName string) (bool, error) {

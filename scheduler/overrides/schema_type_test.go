@@ -29,24 +29,25 @@ var (
 	`)
 )
 
-func withComposerSchemaType(t *testing.T, schemaType string, ok bool) {
+func withMageOSSchemaType(t *testing.T, schemaType string, ok bool) {
 	t.Helper()
 
-	previous := composerSchemaTypeProvider
-	composerSchemaTypeProvider = func() (string, bool) {
+	previous := mageOSSchemaTypeProvider
+	mageOSSchemaTypeProvider = func() (string, bool) {
 		return schemaType, ok
 	}
 	t.Cleanup(func() {
-		composerSchemaTypeProvider = previous
+		mageOSSchemaTypeProvider = previous
 	})
 }
 
 func TestApplySchemaTypeAppendsDefaultScheduleSchemaType(t *testing.T) {
 	parsedPayload := ParsedPayload{
-		ScheduleName: "default_luma",
-		SchemaType:   SchemaTypeMageOS,
+		ScheduleType: ScheduleTypeDefault,
+		TablePrefix:  "mage_",
 	}
 
+	withMageOSSchemaType(t, SchemaTypeMageOS, true)
 	if err := ApplySchemaType(context.Background(), nil, &parsedPayload); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -59,19 +60,38 @@ func TestApplySchemaTypeAppendsDefaultScheduleSchemaType(t *testing.T) {
 	}
 }
 
-func TestApplySchemaTypeRejectsAutoForCustomSchedule(t *testing.T) {
+func TestApplySchemaTypeKeepsCustomScheduleTypeAsScheduleName(t *testing.T) {
+	withMageOSSchemaType(t, "", false)
+
+	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
+		{
+			Query:   schemaTypeColumnExistsSQL,
+			Args:    []driver.Value{"mage_catalog_product_entity", "row_id"},
+			Columns: []string{"COLUMN_NAME"},
+		},
+	})
+	defer db.Close()
+
 	parsedPayload := ParsedPayload{
-		ScheduleName: "custom",
-		SchemaType:   SchemaTypeAuto,
+		ScheduleType: "output_rzonca",
+		TablePrefix:  "mage_",
 	}
 
-	if err := ApplySchemaType(context.Background(), nil, &parsedPayload); err == nil {
-		t.Fatal("expected error")
+	if err := ApplySchemaType(context.Background(), db, &parsedPayload); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	state.AssertConsumed(t)
+
+	if parsedPayload.ScheduleName != "output_rzonca" {
+		t.Fatalf("unexpected schedule name: %q", parsedPayload.ScheduleName)
+	}
+	if parsedPayload.SchemaType != SchemaTypeMagento {
+		t.Fatalf("unexpected schema type: %q", parsedPayload.SchemaType)
 	}
 }
 
 func TestApplySchemaTypeResolvesAutoB2B(t *testing.T) {
-	withComposerSchemaType(t, "", false)
+	withMageOSSchemaType(t, "", false)
 
 	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
@@ -94,8 +114,7 @@ func TestApplySchemaTypeResolvesAutoB2B(t *testing.T) {
 	defer db.Close()
 
 	parsedPayload := ParsedPayload{
-		ScheduleName: "default_luma",
-		SchemaType:   SchemaTypeAuto,
+		ScheduleType: ScheduleTypeDefault,
 		TablePrefix:  "mage_",
 	}
 
@@ -113,7 +132,7 @@ func TestApplySchemaTypeResolvesAutoB2B(t *testing.T) {
 }
 
 func TestApplySchemaTypeResolvesAutoEE(t *testing.T) {
-	withComposerSchemaType(t, "", false)
+	withMageOSSchemaType(t, "", false)
 
 	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
@@ -133,8 +152,7 @@ func TestApplySchemaTypeResolvesAutoEE(t *testing.T) {
 	defer db.Close()
 
 	parsedPayload := ParsedPayload{
-		ScheduleName: "default_luma",
-		SchemaType:   SchemaTypeAuto,
+		ScheduleType: ScheduleTypeDefault,
 		TablePrefix:  "mage_",
 	}
 
@@ -152,11 +170,10 @@ func TestApplySchemaTypeResolvesAutoEE(t *testing.T) {
 }
 
 func TestApplySchemaTypeResolvesAutoMageOS(t *testing.T) {
-	withComposerSchemaType(t, SchemaTypeMageOS, true)
+	withMageOSSchemaType(t, SchemaTypeMageOS, true)
 
 	parsedPayload := ParsedPayload{
-		ScheduleName: "default_luma",
-		SchemaType:   SchemaTypeAuto,
+		ScheduleType: ScheduleTypeDefault,
 		TablePrefix:  "mage_",
 	}
 
@@ -173,7 +190,7 @@ func TestApplySchemaTypeResolvesAutoMageOS(t *testing.T) {
 }
 
 func TestApplySchemaTypeResolvesAutoMagento(t *testing.T) {
-	withComposerSchemaType(t, "", false)
+	withMageOSSchemaType(t, "", false)
 
 	db, state := helper.OpenQuerySequenceTestDB(t, []helper.QuerySequenceTestQuery{
 		{
@@ -185,8 +202,7 @@ func TestApplySchemaTypeResolvesAutoMagento(t *testing.T) {
 	defer db.Close()
 
 	parsedPayload := ParsedPayload{
-		ScheduleName: "default_luma",
-		SchemaType:   SchemaTypeAuto,
+		ScheduleType: ScheduleTypeDefault,
 		TablePrefix:  "mage_",
 	}
 
@@ -203,50 +219,38 @@ func TestApplySchemaTypeResolvesAutoMagento(t *testing.T) {
 	}
 }
 
-func TestSchemaTypeFromComposerInstalled(t *testing.T) {
+func TestMageOSDistributionNamePattern(t *testing.T) {
 	tests := []struct {
-		name       string
-		composer   []byte
-		wantType   string
-		wantExists bool
+		name  string
+		raw   []byte
+		match bool
 	}{
 		{
-			name:       "mageos",
-			composer:   []byte(`'mage-os/product-community-edition' => array()`),
-			wantType:   SchemaTypeMageOS,
-			wantExists: true,
+			name:  "two spaces",
+			raw:   []byte(`const DISTRIBUTION_NAME  = 'Mage-OS';`),
+			match: true,
 		},
 		{
-			name:       "b2b",
-			composer:   []byte(`'magento/product-enterprise-edition' => array(), 'magento/extension-b2b' => array()`),
-			wantType:   SchemaTypeB2B,
-			wantExists: true,
+			name:  "double quotes",
+			raw:   []byte(`const DISTRIBUTION_NAME = "Mage-OS";`),
+			match: true,
 		},
 		{
-			name:       "ee",
-			composer:   []byte(`'magento/product-enterprise-edition' => array()`),
-			wantType:   SchemaTypeEE,
-			wantExists: true,
+			name:  "other distribution",
+			raw:   []byte(`const DISTRIBUTION_NAME = 'Magento';`),
+			match: false,
 		},
 		{
-			name:       "magento",
-			composer:   []byte(`'magento/product-community-edition' => array()`),
-			wantType:   SchemaTypeMagento,
-			wantExists: true,
-		},
-		{
-			name:       "unknown",
-			composer:   []byte(`'vendor/package' => array()`),
-			wantType:   "",
-			wantExists: false,
+			name:  "not a const",
+			raw:   []byte(`$distributionName = 'Mage-OS';`),
+			match: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotType, gotExists := schemaTypeFromComposerInstalled(tt.composer)
-			if gotType != tt.wantType || gotExists != tt.wantExists {
-				t.Fatalf("unexpected schema type result: got (%q, %t), want (%q, %t)", gotType, gotExists, tt.wantType, tt.wantExists)
+			if got := mageOSDistributionNamePattern.Match(tt.raw); got != tt.match {
+				t.Fatalf("unexpected MageOS distribution name match: got %t, want %t", got, tt.match)
 			}
 		})
 	}

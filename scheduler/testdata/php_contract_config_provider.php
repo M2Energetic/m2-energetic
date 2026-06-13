@@ -28,7 +28,7 @@ final class M2EnergeticContractConfigProvider extends ConfigProvider
             ConfigMetadataInterface::CONNECTIONS_CONFIG => [],
             ConfigMetadataInterface::PHP_SESSION_CONFIG => [],
             ConfigMetadataInterface::CACHE_ID_PREFIX => '',
-            ConfigMetadataInterface::SCHEDULE_NAME => '',
+            ConfigMetadataInterface::SCHEDULE_TYPE => '',
             ConfigMetadataInterface::TRIGGER_HOST => '127.0.0.1',
             ConfigMetadataInterface::TRIGGER_PORT => 9444,
             ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => 10,

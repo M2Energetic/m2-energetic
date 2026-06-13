@@ -11,7 +11,7 @@ interface ConfigMetadataInterface
     public const CONNECTIONS_CONFIG = 'connections_config';
     public const PHP_SESSION_CONFIG = 'php_session_config';
     public const CACHE_ID_PREFIX = 'cache_id_prefix';
-    public const SCHEDULE_NAME = 'schedule_name';
+    public const SCHEDULE_TYPE = 'schedule_type';
     public const TRIGGER_HOST = 'trigger_host';
     public const TRIGGER_PORT = 'trigger_port';
     public const MAX_VERSION_EMPTY_LOAD_COUNT = 'max_version_empty_load_count';

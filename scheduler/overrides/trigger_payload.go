@@ -28,6 +28,7 @@ type SessionConnectionConfig struct {
 }
 
 type ParsedPayload struct {
+	ScheduleType             string
 	ScheduleName             string
 	SchemaType               string
 	FullActionName           string
@@ -50,7 +51,7 @@ type ParsedPayload struct {
 	IsTablesBlacklistEnabled bool
 }
 
-func normalizeScheduleName(name string) string {
+func normalizeScheduleType(name string) string {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return ""
@@ -64,23 +65,14 @@ func normalizeScheduleName(name string) string {
 	return trimmed
 }
 
+const ScheduleTypeDefault = "default"
+
 const (
 	SchemaTypeMagento = "magento"
 	SchemaTypeMageOS  = "mageos"
 	SchemaTypeEE      = "ee"
 	SchemaTypeB2B     = "b2b"
-	SchemaTypeAuto    = "__auto__"
 )
-
-func NormalizeSchemaType(schemaType string) (string, error) {
-	normalized := strings.ToLower(strings.TrimSpace(schemaType))
-	switch normalized {
-	case SchemaTypeMagento, SchemaTypeMageOS, SchemaTypeEE, SchemaTypeB2B, SchemaTypeAuto:
-		return normalized, nil
-	default:
-		return "", fmt.Errorf("unsupported schema_type %q", schemaType)
-	}
-}
 
 func payloadStringValue(values map[string]interface{}, key, label string, required bool) (string, error) {
 	raw, ok := values[key]
@@ -192,21 +184,21 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 		return result, fmt.Errorf("session_id must be a string")
 	}
 
-	// schedule_name - required, string
-	scheduleNameRaw, ok := raw["schedule_name"]
+	// schedule_type - required, string
+	scheduleTypeRaw, ok := raw["schedule_type"]
 	if !ok {
-		return result, fmt.Errorf("schedule required in payload")
+		return result, fmt.Errorf("schedule_type required in payload")
 	}
-	scheduleName, ok := scheduleNameRaw.(string)
+	scheduleType, ok := scheduleTypeRaw.(string)
 	if !ok {
-		return result, fmt.Errorf("schedule must be a string")
+		return result, fmt.Errorf("schedule_type must be a string")
 	}
-	normalizedScheduleName := normalizeScheduleName(scheduleName)
-	if normalizedScheduleName == "" {
-		return result, fmt.Errorf("schedule required in payload")
+	normalizedScheduleType := normalizeScheduleType(scheduleType)
+	if normalizedScheduleType == "" {
+		return result, fmt.Errorf("schedule_type required in payload")
 	}
-	result.ScheduleName = normalizedScheduleName
-	delete(raw, "schedule_name")
+	result.ScheduleType = normalizedScheduleType
+	delete(raw, "schedule_type")
 
 	// mysql_connection - required
 	mysqlConnectionRaw, ok := raw["mysql_connection"]
@@ -239,21 +231,6 @@ func ParsePayload(payload string) (ParsedPayload, error) {
 		return result, err
 	}
 	delete(raw, "table_prefix")
-
-	// schema_type - required, string
-	schemaTypeRaw, ok := raw["schema_type"]
-	if !ok {
-		return result, fmt.Errorf("schema_type required in payload")
-	}
-	schemaTypeValue, ok := schemaTypeRaw.(string)
-	if !ok {
-		return result, fmt.Errorf("schema_type must be a string")
-	}
-	result.SchemaType, err = NormalizeSchemaType(schemaTypeValue)
-	if err != nil {
-		return result, err
-	}
-	delete(raw, "schema_type")
 
 	// redis_connection - required
 	redisConnectionRaw, ok := raw["redis_connection"]

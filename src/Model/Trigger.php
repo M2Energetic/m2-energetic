@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Model;
 
 use Magento\Catalog\Api\Data\ProductInterface;
-use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -36,12 +35,6 @@ class Trigger
     use StatsTrait;
 
     private const INDEX_PHP_PREFIX = '/index.php';
-    private const SCHEMA_TYPE_MAGENTO = 'magento';
-    private const SCHEMA_TYPE_MAGEOS = 'mageos';
-    private const SCHEMA_TYPE_EE = 'ee';
-    private const SCHEMA_TYPE_B2B = 'b2b';
-    private const SCHEMA_TYPE_AUTO = '__auto__';
-
     /**
      * @var RequestInterface
      */
@@ -66,11 +59,6 @@ class Trigger
      * @var RemoteAddress
      */
     private $remoteAddress;
-
-    /**
-     * @var ProductMetadataInterface
-     */
-    private $productMetadata;
 
     /**
      * @var ConfigProvider
@@ -109,7 +97,6 @@ class Trigger
         ResourceConnection $resourceConnection,
         MetadataPool $metadataPool,
         RemoteAddress $remoteAddress,
-        ProductMetadataInterface $productMetadata,
         ConfigProvider $energeticConfigProvider,
         Registry $energeticRegistry,
         SessionIdProvider $sessionIdProvider,
@@ -123,7 +110,6 @@ class Trigger
         $this->resourceConnection = $resourceConnection;
         $this->metadataPool = $metadataPool;
         $this->remoteAddress = $remoteAddress;
-        $this->productMetadata = $productMetadata;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticSessionIdProvider = $sessionIdProvider;
@@ -479,8 +465,8 @@ class Trigger
 
         return [
             // config
-            'schedule_name' => $this->energeticConfigProvider->getConfig(
-                ConfigMetadataInterface::SCHEDULE_NAME
+            'schedule_type' => $this->energeticConfigProvider->getConfig(
+                ConfigMetadataInterface::SCHEDULE_TYPE
             ), // required
             'is_tables_blacklist_enabled' => $this->energeticConfigProvider->getConfig(
                 ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED
@@ -494,7 +480,6 @@ class Trigger
                 $mysqlConnectionConfig['dbname']
             ), // required
             'table_prefix' => $mysqlConnectionConfig['table_prefix'], // required
-            'schema_type' => $this->getSchemaType(), // required
             'redis_connection' => [
                 'addr' => sprintf(
                     '%s:%s',
@@ -526,101 +511,6 @@ class Trigger
             'any.date.current' => date('Y-m-d'), // required
             'any.ip.client' => $this->remoteAddress->getRemoteAddress(), // required
         ];
-    }
-
-    /**
-     * @return string
-     */
-    private function getSchemaType()
-    {
-        $scheduleName = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::SCHEDULE_NAME);
-        if (ConfigProvider::DEFAULT_SCHEDULE_NAME === $scheduleName) {
-            return self::SCHEMA_TYPE_AUTO;
-        }
-
-        $distributionNameMethod = 'getDistributionName';
-        if (method_exists($this->productMetadata, $distributionNameMethod)
-            && 'Mage-OS' === $this->productMetadata->{$distributionNameMethod}()
-        ) {
-            return self::SCHEMA_TYPE_MAGEOS;
-        }
-
-        $catalogProductEntityTable = $this->resourceConnection->getTableName('catalog_product_entity');
-        if (!$this->tableColumnExists($catalogProductEntityTable, 'row_id')) {
-            return self::SCHEMA_TYPE_MAGENTO;
-        }
-
-        $companyAdvancedCustomerEntityTable = $this->resourceConnection->getTableName(
-            'company_advanced_customer_entity'
-        );
-        if ($this->tableExists($companyAdvancedCustomerEntityTable)) {
-            return self::SCHEMA_TYPE_B2B;
-        }
-
-        return self::SCHEMA_TYPE_EE;
-    }
-
-    /**
-     * @param string $tableName
-     * @param string $columnName
-     *
-     * @return bool
-     */
-    private function tableColumnExists($tableName, $columnName)
-    {
-        $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from(
-                    ['c' => 'INFORMATION_SCHEMA.COLUMNS'],
-                    ['COLUMN_NAME']
-                )
-                ->where('c.TABLE_SCHEMA = DATABASE()')
-                ->where('c.TABLE_NAME = :table_name')
-                ->where('c.COLUMN_NAME = :column_name')
-                ->limit(1);
-
-            return (bool) $connection->fetchOne(
-                $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
-                [
-                    ':table_name' => $tableName,
-                    ':column_name' => $columnName,
-                ]
-            );
-        } finally {
-            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
-        }
-    }
-
-    /**
-     * @param string $tableName
-     *
-     * @return bool
-     */
-    private function tableExists($tableName)
-    {
-        $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from(
-                    ['t' => 'INFORMATION_SCHEMA.TABLES'],
-                    ['TABLE_NAME']
-                )
-                ->where('t.TABLE_SCHEMA = DATABASE()')
-                ->where('t.TABLE_NAME = :table_name')
-                ->limit(1);
-
-            return (bool) $connection->fetchOne(
-                $this->energeticSqlUtil->normalizeEnergeticSql((string) $select, 'Trigger'),
-                [
-                    ':table_name' => $tableName,
-                ]
-            );
-        } finally {
-            $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
-        }
     }
 
     /**

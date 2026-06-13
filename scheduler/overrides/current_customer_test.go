@@ -180,12 +180,11 @@ func TestSessionIDFromCookieHeader(t *testing.T) {
 func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	payload := `{
 		"session_id": "abc1234567890def",
-		"schedule_name": "output.yaml",
+		"schedule_type": "output.yaml",
 		"full_action_name": "catalog_product_view",
 		"cache_hash_algorithm": "xxh3",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"table_prefix": "mage_",
-		"schema_type": "magento",
 		"redis_connection": {
 			"addr": "redis:6379",
 			"password": "cachepass",
@@ -213,17 +212,14 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if parsedPayload.ScheduleName != "output" {
-		t.Fatalf("unexpected schedule name: %q", parsedPayload.ScheduleName)
+	if parsedPayload.ScheduleType != "output" {
+		t.Fatalf("unexpected schedule type: %q", parsedPayload.ScheduleType)
 	}
 	if parsedPayload.MySQLConnection != "magento:magento@tcp(db:3306)/magento" {
 		t.Fatalf("unexpected mysql connection: %q", parsedPayload.MySQLConnection)
 	}
 	if parsedPayload.TablePrefix != "mage_" {
 		t.Fatalf("unexpected table prefix: %q", parsedPayload.TablePrefix)
-	}
-	if parsedPayload.SchemaType != SchemaTypeMagento {
-		t.Fatalf("unexpected schema type: %q", parsedPayload.SchemaType)
 	}
 	if parsedPayload.RedisConnection.Addr != "redis:6379" || parsedPayload.RedisConnection.Password != "cachepass" || parsedPayload.RedisConnection.Database != 0 {
 		t.Fatalf("unexpected redis connection: %+v", parsedPayload.RedisConnection)
@@ -254,9 +250,6 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 	}
 	if _, ok := parsedPayload.ContextOverrides["table_prefix"]; ok {
 		t.Fatal("table_prefix should not remain in overrides")
-	}
-	if _, ok := parsedPayload.ContextOverrides["schema_type"]; ok {
-		t.Fatal("schema_type should not remain in overrides")
 	}
 	if _, ok := parsedPayload.ContextOverrides["current_product_id"]; ok {
 		t.Fatal("current_product_id should not remain in overrides")
@@ -326,12 +319,11 @@ func TestParsePayloadParsesSessionRedisAndCookieHeader(t *testing.T) {
 func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	payload := `{
 		"session_id": "abc1234567890def",
-		"schedule_name": "output",
+		"schedule_type": "output",
 		"full_action_name": "catalog_product_view",
 		"cache_hash_algorithm": "md5",
 		"mysql_connection": "magento:magento@tcp(db:3306)/magento",
 		"table_prefix": "mage_",
-		"schema_type": "ee",
 		"redis_connection": {
 			"addr": "redis:6379",
 			"database": "0",
@@ -359,9 +351,6 @@ func TestParsePayloadParsesSessionFilesAndCookieHeaderAlias(t *testing.T) {
 	}
 	if parsedPayload.CacheHashAlgorithm != helper.CacheHashAlgorithmMD5 {
 		t.Fatalf("unexpected default cache hash algorithm: %q", parsedPayload.CacheHashAlgorithm)
-	}
-	if parsedPayload.SchemaType != SchemaTypeEE {
-		t.Fatalf("unexpected schema type: %q", parsedPayload.SchemaType)
 	}
 	if !parsedPayload.IsTablesBlacklistEnabled {
 		t.Fatal("expected enabled tables blacklist flag")
