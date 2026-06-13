@@ -9,6 +9,7 @@ use PCODE\M2Energetic\Model\Logger\QueryLogger;
 use PCODE\M2Energetic\Model\Logger\StatsLogger;
 use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
 use PCODE\M2Energetic\Model\CollectionIteratorManager;
+use PCODE\M2Energetic\Model\CollectSampleProcessor;
 use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
@@ -49,6 +50,11 @@ trait DeferredDependenciesTrait
      * @var QueryCollector|null
      */
     private $queryCollector = null;
+
+    /**
+     * @var CollectSampleProcessor|null
+     */
+    private $collectSampleProcessor = null;
 
     // TODO: duplicate and use in scheduler, remove from here
     /**
@@ -191,6 +197,19 @@ trait DeferredDependenciesTrait
         }
 
         return $this->queryCollector;
+    }
+
+    /**
+     * @return CollectSampleProcessor
+     */
+    private function getCollectSampleProcessor()
+    {
+        if (null === $this->collectSampleProcessor) {
+            $this->collectSampleProcessor = ObjectManager::getInstance()
+                ->get(CollectSampleProcessor::class);
+        }
+
+        return $this->collectSampleProcessor;
     }
 
     // TODO: duplicate and use in scheduler, remove from here

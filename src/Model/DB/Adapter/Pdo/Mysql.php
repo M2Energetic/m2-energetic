@@ -270,6 +270,19 @@ class Mysql extends CoreMysql
                 $fetchMode
             );
 
+            // CollectSampleProcessor is used only during collect
+            // pull it from deferred dependencies
+            $sampleResult = $this->getCollectSampleProcessor()->process(
+                $resultType,
+                $sql,
+                $bind,
+                $fetchMode,
+                $result,
+                function ($sampleSql, $sampleBind, $sampleFetchMode) {
+                    return parent::fetchAll($sampleSql, $sampleBind, $sampleFetchMode);
+                }
+            );
+
             // QueryCollector is used only during collect
             // pull it from deferred dependencies
             $this->getQueryCollector()->execute(
@@ -277,7 +290,7 @@ class Mysql extends CoreMysql
                 $bind,
                 $fetchMode,
                 $resultType,
-                $result
+                $sampleResult
             );
 
             return $result;
