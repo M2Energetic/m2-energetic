@@ -285,7 +285,9 @@ class CollectSamplesCommand extends Command
         // Filesystem is used only during logging or collect
         // pull it from deferred dependencies
         $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
-        $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
+        if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
+            $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
+        }
 
         $result = $this->handleVariations(
             $output,
@@ -315,6 +317,22 @@ class CollectSamplesCommand extends Command
         }
 
         return $result;
+    }
+
+    /**
+     * @param int $storeId
+     * @param int|null $hyvaStoreId
+     *
+     * @return bool
+     */
+    private function shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)
+    {
+        if ($this->getIsHyvaProvider()->provide($storeId)) {
+            return true;
+        }
+
+        return null !== $hyvaStoreId
+            && $this->getIsHyvaProvider()->provide($hyvaStoreId);
     }
 
     /**
