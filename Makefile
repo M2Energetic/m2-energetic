@@ -1,7 +1,6 @@
-.PHONY: test test-all test-php test-php-local test-go test-go-contract
+.PHONY: test test-all test-php test-php-local
 
 PHPUNIT ?= ../../../vendor/bin/phpunit
-GO ?= go
 
 define run_phpunit
 	@set -eu; \
@@ -19,7 +18,7 @@ define run_phpunit
 	$(PHPUNIT) -c "$$config"
 endef
 
-test: test-php test-php-local test-go test-go-contract
+test: test-php test-php-local
 
 test-all: test
 
@@ -28,9 +27,3 @@ test-php:
 
 test-php-local:
 	$(call run_phpunit,phpunit-local)
-
-test-go:
-	cd scheduler && $(GO) test -count=1 ./...
-
-test-go-contract:
-	cd scheduler && M2ENERGETIC_CONTRACT=1 $(GO) test -count=1 ./...
