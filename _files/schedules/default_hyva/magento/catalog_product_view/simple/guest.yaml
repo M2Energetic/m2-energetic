@@ -126,7 +126,7 @@ inputs:
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-06-12'
+  value: '2026-06-15'
 - name: any.current_website_id
   value: 3
 - name: any.entity_type_id.4
@@ -2761,18 +2761,32 @@ queries_attributes:
   product_attributes_html_block_sql_template_id: 1
   has_categories_breadcrumb_html_block: false
   categories_breadcrumb_html_block_sql_template_id: null
+parameters:
+  ENABLE_VALUE_INDEX_MATCH_FILTER: false
+  ENABLE_VALUE_POSITION_MATCH_INDEX: true
+  PRUNE_ROW_TYPE_PLACEHOLDERS: true
+  ALLOW_FOUND_MULTIPLE_DRIVERS: true
+  COLUMN_NAME_SIMILARITY_THRESHOLD: 0.0
+  TABLE_NAME_SIMILARITY_THRESHOLD: 0.0
+  SINGLE_VALUE_MAX_MATCH_SCORE_TRESHOLD: 20
+  MULTIPLE_VALUES_MAX_MATCH_SCORE_TRESHOLD: 2
+  MAX_MATCH_TABLE_NAME_SCORE_TRESHOLD: 2
+  SEGMENT_MATCH_SCORE_TRESHOLD: 40
+  BOOST_MATCHES_POWER: 2
+  DRIVER_ALMOST_MONOTONICAL_ROW_INDEXES_MAX_RATIO: 0.3
+  ANY_TABLE_BOOST: 10
+  ROWS_REFERENCED_BY_CHILDREN_RATIO: 0.9
+  MATCH_IN_GROUP_BEHAVIOR_BOOST:
+    row_index_monotonic_from_zero: 40
+    row_index_monotonic: 30
+    matched_table_name_is_any: 20
+    row_index_is_zero: 10
+    undefined: 0
 stats:
   non_limit_constants: 17
-  processing_time: 4.82
-  value_index_filter_candidate_checks_per_mille: 628
-  value_index_filter_candidate_query_checks: 11526
-  value_index_filter_enabled: 1
-  value_index_filter_fallback_queries: 16
-  value_index_filter_filtered_queries: 52
-  value_index_filter_no_filterable_item_queries: 124
-  value_index_filter_previous_query_checks: 18336
-  value_index_filter_pruned_checks_per_mille: 371
-  value_index_filter_pruned_query_checks: 6810
+  processing_time: 35.052
+  value_index_filter_enabled: 0
+  value_index_filter_previous_query_checks: 0
   value_index_shadow_actual_query_matches: 1171
   value_index_shadow_candidate_checks_per_mille: 88
   value_index_shadow_candidate_query_checks: 1978
@@ -2786,3 +2800,4 @@ stats:
   value_index_shadow_prunable_checks_per_mille: 911
   value_index_shadow_prunable_query_checks: 20272
   value_index_shadow_unsupported_queries: 1
+  value_position_match_index_enabled: 1
