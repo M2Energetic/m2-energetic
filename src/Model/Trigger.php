@@ -409,7 +409,7 @@ class Trigger
      *
      * @return array
      */
-    private function generatePayload(
+    public function generatePayload(
         $fullUri,
         $store,
         $website,

@@ -8,6 +8,7 @@ namespace PCODE\M2Energetic\Service\UrlRequester;
 
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Customer\Api\EnergeticHeaderMetadataInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Session\SaveHandlerInterface;
@@ -162,7 +163,7 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $isInternalRefresh
     ) {
         $energeticHeader = $this->generateEnergeticHeader(
-            UrlRequesterMetadataInterface::MODE_COLLECT,
+            EnergeticHeaderMetadataInterface::MODE_COLLECT,
             $fullActionName,
             $sessionId,
             $isInternalRefresh

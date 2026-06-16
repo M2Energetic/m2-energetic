@@ -7,8 +7,8 @@ namespace PCODE\M2Energetic\Plugin;
 use Magento\Framework\App\Http as HttpApp;
 use Magento\Framework\App\RequestInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Api\EnergeticHeaderMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Trigger;
 use PCODE\M2Energetic\Provider\ConfigProvider;
@@ -78,19 +78,17 @@ class TriggerPlugin
         if (ConfigMetadataInterface::URL_REQUESTER_MODE_CURL === $urlRequesterMode) {
             $header = $this->request->getHeader($this->getEnergeticHeaderName());
             if ($header) {
-                // this is Energic request (possibly collect)
+                // this is Energic request (possibly mode: collect)
                 $data = $this->parseEnergeticHeader($header);
-                $mode = $data[UrlRequesterMetadataInterface::HEADER_FIELD_MODE];
-                if (UrlRequesterMetadataInterface::MODE_COLLECT === $mode) {
-                    $fullActionName = $data[UrlRequesterMetadataInterface::HEADER_FIELD_FULL_ACTION_NAME];
-                    $sessionId = $data[UrlRequesterMetadataInterface::HEADER_FIELD_SESSION_ID];
-                    $isInternalRefresh = $data[UrlRequesterMetadataInterface::HEADER_FIELD_IS_INTERNAL_REFRESH];
-
-                    $this->setIsCollect($fullActionName);
+                $mode = $data[EnergeticHeaderMetadataInterface::HEADER_FIELD_MODE];
+                if (EnergeticHeaderMetadataInterface::MODE_COLLECT === $mode) {
+                    $this->setIsCollect(
+                        $data[EnergeticHeaderMetadataInterface::HEADER_FIELD_FULL_ACTION_NAME]
+                    );
                     $this->energeticConfigProvider->reconfigureForCollect();
 
                     // $this->setIsCollect($fullActionName); // TODO: remove
-                    if ($isInternalRefresh) {
+                    if ($data[EnergeticHeaderMetadataInterface::HEADER_FIELD_IS_INTERNAL_REFRESH]) {
                         $this->energeticRegistry->set(RegistryMetadataInterface::IS_INTERNAL_REFRESH, true);
                     }
 
@@ -99,7 +97,7 @@ class TriggerPlugin
                     // only for stats purposes
                     $this->energeticRegistry->set(
                         RegistryMetadataInterface::SESSION_ID,
-                        $sessionId
+                        $data[EnergeticHeaderMetadataInterface::HEADER_FIELD_SESSION_ID]
                     );
                 }
             }
