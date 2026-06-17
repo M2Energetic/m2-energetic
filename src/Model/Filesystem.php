@@ -97,6 +97,22 @@ class Filesystem
 
     /**
      * @param string $relativePath
+     *
+     * @return string|null
+     */
+    public function readVarFile($relativePath)
+    {
+        $varDirectory = $this->getVarDirectory();
+
+        if (!$varDirectory->isExist($relativePath)) {
+            return null;
+        }
+
+        return $varDirectory->readFile($relativePath);
+    }
+
+    /**
+     * @param string $relativePath
      * @param string $content
      * @param string $mode
      *

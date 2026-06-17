@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
-use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Config\Share as CustomerConfigShare;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -17,6 +16,7 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
+use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use Symfony\Component\Console\Command\Command;
@@ -77,6 +77,11 @@ class CollectSamplesCommand extends Command
      */
     private $metadataPool;
 
+    /**
+     * @var SuitableProductsProvider
+     */
+    private $suitableProductsProvider;
+
     public function __construct(
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
@@ -84,6 +89,7 @@ class CollectSamplesCommand extends Command
         MetadataPool $metadataPool,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
+        SuitableProductsProvider $suitableProductsProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -93,6 +99,7 @@ class CollectSamplesCommand extends Command
         $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->suitableProductsProvider = $suitableProductsProvider;
     }
 
     /**
@@ -258,14 +265,17 @@ class CollectSamplesCommand extends Command
             return 1;
         }
 
+        $collectedProductTypes = [];
         if ($auto) {
-            $paths = $this->getAutoPaths($storeId, $productType, $output);
+            [$paths, $collectedProductTypes] = $this->getAutoPaths($storeId, $productType, $output);
             if (!$paths) {
                 $output->writeln('<error>No auto product paths found</error>');
                 return 1;
             }
 
             $this->warnIfStoreHasNoProductRatings($storeId, $output);
+        } elseif ($productType) {
+            $collectedProductTypes = [$productType];
         }
 
         $outputDirectory = sprintf(
@@ -316,7 +326,158 @@ class CollectSamplesCommand extends Command
             }
         }
 
+        $this->writeSamplesInfo(
+            $fullActionName,
+            $collectedProductTypes,
+            $customerId,
+            $excludeColdVariation,
+            $excludeGuestVariation,
+            $excludeCustomerVariation,
+            $storeId,
+            $hyvaStoreId
+        );
+
         return $result;
+    }
+
+    /**
+     * Save (and merge with any pre-existing entry) a samples.txt summary for a given
+     * full action name. Booleans are OR-ed and product types are unioned across runs,
+     * so the file always reflects what is currently sitting in the samples directory.
+     *
+     * @param string $fullActionName
+     * @param string[] $collectedProductTypes
+     * @param int|null $customerId
+     * @param bool $excludeColdVariation
+     * @param bool $excludeGuestVariation
+     * @param bool $excludeCustomerVariation
+     * @param int $storeId
+     * @param int|null $hyvaStoreId
+     *
+     * @return void
+     */
+    private function writeSamplesInfo(
+        $fullActionName,
+        array $collectedProductTypes,
+        $customerId,
+        $excludeColdVariation,
+        $excludeGuestVariation,
+        $excludeCustomerVariation,
+        $storeId,
+        $hyvaStoreId
+    ) {
+        $info = [
+            'product_types' => $collectedProductTypes,
+            'customer' => !$excludeCustomerVariation && null !== $customerId,
+            'guest' => !$excludeGuestVariation,
+            'cold_requests' => !$excludeColdVariation,
+            // both branches of the iteration include $isColdRequest=false,
+            // so hot requests are always collected
+            'hot_requests' => true,
+        ];
+
+        $relativePath = sprintf(
+            '%s/%s/samples.txt',
+            CollectMetadataInterface::OUTPUT_DIRECTORY,
+            $fullActionName
+        );
+        $this->mergeAndSaveSamplesInfo($relativePath, $info);
+
+        if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
+            $hyvaRelativePath = sprintf(
+                '%s/hyva/%s/samples.txt',
+                CollectMetadataInterface::OUTPUT_DIRECTORY,
+                $fullActionName
+            );
+            $this->mergeAndSaveSamplesInfo($hyvaRelativePath, $info);
+        }
+    }
+
+    /**
+     * @param string $relativePath
+     * @param array $info
+     *
+     * @return void
+     */
+    private function mergeAndSaveSamplesInfo($relativePath, array $info)
+    {
+        $existing = $this->parseSamplesInfo($this->getFilesystem()->readVarFile($relativePath));
+
+        $mergedProductTypes = array_values(array_unique(array_merge(
+            $existing['product_types'] ?? [],
+            $info['product_types']
+        )));
+        sort($mergedProductTypes);
+
+        $merged = [
+            'product_types' => $mergedProductTypes,
+            'customer' => ($existing['customer'] ?? false) || $info['customer'],
+            'guest' => ($existing['guest'] ?? false) || $info['guest'],
+            'cold_requests' => ($existing['cold_requests'] ?? false) || $info['cold_requests'],
+            'hot_requests' => ($existing['hot_requests'] ?? false) || $info['hot_requests'],
+        ];
+
+        $this->getFilesystem()->saveVarFile($relativePath, $this->formatSamplesInfo($merged));
+    }
+
+    /**
+     * @param string|null $content
+     *
+     * @return array
+     */
+    private function parseSamplesInfo($content)
+    {
+        if (null === $content || '' === trim($content)) {
+            return [];
+        }
+
+        $booleanKeys = ['customer', 'guest', 'cold_requests', 'hot_requests'];
+        $result = [];
+
+        foreach (preg_split('/\R/', $content) as $line) {
+            $line = trim($line);
+            if ('' === $line) {
+                continue;
+            }
+
+            $colonPosition = strpos($line, ':');
+            if (false === $colonPosition) {
+                continue;
+            }
+
+            $key = trim(substr($line, 0, $colonPosition));
+            $value = trim(substr($line, $colonPosition + 1));
+
+            if ('product_types' === $key) {
+                $result[$key] = '' === $value
+                    ? []
+                    : array_values(array_filter(array_map('trim', explode(',', $value))));
+                continue;
+            }
+
+            if (in_array($key, $booleanKeys, true)) {
+                $result[$key] = 'yes' === strtolower($value);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array $info
+     *
+     * @return string
+     */
+    private function formatSamplesInfo(array $info)
+    {
+        return sprintf(
+            "product_types: %s\ncustomer: %s\nguest: %s\ncold_requests: %s\nhot_requests: %s\n",
+            implode(', ', $info['product_types']),
+            $info['customer'] ? 'yes' : 'no',
+            $info['guest'] ? 'yes' : 'no',
+            $info['cold_requests'] ? 'yes' : 'no',
+            $info['hot_requests'] ? 'yes' : 'no'
+        );
     }
 
     /**
@@ -516,13 +677,14 @@ EOT
      * @param string|null $productType
      * @param OutputInterface $output
      *
-     * @return array
+     * @return array{0: string[], 1: string[]} tuple of [paths, collected product types]
      */
     private function getAutoPaths($storeId, $productType, OutputInterface $output)
     {
         // TODO: when --hyva-store-id is used with --auto, consider selecting paths per store,
         // because URL rewrites, visibility, reviews and theme-specific blocks may differ.
-        $result = [];
+        $paths = [];
+        $collectedProductTypes = [];
         $productTypes = $productType
             ? [$productType]
             : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
@@ -537,7 +699,8 @@ EOT
             }
 
             $path = '/' . ltrim($product['request_path'], '/');
-            $result[] = $path;
+            $paths[] = $path;
+            $collectedProductTypes[] = $oneProductType;
             $output->writeln(
                 sprintf(
                     '<info>Auto selected %s product: #%d %s '
@@ -554,7 +717,7 @@ EOT
             );
         }
 
-        return $result;
+        return [$paths, $collectedProductTypes];
     }
 
     /**
@@ -565,148 +728,9 @@ EOT
      */
     private function findAutoProduct($storeId, $productType)
     {
-        $connection = $this->resourceConnection->getConnection();
-        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
-        $productIdentifierField = $metadata->getIdentifierField();
-        $productIdentifierExpression = 'e.' . $productIdentifierField;
+        $result = $this->suitableProductsProvider->provide($storeId, $productType);
 
-        $linkCountsSelect = $connection->select()
-            ->from(
-                $this->resourceConnection->getTableName('catalog_product_link'),
-                [
-                    'product_id',
-                    'related_count' => new Zend_Db_Expr(
-                        'SUM(CASE WHEN link_type_id = :related_link_type THEN 1 ELSE 0 END)'
-                    ),
-                    'upsell_count' => new Zend_Db_Expr(
-                        'SUM(CASE WHEN link_type_id = :upsell_link_type THEN 1 ELSE 0 END)'
-                    ),
-                    'crosssell_count' => new Zend_Db_Expr(
-                        'SUM(CASE WHEN link_type_id = :crosssell_link_type THEN 1 ELSE 0 END)'
-                    ),
-                ]
-            )
-            ->group('product_id');
-
-        $reviewCountsSelect = $connection->select()
-            ->from(
-                ['review' => $this->resourceConnection->getTableName('review')],
-                [
-                    'product_id' => 'review.entity_pk_value',
-                    'approved_review_count' => new Zend_Db_Expr('COUNT(DISTINCT review.review_id)'),
-                    'rating_vote_count' => new Zend_Db_Expr('COUNT(DISTINCT rating_option_vote.vote_id)'),
-                ]
-            )
-            ->join(
-                ['review_status' => $this->resourceConnection->getTableName('review_status')],
-                'review.status_id = review_status.status_id'
-                . ' AND review_status.status_code = :approved_status_code',
-                []
-            )
-            ->join(
-                ['review_store' => $this->resourceConnection->getTableName('review_store')],
-                'review.review_id = review_store.review_id'
-                . ' AND review_store.store_id = :review_store_id',
-                []
-            )
-            ->joinLeft(
-                ['rating_option_vote' => $this->resourceConnection->getTableName('rating_option_vote')],
-                'review.review_id = rating_option_vote.review_id'
-                . ' AND review.entity_pk_value = rating_option_vote.entity_pk_value',
-                []
-            )
-            ->group('review.entity_pk_value');
-
-        $reviewDataScoreExpression = <<<'SQL'
-CASE
-    WHEN COALESCE(review_counts.approved_review_count, 0) > 0
-        AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
-    WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
-    ELSE 0
-END
-SQL;
-        $autoScoreExpression = sprintf(
-            'COALESCE(review_counts.approved_review_count, 0) * 10000000'
-            . ' + COALESCE(review_counts.rating_vote_count, 0) * 1000000'
-            . ' + COALESCE(link_counts.related_count, 0) * 100000'
-            . ' + COALESCE(link_counts.upsell_count, 0) * 10000'
-            . ' + COALESCE(link_counts.crosssell_count, 0) * 1000'
-            . ' + %s',
-            $productIdentifierExpression
-        );
-
-        $select = $connection->select()
-            ->from(
-                ['e' => $metadata->getEntityTable()],
-                [
-                    'entity_id' => $productIdentifierExpression,
-                    'type_id' => 'e.' . ProductInterface::TYPE_ID,
-                ]
-            )
-            ->join(
-                ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
-                sprintf(
-                    'ur.entity_id = %s'
-                    . ' AND ur.entity_type = :url_rewrite_entity_type'
-                    . ' AND ur.store_id = :store_id'
-                    . ' AND ur.redirect_type = :redirect_type',
-                    $productIdentifierExpression
-                ),
-                ['request_path' => 'ur.request_path']
-            )
-            ->joinLeft(
-                ['link_counts' => $linkCountsSelect],
-                sprintf('link_counts.product_id = %s', $productIdentifierExpression),
-                [
-                    'related_count' => new Zend_Db_Expr('COALESCE(link_counts.related_count, 0)'),
-                    'upsell_count' => new Zend_Db_Expr('COALESCE(link_counts.upsell_count, 0)'),
-                    'crosssell_count' => new Zend_Db_Expr('COALESCE(link_counts.crosssell_count, 0)'),
-                ]
-            )
-            ->joinLeft(
-                ['review_counts' => $reviewCountsSelect],
-                sprintf('review_counts.product_id = %s', $productIdentifierExpression),
-                [
-                    'approved_review_count' => new Zend_Db_Expr(
-                        'COALESCE(review_counts.approved_review_count, 0)'
-                    ),
-                    'rating_vote_count' => new Zend_Db_Expr(
-                        'COALESCE(review_counts.rating_vote_count, 0)'
-                    ),
-                    'review_data_score' => new Zend_Db_Expr($reviewDataScoreExpression),
-                    'auto_score' => new Zend_Db_Expr($autoScoreExpression),
-                ]
-            )
-            ->where('e.' . ProductInterface::TYPE_ID . ' = :product_type')
-            ->where('ur.request_path IS NOT NULL')
-            ->where('ur.request_path <> :empty_request_path')
-            ->order(
-                [
-                    'review_data_score DESC',
-                    'auto_score DESC',
-                    $productIdentifierExpression . ' DESC',
-                    new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC'),
-                ]
-            )
-            ->limit(1);
-
-        $row = $connection->fetchRow(
-            (string) $select,
-            [
-                ':store_id' => (int) $storeId,
-                ':review_store_id' => (int) $storeId,
-                ':product_type' => $productType,
-                ':url_rewrite_entity_type' => 'product',
-                ':redirect_type' => 0,
-                ':empty_request_path' => '',
-                ':approved_status_code' => 'Approved',
-                ':related_link_type' => self::PRODUCT_LINK_TYPE_RELATED,
-                ':upsell_link_type' => self::PRODUCT_LINK_TYPE_UPSELL,
-                ':crosssell_link_type' => self::PRODUCT_LINK_TYPE_CROSSSELL,
-            ]
-        );
-
-        return $row ?: null;
+        return $result ? $result[0] : null;
     }
 
     /**
