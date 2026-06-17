@@ -56,7 +56,11 @@ function main(array $argv): int
         throw new RuntimeException('No product URLs found.');
     }
 
-    $targetsFile = __DIR__ . '/targets.txt';
+    $targetsDir = $magentoRoot . '/var/energetic/benchmark';
+    if (!is_dir($targetsDir) && !mkdir($targetsDir, 0755, true)) {
+        throw new RuntimeException('Failed to create directory: ' . $targetsDir);
+    }
+    $targetsFile = $targetsDir . '/targets.txt';
     if (false === file_put_contents($targetsFile, implode(PHP_EOL, $targets) . PHP_EOL)) {
         throw new RuntimeException('Failed to write targets file: ' . $targetsFile);
     }
