@@ -42,11 +42,12 @@ trait EnergeticHeaderTrait
         $fields = explode(';', $header);
 
         $result = [];
+        $allowedFields = $this->getAllowedEnergeticHeaderFields();
         foreach ($fields as $field) {
             $fieldParts = explode(':', $field);
 
             $fieldName = trim($fieldParts[0]);
-            if (!in_array($fieldName, EnergeticHeaderMetadataInterface::HEADER_FIELDS)) {
+            if (!in_array($fieldName, $allowedFields)) {
                 continue;
             }
             $fieldValue = substr(trim($fieldParts[1]), 0, 64);
@@ -58,5 +59,10 @@ trait EnergeticHeaderTrait
         }
 
         return $result;
+    }
+
+    public function getAllowedEnergeticHeaderFields()
+    {
+        return EnergeticHeaderMetadataInterface::HEADER_FIELDS;
     }
 }
