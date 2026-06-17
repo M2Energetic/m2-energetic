@@ -42,6 +42,7 @@ class CollectSamplesCommand extends Command
     private const OPTION_EXCLUDE_CUSTOMER_VARIATION = 'exclude-customer-variation';
     private const OPTION_PRODUCT_TYPE = 'product-type';
     private const OPTION_AUTO = 'auto';
+    private const OPTION_SEED = 'seed';
     private const PRODUCT_LINK_TYPE_RELATED = 1;
     private const PRODUCT_LINK_TYPE_UPSELL = 4;
     private const PRODUCT_LINK_TYPE_CROSSSELL = 5;
@@ -173,6 +174,12 @@ class CollectSamplesCommand extends Command
             InputOption::VALUE_NONE,
             'Automatically choose rich product paths for selected product type(s)'
         );
+        $this->addOption(
+            self::OPTION_SEED,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Optional integer seed for reproducible pseudo-random ordering of --auto product picks'
+        );
     }
 
     /**
@@ -204,6 +211,16 @@ class CollectSamplesCommand extends Command
         $excludeCustomerVariation = $input->getOption(self::OPTION_EXCLUDE_CUSTOMER_VARIATION);
         $productType = $input->getOption(self::OPTION_PRODUCT_TYPE);
         $auto = (bool) $input->getOption(self::OPTION_AUTO);
+        $seed = $input->getOption(self::OPTION_SEED);
+        if (null !== $seed && '' !== $seed) {
+            if (!is_numeric($seed) || (string) (int) $seed !== (string) $seed) {
+                $output->writeln('<error>--' . self::OPTION_SEED . ' must be an integer</error>');
+                return 1;
+            }
+            $seed = (int) $seed;
+        } else {
+            $seed = null;
+        }
 
         if ($productType
             && !in_array($productType, CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES, true)
@@ -267,7 +284,7 @@ class CollectSamplesCommand extends Command
 
         $collectedProductTypes = [];
         if ($auto) {
-            [$paths, $collectedProductTypes] = $this->getAutoPaths($storeId, $productType, $output);
+            [$paths, $collectedProductTypes] = $this->getAutoPaths($storeId, $productType, $output, $seed);
             if (!$paths) {
                 $output->writeln('<error>No auto product paths found</error>');
                 return 1;
@@ -676,11 +693,16 @@ EOT
      * @param int $storeId
      * @param string|null $productType
      * @param OutputInterface $output
+     * @param int|null $seed
      *
      * @return array{0: string[], 1: string[]} tuple of [paths, collected product types]
      */
-    private function getAutoPaths($storeId, $productType, OutputInterface $output)
-    {
+    private function getAutoPaths(
+        $storeId,
+        $productType,
+        OutputInterface $output,
+        ?int $seed = null
+    ) {
         // TODO: when --hyva-store-id is used with --auto, consider selecting paths per store,
         // because URL rewrites, visibility, reviews and theme-specific blocks may differ.
         $paths = [];
@@ -690,7 +712,7 @@ EOT
             : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
 
         foreach ($productTypes as $oneProductType) {
-            $product = $this->findAutoProduct($storeId, $oneProductType);
+            $product = $this->findAutoProduct($storeId, $oneProductType, $seed);
             if (!$product) {
                 $output->writeln(
                     '<comment>No auto product found for type: ' . $oneProductType . '</comment>'
@@ -723,12 +745,20 @@ EOT
     /**
      * @param int $storeId
      * @param string $productType
+     * @param int|null $seed
      *
      * @return array|null
      */
-    private function findAutoProduct($storeId, $productType)
+    private function findAutoProduct($storeId, $productType, ?int $seed = null)
     {
-        $result = $this->suitableProductsProvider->provide($storeId, $productType);
+        $result = $this->suitableProductsProvider->provide(
+            $storeId,
+            $productType,
+            1,
+            true,
+            true,
+            $seed
+        );
 
         return $result ? $result[0] : null;
     }

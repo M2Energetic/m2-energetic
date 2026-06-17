@@ -58,6 +58,7 @@ class SuitableProductsProvider
      * @param int $limit
      * @param bool $preferByLinksCounts
      * @param bool $preferByRatingsAndReviews
+     * @param int|null $seed
      *
      * @return array|null
      */
@@ -66,7 +67,8 @@ class SuitableProductsProvider
         $productType,
         $limit = 1,
         $preferByLinksCounts = true,
-        $preferByRatingsAndReviews = true
+        $preferByRatingsAndReviews = true,
+        ?int $seed = null
     ) {
         $connection = $this->resourceConnection->getConnection();
         $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
@@ -74,6 +76,14 @@ class SuitableProductsProvider
         $productLinkField = $metadata->getLinkField();
         $productIdentifierExpression = 'e.' . $productIdentifierField;
         $productLinkExpression = 'e.' . $productLinkField;
+
+        $useSeed = ($seed !== null);
+
+        // Stable per-row hash that depends only on (seed, entity_id) - independent of the query plan,
+        // which makes the result deterministic and cacheable (SqlResultFromRedisProvider).
+        $seedHashExpression = $useSeed
+            ? sprintf('MD5(CONCAT(:seed, \'#\', %s))', $productIdentifierExpression)
+            : null;
 
         $statusAttributeIdSubselect = new Zend_Db_Expr(
             '('
@@ -148,6 +158,11 @@ class SuitableProductsProvider
             ':status_attribute_code' => self::PRODUCT_STATUS_ATTRIBUTE_CODE,
             ':status_enabled' => ProductStatus::STATUS_ENABLED,
         ];
+
+        if ($useSeed) {
+            // bind as string so CONCAT() does not depend on implicit type conversion
+            $bind[':seed'] = (string) $seed;
+        }
 
         if ($preferByLinksCounts) {
             $linkCountsSelect = $connection->select()
@@ -231,7 +246,12 @@ SQL;
                 $autoScoreParts[] = 'COALESCE(link_counts.upsell_count, 0) * 10000';
                 $autoScoreParts[] = 'COALESCE(link_counts.crosssell_count, 0) * 1000';
             }
-            $autoScoreParts[] = $productIdentifierExpression;
+            // When a seed is provided, neutralize the "+ entity_id" lowest bit of auto_score
+            // so that scoring buckets are not always resolved in favor of the larger entity_id
+            // and leave room for randomization via the hash in ORDER BY.
+            if (!$useSeed) {
+                $autoScoreParts[] = $productIdentifierExpression;
+            }
             $autoScoreExpression = implode(' + ', $autoScoreParts);
 
             $select->joinLeft(
@@ -249,25 +269,31 @@ SQL;
                 ]
             );
 
-            $select->order(
-                [
-                    'review_data_score DESC',
-                    'auto_score DESC',
-                    $productIdentifierExpression . ' DESC',
-                    new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC'),
-                ]
-            );
+            $orderParts = [
+                'review_data_score DESC',
+                'auto_score DESC',
+            ];
+            if ($useSeed) {
+                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
+            }
+            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
+            $orderParts[] = $productIdentifierExpression . ' DESC';
+            $select->order($orderParts);
 
             $bind[':review_store_id'] = (int) $storeId;
             $bind[':approved_status_code'] = 'Approved';
         } elseif ($preferByLinksCounts) {
-            $linksScoreExpression = sprintf(
-                'COALESCE(link_counts.related_count, 0) * 100000'
-                . ' + COALESCE(link_counts.upsell_count, 0) * 10000'
-                . ' + COALESCE(link_counts.crosssell_count, 0) * 1000'
-                . ' + %s',
-                $productIdentifierExpression
-            );
+            $linksScoreParts = [
+                'COALESCE(link_counts.related_count, 0) * 100000',
+                'COALESCE(link_counts.upsell_count, 0) * 10000',
+                'COALESCE(link_counts.crosssell_count, 0) * 1000',
+            ];
+            // Same idea as above: without a seed we keep entity_id as the in-bucket tiebreaker,
+            // and with a seed we hand that role over to randomization.
+            if (!$useSeed) {
+                $linksScoreParts[] = $productIdentifierExpression;
+            }
+            $linksScoreExpression = implode(' + ', $linksScoreParts);
 
             $select->columns(
                 [
@@ -275,20 +301,23 @@ SQL;
                 ]
             );
 
-            $select->order(
-                [
-                    'links_score DESC',
-                    $productIdentifierExpression . ' DESC',
-                    new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC'),
-                ]
-            );
+            $orderParts = [
+                'links_score DESC',
+            ];
+            if ($useSeed) {
+                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
+            }
+            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
+            $orderParts[] = $productIdentifierExpression . ' DESC';
+            $select->order($orderParts);
         } else {
-            $select->order(
-                [
-                    $productIdentifierExpression . ' DESC',
-                    new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC'),
-                ]
-            );
+            $orderParts = [];
+            if ($useSeed) {
+                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
+            }
+            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
+            $orderParts[] = $productIdentifierExpression . ' DESC';
+            $select->order($orderParts);
         }
 
         $select->limit($limit);

@@ -4,9 +4,12 @@
 declare(strict_types=1);
 
 use Magento\Framework\App\Bootstrap;
-use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Api\CollectMetadataInterface;
+use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
+use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This script must be run from CLI.\n");
@@ -33,9 +36,15 @@ function main(array $argv): int
         return 0;
     }
 
-    $maxUrlsPerStore = $arguments['max_urls_per_store'];
-    if ($maxUrlsPerStore === null) {
+    $maxUrlsPerProductType = $arguments['max_urls_per_product_type'];
+    if ($maxUrlsPerProductType === null) {
         fwrite(STDERR, usage($argv[0]));
+        return 2;
+    }
+
+    $fullActionName = $arguments['full_action_name'];
+    if (!in_array($fullActionName, CollectMetadataInterface::SUPPORTED_FULL_ACTION_NAMES, true)) {
+        fwrite(STDERR, 'Unsupported full action name: ' . $fullActionName . PHP_EOL);
         return 2;
     }
 
@@ -48,10 +57,26 @@ function main(array $argv): int
 
     /** @var StoreManagerInterface $storeManager */
     $storeManager = $objectManager->get(StoreManagerInterface::class);
-    /** @var ResourceConnection $resourceConnection */
-    $resourceConnection = $objectManager->get(ResourceConnection::class);
 
-    $targets = generateTargets($storeManager, $resourceConnection, $maxUrlsPerStore);
+    // SuitableProductsProvider asserts it runs in "collect" mode - flip the registry flag
+    // before resolving the provider so the assertion (when assertions are enabled) passes.
+    /** @var EnergeticRegistry $energeticRegistry */
+    $energeticRegistry = $objectManager->get(EnergeticRegistry::class);
+    $energeticRegistry->set(RegistryMetadataInterface::IS_COLLECT, true);
+    $energeticRegistry->set(
+        RegistryMetadataInterface::COLLECT_FULL_ACTION_NAME,
+        $fullActionName
+    );
+
+    /** @var SuitableProductsProvider $suitableProductsProvider */
+    $suitableProductsProvider = $objectManager->get(SuitableProductsProvider::class);
+
+    $targets = generateTargets(
+        $storeManager,
+        $suitableProductsProvider,
+        $maxUrlsPerProductType,
+        $arguments['seed']
+    );
     if (count($targets) === 0) {
         throw new RuntimeException('No product URLs found.');
     }
@@ -72,12 +97,14 @@ function main(array $argv): int
 
 /**
  * @param string[] $argv
- * @return array{max_urls_per_store: ?int, help: bool}
+ * @return array{max_urls_per_product_type: ?int, full_action_name: string, seed: ?int, help: bool}
  */
 function parseArguments(array $argv): array
 {
     $result = [
-        'max_urls_per_store' => null,
+        'max_urls_per_product_type' => null,
+        'full_action_name' => CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
+        'seed' => null,
         'help' => false,
     ];
 
@@ -87,11 +114,25 @@ function parseArguments(array $argv): array
             continue;
         }
 
-        if ($result['max_urls_per_store'] === null) {
-            if (!ctype_digit($argument) || (int)$argument <= 0) {
-                throw new InvalidArgumentException('max-urls-per-store must be a positive integer.');
+        if (preg_match('/^--full-action-name=(.+)$/', $argument, $matches)) {
+            $result['full_action_name'] = $matches[1];
+            continue;
+        }
+
+        if (preg_match('/^--seed=(.+)$/', $argument, $matches)) {
+            $seedValue = $matches[1];
+            if (!preg_match('/^-?\d+$/', $seedValue)) {
+                throw new InvalidArgumentException('--seed must be an integer.');
             }
-            $result['max_urls_per_store'] = (int)$argument;
+            $result['seed'] = (int) $seedValue;
+            continue;
+        }
+
+        if ($result['max_urls_per_product_type'] === null) {
+            if (!ctype_digit($argument) || (int) $argument <= 0) {
+                throw new InvalidArgumentException('max-urls-per-product-type must be a positive integer.');
+            }
+            $result['max_urls_per_product_type'] = (int) $argument;
             continue;
         }
 
@@ -106,8 +147,9 @@ function parseArguments(array $argv): array
  */
 function generateTargets(
     StoreManagerInterface $storeManager,
-    ResourceConnection $resourceConnection,
-    int $maxUrlsPerStore
+    SuitableProductsProvider $suitableProductsProvider,
+    int $maxUrlsPerProductType,
+    ?int $seed
 ): array {
     $targets = [];
 
@@ -116,15 +158,16 @@ function generateTargets(
             continue;
         }
 
-        $baseUrl = rtrim((string)$store->getBaseUrl(UrlInterface::URL_TYPE_WEB), '/');
+        $baseUrl = rtrim((string) $store->getBaseUrl(UrlInterface::URL_TYPE_WEB), '/');
         if ($baseUrl === '') {
             continue;
         }
 
         $requestPaths = fetchProductRequestPaths(
-            $resourceConnection,
-            (int)$store->getId(),
-            $maxUrlsPerStore
+            $suitableProductsProvider,
+            (int) $store->getId(),
+            $maxUrlsPerProductType,
+            $seed
         );
         foreach ($requestPaths as $requestNum => $requestPath) {
             $targets[] = 'GET '
@@ -140,40 +183,57 @@ function generateTargets(
  * @return string[]
  */
 function fetchProductRequestPaths(
-    ResourceConnection $resourceConnection,
+    SuitableProductsProvider $suitableProductsProvider,
     int $storeId,
-    int $limit
+    int $limit,
+    ?int $seed
 ): array {
-    $connection = $resourceConnection->getConnection();
-    $select = $connection->select()
-        ->distinct(true)
-        ->from(
-            $resourceConnection->getTableName('url_rewrite'),
-            ['request_path']
-        )
-        ->where('store_id = ?', $storeId)
-        ->where('entity_type = ?', 'product')
-        ->where('redirect_type = ?', 0)
-        ->where('request_path IS NOT NULL')
-        ->where('request_path <> ?', '')
-        ->order('request_path ASC')
-        ->limit($limit);
+    $requestPaths = [];
 
-    return array_values(array_filter(
-        array_map('strval', $connection->fetchCol($select)),
-        static function (string $requestPath): bool {
-            return trim($requestPath) !== '';
+    foreach (CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES as $productType) {
+        $rows = $suitableProductsProvider->provide(
+            $storeId,
+            $productType,
+            $limit,
+            false,
+            false,
+            $seed
+        );
+        if (!$rows) {
+            continue;
         }
-    ));
+
+        foreach ($rows as $row) {
+            $requestPath = isset($row['request_path']) ? (string) $row['request_path'] : '';
+            if (trim($requestPath) === '') {
+                continue;
+            }
+            $requestPaths[] = $requestPath;
+        }
+    }
+
+    return array_values(array_unique($requestPaths));
 }
 
 function usage(string $script): string
 {
+    $defaultFullActionName = CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW;
+
     return <<<TXT
 Usage:
-  php {$script} [max-urls-per-store]
+  php {$script} [max-urls-per-product-type] [--full-action-name=<name>] [--seed=<int>]
 
-Generates targets file. Requires max-urls-per-store argument.
+Arguments:
+  max-urls-per-product-type   Positive integer, maximum number of product URLs collected
+                              per product type per store.
+
+Options:
+  --full-action-name=<name>   Full action name. Default: {$defaultFullActionName}
+  --seed=<int>                Optional integer seed for reproducible pseudo-random ordering
+                              of selected product URLs.
+  -h, --help                  Show this help message.
+
+Generates targets file for vegeta benchmark.
 
 TXT;
 }
