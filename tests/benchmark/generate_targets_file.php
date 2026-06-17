@@ -121,8 +121,15 @@ function generateTargets(
             continue;
         }
 
-        foreach (fetchProductRequestPaths($resourceConnection, (int)$store->getId(), $maxUrlsPerStore) as $requestPath) {
-            $targets[] = 'GET ' . $baseUrl . '/' . ltrim($requestPath, '/');
+        $requestPaths = fetchProductRequestPaths(
+            $resourceConnection,
+            (int)$store->getId(),
+            $maxUrlsPerStore
+        );
+        foreach ($requestPaths as $requestNum => $requestPath) {
+            $targets[] = 'GET '
+                . $baseUrl . '/' . ltrim($requestPath, '/')
+                . '?vegeta_bypass=' . $requestNum;
         }
     }
 
