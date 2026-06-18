@@ -6,41 +6,30 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Service\UrlRequester;
 
-use Magento\Customer\Api\Data\CustomerInterface;
-use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\EnergeticHeaderMetadataInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Session\SaveHandlerInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterServiceInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
+use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider as EnergeticSessionIdProvider;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\UrlRequesterTrait;
 
 class UrlRequesterCurlService implements UrlRequesterServiceInterface
 {
     use DeferredAssertTrait;
+    use DeferredDependenciesTrait;
     use UrlRequesterTrait;
 
     /**
      * @var State
      */
     private $appState;
-
-    /**
-     * @var SaveHandlerInterface
-     */
-    private $sessionSaveHandler;
-
-    /**
-     * @var CustomerRepositoryInterface
-     */
-    private $customerRepository;
 
     /**
      * @var StoreManagerInterface
@@ -59,15 +48,11 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
 
     public function __construct(
         State $appState,
-        SaveHandlerInterface $sessionSaveHandler,
-        CustomerRepositoryInterface $customerRepository,
         StoreManagerInterface $storeManager,
         EnergeticConfigProvider $energeticConfigProvider,
         EnergeticSessionIdProvider $energeticSessionIdProvider
     ) {
         $this->appState = $appState;
-        $this->sessionSaveHandler = $sessionSaveHandler;
-        $this->customerRepository = $customerRepository;
         $this->storeManager = $storeManager;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSessionIdProvider = $energeticSessionIdProvider;
@@ -136,7 +121,7 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         if (null !== $customerId) {
             $headers = array_merge(
                 $headers,
-                $this->emulateCustomerLogin($customerId)
+                [$this->getCustomerCookieProvider()->provide($customerId)]
             );
         }
 
@@ -172,102 +157,6 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         return [
             $energeticHeader,
         ];
-    }
-
-    /**
-     * @param int $customerId
-     *
-     * @return array headers to set
-     */
-    private function emulateCustomerLogin($customerId)
-    {
-        $customer = $this->findCustomerById($customerId);
-        $sessionName = session_name() ?: 'PHPSESSID';
-        $sessionId = bin2hex(random_bytes(16));
-        $customerSessionData = [
-            'customer_id' => (int) $customer->getId(),
-            'customer_group_id' => (int) $customer->getGroupId(),
-        ];
-        $sessionData = $this->encodeSessionData(
-            [
-                'customer' => $customerSessionData,
-                $this->getWebsiteCustomerSessionNamespace() => $customerSessionData,
-            ]
-        );
-
-        $this->writeCustomerSessionData($sessionId, $sessionData);
-
-        $cookieHeader = 'Cookie: ' . $sessionName . '=' . $sessionId . ';';
-
-        return [
-            $cookieHeader,
-        ];
-    }
-
-    /**
-     * @return string
-     */
-    private function getWebsiteCustomerSessionNamespace()
-    {
-        return 'customer_' . $this->storeManager->getWebsite()->getCode();
-    }
-
-    /**
-     * @param string $sessionId
-     * @param string $sessionData
-     *
-     * @return void
-     */
-    private function writeCustomerSessionData($sessionId, $sessionData)
-    {
-        $sessionConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::PHP_SESSION_CONFIG);
-        if ('files' === ($sessionConfig['save_handler'] ?? null)) {
-            $this->writeCustomerSessionFile($sessionId, $sessionData, $sessionConfig);
-            return;
-        }
-
-        if (!$this->sessionSaveHandler->write($sessionId, $sessionData)) {
-            throw new \RuntimeException('Magento did not write customer session data.');
-        }
-    }
-
-    /**
-     * @param string $sessionId
-     * @param string $sessionData
-     * @param array $sessionConfig
-     *
-     * @return void
-     */
-    private function writeCustomerSessionFile($sessionId, $sessionData, $sessionConfig)
-    {
-        $savePath = $sessionConfig['save_path'] ?? '';
-        if (!is_dir($savePath) && defined('BP')) {
-            $savePath = BP . '/var/session';
-        }
-
-        if (!is_dir($savePath)) {
-            throw new \RuntimeException('Magento session save path does not exist: ' . $savePath);
-        }
-
-        $sessionFile = rtrim($savePath, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'sess_' . $sessionId;
-        if (false === file_put_contents($sessionFile, $sessionData, LOCK_EX)) {
-            throw new \RuntimeException('Magento did not write customer session data.');
-        }
-    }
-
-    /**
-     * @param array $sessionData
-     *
-     * @return string
-     */
-    private function encodeSessionData($sessionData)
-    {
-        $encoded = '';
-        foreach ($sessionData as $key => $value) {
-            $encoded .= $key . '|' . serialize($value);
-        }
-
-        return $encoded;
     }
 
     /**
@@ -494,15 +383,5 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             . UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM
             . '='
             . rawurlencode($collectRequestId);
-    }
-
-    /**
-     * @param int $customerId
-     *
-     * @return CustomerInterface
-     */
-    function findCustomerById($customerId)
-    {
-        return $this->customerRepository->getById($customerId);
     }
 }

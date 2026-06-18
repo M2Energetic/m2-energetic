@@ -5,10 +5,12 @@ declare(strict_types=1);
 
 use Magento\Framework\App\Bootstrap;
 use Magento\Framework\UrlInterface;
+use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
+use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 
 if (PHP_SAPI !== 'cli') {
@@ -55,11 +57,29 @@ function main(array $argv): int
     $bootstrap = Bootstrap::create(BP, $_SERVER);
     $objectManager = $bootstrap->getObjectManager();
 
+    $samplesInfo = readSamplesInfo($magentoRoot, $fullActionName);
+    if ($samplesInfo['product_types'] === []) {
+        throw new RuntimeException(
+            'samples.txt has no product_types - run energetic:collect-samples first.'
+        );
+    }
+    if ($samplesInfo['customer'] && $samplesInfo['customer_id'] === null) {
+        throw new RuntimeException(
+            'samples.txt has "customer: yes" but no "customer_id" - re-run energetic:collect-samples '
+            . 'with --customer-id to record the customer used during collect.'
+        );
+    }
+    if (!$samplesInfo['customer'] && !$samplesInfo['guest']) {
+        throw new RuntimeException(
+            'samples.txt has neither customer nor guest variation - nothing to benchmark.'
+        );
+    }
+
     /** @var StoreManagerInterface $storeManager */
     $storeManager = $objectManager->get(StoreManagerInterface::class);
 
-    // SuitableProductsProvider asserts it runs in "collect" mode - flip the registry flag
-    // before resolving the provider so the assertion (when assertions are enabled) passes.
+    // SuitableProductsProvider and CustomerCookieProvider assert they run in "collect" mode -
+    // flip the registry flag before resolving them so the assertion passes.
     /** @var EnergeticRegistry $energeticRegistry */
     $energeticRegistry = $objectManager->get(EnergeticRegistry::class);
     $energeticRegistry->set(RegistryMetadataInterface::IS_COLLECT, true);
@@ -70,10 +90,14 @@ function main(array $argv): int
 
     /** @var SuitableProductsProvider $suitableProductsProvider */
     $suitableProductsProvider = $objectManager->get(SuitableProductsProvider::class);
+    /** @var CustomerCookieProvider $customerCookieProvider */
+    $customerCookieProvider = $objectManager->get(CustomerCookieProvider::class);
 
     $targets = generateTargets(
         $storeManager,
         $suitableProductsProvider,
+        $customerCookieProvider,
+        $samplesInfo,
         $maxUrlsPerProductType,
         $arguments['seed']
     );
@@ -86,7 +110,10 @@ function main(array $argv): int
         throw new RuntimeException('Failed to create directory: ' . $targetsDir);
     }
     $targetsFile = $targetsDir . '/targets.txt';
-    if (false === file_put_contents($targetsFile, implode(PHP_EOL, $targets) . PHP_EOL)) {
+    // Vegeta multi-line targets are separated by a single blank line; each target
+    // block itself ends with a newline. Two-character "\n\n" separator yields the
+    // expected layout when joined.
+    if (false === file_put_contents($targetsFile, implode("\n", $targets))) {
         throw new RuntimeException('Failed to write targets file: ' . $targetsFile);
     }
 
@@ -143,15 +170,83 @@ function parseArguments(array $argv): array
 }
 
 /**
- * @return string[]
+ * Read and parse var/energetic/samples/<fullActionName>/samples.txt.
+ *
+ * Mirrors the format produced by PCODE\M2Energetic\Console\Command\CollectSamplesCommand.
+ *
+ * @return array{product_types: string[], customer: bool, customer_id: ?int, guest: bool, cold_requests: bool, hot_requests: bool}
+ */
+function readSamplesInfo(string $magentoRoot, string $fullActionName): array
+{
+    $relativePath = CollectMetadataInterface::OUTPUT_DIRECTORY
+        . '/' . $fullActionName
+        . '/samples.txt';
+    $samplesPath = $magentoRoot . '/var/' . $relativePath;
+    if (!is_file($samplesPath)) {
+        throw new RuntimeException(
+            'samples.txt not found at ' . $samplesPath
+            . ' - run bin/magento energetic:collect-samples first.'
+        );
+    }
+
+    $info = [
+        'product_types' => [],
+        'customer' => false,
+        'customer_id' => null,
+        'guest' => false,
+        'cold_requests' => false,
+        'hot_requests' => false,
+    ];
+
+    $booleanKeys = ['customer', 'guest', 'cold_requests', 'hot_requests'];
+    foreach (preg_split('/\R/', (string) file_get_contents($samplesPath)) as $line) {
+        $line = trim($line);
+        if ($line === '') {
+            continue;
+        }
+        $colonPosition = strpos($line, ':');
+        if ($colonPosition === false) {
+            continue;
+        }
+        $key = trim(substr($line, 0, $colonPosition));
+        $value = trim(substr($line, $colonPosition + 1));
+
+        if ($key === 'product_types') {
+            $info['product_types'] = $value === ''
+                ? []
+                : array_values(array_filter(array_map('trim', explode(',', $value))));
+            continue;
+        }
+
+        if ($key === 'customer_id') {
+            $info['customer_id'] = $value === '' ? null : (int) $value;
+            continue;
+        }
+
+        if (in_array($key, $booleanKeys, true)) {
+            $info[$key] = strtolower($value) === 'yes';
+        }
+    }
+
+    return $info;
+}
+
+/**
+ * Build multi-line vegeta target blocks for all stores x (guest|customer) x product paths.
+ *
+ * @param array{product_types: string[], customer: bool, customer_id: ?int, guest: bool, cold_requests: bool, hot_requests: bool} $samplesInfo
+ * @return string[] each element is a multi-line target block ending with "\n"
  */
 function generateTargets(
     StoreManagerInterface $storeManager,
     SuitableProductsProvider $suitableProductsProvider,
+    CustomerCookieProvider $customerCookieProvider,
+    array $samplesInfo,
     int $maxUrlsPerProductType,
     ?int $seed
 ): array {
     $targets = [];
+    $requestNum = 0;
 
     foreach ($storeManager->getStores(false) as $store) {
         if (method_exists($store, 'isActive') && !$store->isActive()) {
@@ -166,13 +261,42 @@ function generateTargets(
         $requestPaths = fetchProductRequestPaths(
             $suitableProductsProvider,
             (int) $store->getId(),
+            $samplesInfo['product_types'],
             $maxUrlsPerProductType,
             $seed
         );
-        foreach ($requestPaths as $requestNum => $requestPath) {
-            $targets[] = 'GET '
-                . $baseUrl . '/' . ltrim($requestPath, '/')
-                . '?vegeta_bypass=' . $requestNum;
+        if ($requestPaths === []) {
+            continue;
+        }
+
+        $customerCookieLine = null;
+        if ($samplesInfo['customer']) {
+            $customerCookieLine = obtainCustomerCookieLine(
+                $storeManager,
+                $customerCookieProvider,
+                $store,
+                (int) $samplesInfo['customer_id']
+            );
+        }
+
+        foreach ($requestPaths as $requestPath) {
+            $url = $baseUrl . '/' . ltrim($requestPath, '/');
+
+            if ($samplesInfo['guest']) {
+                $targets[] = buildTargetBlock(
+                    $url . '?vegeta_bypass=' . $requestNum,
+                    []
+                );
+                $requestNum++;
+            }
+
+            if ($samplesInfo['customer']) {
+                $targets[] = buildTargetBlock(
+                    $url . '?vegeta_bypass=' . $requestNum,
+                    null === $customerCookieLine ? [] : [$customerCookieLine]
+                );
+                $requestNum++;
+            }
         }
     }
 
@@ -185,12 +309,13 @@ function generateTargets(
 function fetchProductRequestPaths(
     SuitableProductsProvider $suitableProductsProvider,
     int $storeId,
+    array $productTypes,
     int $limit,
     ?int $seed
 ): array {
     $requestPaths = [];
 
-    foreach (CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES as $productType) {
+    foreach ($productTypes as $productType) {
         $rows = $suitableProductsProvider->provide(
             $storeId,
             $productType,
@@ -215,6 +340,64 @@ function fetchProductRequestPaths(
     return array_values(array_unique($requestPaths));
 }
 
+/**
+ * Resolve a logged-in customer Cookie header for the given store's website.
+ * CustomerCookieProvider derives the per-website session namespace from the
+ * "current" website on the StoreManager, so we briefly switch to the target
+ * store before asking it for a cookie.
+ */
+function obtainCustomerCookieLine(
+    StoreManagerInterface $storeManager,
+    CustomerCookieProvider $customerCookieProvider,
+    StoreInterface $store,
+    int $customerId
+): string {
+    $previousStoreCode = null;
+    if (method_exists($storeManager, 'getStore') && method_exists($storeManager, 'setCurrentStore')) {
+        try {
+            $previousStoreCode = $storeManager->getStore()->getCode();
+        } catch (Throwable $exception) {
+            $previousStoreCode = null;
+        }
+        $storeManager->setCurrentStore($store);
+    }
+
+    try {
+        $cookieHeaders = $customerCookieProvider->provide($customerId);
+    } finally {
+        if ($previousStoreCode !== null) {
+            $storeManager->setCurrentStore($previousStoreCode);
+        }
+    }
+
+    foreach ((array) $cookieHeaders as $headerLine) {
+        if (is_string($headerLine) && stripos($headerLine, 'Cookie:') === 0) {
+            return $headerLine;
+        }
+    }
+
+    throw new RuntimeException(
+        'CustomerCookieProvider did not return a Cookie header for customer ID ' . $customerId
+    );
+}
+
+/**
+ * Build a vegeta multi-line target block: "METHOD URL\n[Header: value\n]*".
+ * Trailing newline lets generateTargets() join blocks with "\n", producing the
+ * blank-line separators that vegeta expects in -lazy mode.
+ *
+ * @param string[] $headerLines
+ */
+function buildTargetBlock(string $url, array $headerLines): string
+{
+    $block = 'GET ' . $url . "\n";
+    foreach ($headerLines as $headerLine) {
+        $block .= $headerLine . "\n";
+    }
+
+    return $block;
+}
+
 function usage(string $script): string
 {
     $defaultFullActionName = CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW;
@@ -233,7 +416,11 @@ Options:
                               of selected product URLs.
   -h, --help                  Show this help message.
 
-Generates targets file for vegeta benchmark.
+Reads var/energetic/samples/<full-action-name>/samples.txt to find out which product
+types, guest/customer variations and (if applicable) customer ID to use, then emits
+vegeta multi-line targets to var/energetic/benchmark/targets.txt. For customer
+variation requests, attaches a "Cookie: PHPSESSID=..." header obtained from
+PCODE\M2Energetic\Provider\CustomerCookieProvider.
 
 TXT;
 }

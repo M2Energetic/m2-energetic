@@ -16,7 +16,6 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use Symfony\Component\Console\Command\Command;
@@ -78,11 +77,6 @@ class CollectSamplesCommand extends Command
      */
     private $metadataPool;
 
-    /**
-     * @var SuitableProductsProvider
-     */
-    private $suitableProductsProvider;
-
     public function __construct(
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
@@ -90,7 +84,6 @@ class CollectSamplesCommand extends Command
         MetadataPool $metadataPool,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
-        SuitableProductsProvider $suitableProductsProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -100,7 +93,6 @@ class CollectSamplesCommand extends Command
         $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->suitableProductsProvider = $suitableProductsProvider;
     }
 
     /**
@@ -383,9 +375,11 @@ class CollectSamplesCommand extends Command
         $storeId,
         $hyvaStoreId
     ) {
+        $hasCustomerVariation = !$excludeCustomerVariation && null !== $customerId;
         $info = [
             'product_types' => $collectedProductTypes,
-            'customer' => !$excludeCustomerVariation && null !== $customerId,
+            'customer' => $hasCustomerVariation,
+            'customer_id' => $hasCustomerVariation ? (int) $customerId : null,
             'guest' => !$excludeGuestVariation,
             'cold_requests' => !$excludeColdVariation,
             // both branches of the iteration include $isColdRequest=false,
@@ -429,6 +423,9 @@ class CollectSamplesCommand extends Command
         $merged = [
             'product_types' => $mergedProductTypes,
             'customer' => ($existing['customer'] ?? false) || $info['customer'],
+            // Prefer newly provided customer_id; otherwise keep whatever was stored
+            // previously, so that re-running without --customer-id does not erase it.
+            'customer_id' => $info['customer_id'] ?? ($existing['customer_id'] ?? null),
             'guest' => ($existing['guest'] ?? false) || $info['guest'],
             'cold_requests' => ($existing['cold_requests'] ?? false) || $info['cold_requests'],
             'hot_requests' => ($existing['hot_requests'] ?? false) || $info['hot_requests'],
@@ -472,6 +469,11 @@ class CollectSamplesCommand extends Command
                 continue;
             }
 
+            if ('customer_id' === $key) {
+                $result[$key] = '' === $value ? null : (int) $value;
+                continue;
+            }
+
             if (in_array($key, $booleanKeys, true)) {
                 $result[$key] = 'yes' === strtolower($value);
             }
@@ -488,9 +490,10 @@ class CollectSamplesCommand extends Command
     private function formatSamplesInfo(array $info)
     {
         return sprintf(
-            "product_types: %s\ncustomer: %s\nguest: %s\ncold_requests: %s\nhot_requests: %s\n",
+            "product_types: %s\ncustomer: %s\ncustomer_id: %s\nguest: %s\ncold_requests: %s\nhot_requests: %s\n",
             implode(', ', $info['product_types']),
             $info['customer'] ? 'yes' : 'no',
+            null === ($info['customer_id'] ?? null) ? '' : (string) $info['customer_id'],
             $info['guest'] ? 'yes' : 'no',
             $info['cold_requests'] ? 'yes' : 'no',
             $info['hot_requests'] ? 'yes' : 'no'
@@ -751,7 +754,7 @@ EOT
      */
     private function findAutoProduct($storeId, $productType, ?int $seed = null)
     {
-        $result = $this->suitableProductsProvider->provide(
+        $result = $this->getSuitableProductsProvider()->provide(
             $storeId,
             $productType,
             1,

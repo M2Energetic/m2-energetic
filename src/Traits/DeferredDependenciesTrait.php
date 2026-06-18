@@ -14,6 +14,7 @@ use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
+use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\DBSchemaProvider;
@@ -21,6 +22,7 @@ use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
 use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
+use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use PCODE\M2Energetic\Service\FlushCachesService;
@@ -146,6 +148,16 @@ trait DeferredDependenciesTrait
      * @var ReflectionUtil
      */
     private $reflectionUtil;
+
+    /**
+     * @var SuitableProductsProvider
+     */
+    private $suitableProductsProvider;
+
+    /**
+     * @var CustomerCookieProvider
+     */
+    private $customerCookieProvider;
 
     /**
      * @return QueryLogger
@@ -445,5 +457,31 @@ trait DeferredDependenciesTrait
         }
 
         return $this->reflectionUtil;
+    }
+
+    /**
+     * @return SuitableProductsProvider
+     */
+    private function getSuitableProductsProvider()
+    {
+        if (null === $this->suitableProductsProvider) {
+            $this->suitableProductsProvider = ObjectManager::getInstance()
+                ->get(SuitableProductsProvider::class);
+        }
+
+        return $this->suitableProductsProvider;
+    }
+
+    /**
+     * @return CustomerCookieProvider
+     */
+    private function getCustomerCookieProvider()
+    {
+        if (null === $this->customerCookieProvider) {
+            $this->customerCookieProvider = ObjectManager::getInstance()
+                ->get(CustomerCookieProvider::class);
+        }
+
+        return $this->customerCookieProvider;
     }
 }
