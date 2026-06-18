@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Config\Share as CustomerConfigShare;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -285,6 +286,13 @@ class CollectSamplesCommand extends Command
             $this->warnIfStoreHasNoProductRatings($storeId, $output);
         } elseif ($productType) {
             $collectedProductTypes = [$productType];
+        } else {
+            $collectedProductTypes = $this->getProductTypesByPaths($storeId, $paths);
+            if (!$collectedProductTypes) {
+                $output->writeln(
+                    '<comment>Could not detect product types for requested paths; samples info will not list them.</comment>'
+                );
+            }
         }
 
         $outputDirectory = sprintf(
@@ -764,6 +772,64 @@ EOT
         );
 
         return $result ? $result[0] : null;
+    }
+
+    /**
+     * @param int $storeId
+     * @param string[] $paths
+     *
+     * @return string[]
+     */
+    private function getProductTypesByPaths($storeId, array $paths)
+    {
+        $normalizedPaths = [];
+        foreach ($paths as $path) {
+            $path = trim((string) $path);
+            if ('' === $path) {
+                continue;
+            }
+
+            $normalizedPaths[] = ltrim($path, '/');
+        }
+        $normalizedPaths = array_values(array_unique($normalizedPaths));
+        if (!$normalizedPaths) {
+            return [];
+        }
+
+        $connection = $this->resourceConnection->getConnection();
+        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
+        $productIdentifierField = $metadata->getIdentifierField();
+
+        $select = $connection->select()
+            ->from(
+                ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
+                []
+            )
+            ->join(
+                ['e' => $metadata->getEntityTable()],
+                sprintf('e.%s = ur.entity_id', $productIdentifierField),
+                ['type_id' => 'e.' . ProductInterface::TYPE_ID]
+            )
+            ->where('ur.entity_type = :url_rewrite_entity_type')
+            ->where('ur.store_id = :store_id')
+            ->where('ur.redirect_type = :redirect_type')
+            ->where('ur.request_path IN (?)', $normalizedPaths)
+            ->group('e.' . ProductInterface::TYPE_ID)
+            ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
+
+        $productTypes = $connection->fetchCol(
+            (string) $select,
+            [
+                ':store_id' => (int) $storeId,
+                ':url_rewrite_entity_type' => 'product',
+                ':redirect_type' => 0,
+            ]
+        );
+
+        return array_values(array_intersect(
+            CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
+            $productTypes
+        ));
     }
 
     /**
