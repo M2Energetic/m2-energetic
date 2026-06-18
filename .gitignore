@@ -1,3 +1,4 @@
 /tests/benchmark/targets.txt
 /tests/.phpunit.result.cache
+/.pre-commit-config.yaml
 *.swp
