@@ -6,11 +6,11 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Service\UrlRequester;
 
-use Magento\Customer\Api\EnergeticHeaderMetadataInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PCODE\M2Energetic\Api\EnergeticHeaderMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterServiceInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
@@ -120,10 +120,7 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         );
 
         if (null !== $customerId) {
-            $headers = array_merge(
-                $headers,
-                [$this->getCustomerCookieProvider()->provide($customerId)]
-            );
+            $headers[] = $this->getCustomerCookieProvider()->provide($customerId);
         }
 
         return $this->doRequest(

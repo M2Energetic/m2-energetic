@@ -363,22 +363,20 @@ function obtainCustomerCookieLine(
     }
 
     try {
-        $cookieHeaders = $customerCookieProvider->provide($customerId);
+        $cookieHeader = $customerCookieProvider->provide($customerId);
     } finally {
         if ($previousStoreCode !== null) {
             $storeManager->setCurrentStore($previousStoreCode);
         }
     }
 
-    foreach ((array) $cookieHeaders as $headerLine) {
-        if (is_string($headerLine) && stripos($headerLine, 'Cookie:') === 0) {
-            return $headerLine;
-        }
+    if (!is_string($cookieHeader) || stripos($cookieHeader, 'Cookie:') !== 0) {
+        throw new RuntimeException(
+            'CustomerCookieProvider did not return a Cookie header for customer ID ' . $customerId
+        );
     }
 
-    throw new RuntimeException(
-        'CustomerCookieProvider did not return a Cookie header for customer ID ' . $customerId
-    );
+    return $cookieHeader;
 }
 
 /**

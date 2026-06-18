@@ -82,11 +82,7 @@ class CustomerCookieProvider
 
         $this->writeCustomerSessionData($sessionId, $sessionData);
 
-        $cookieHeader = 'Cookie: ' . $sessionName . '=' . $sessionId . ';';
-
-        return [
-            $cookieHeader,
-        ];
+        return 'Cookie: ' . $sessionName . '=' . $sessionId . ';';
     }
 
     /**
