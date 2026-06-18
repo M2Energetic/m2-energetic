@@ -783,6 +783,7 @@ EOT
     private function getProductTypesByPaths($storeId, array $paths)
     {
         $normalizedPaths = [];
+        $productIds = [];
         foreach ($paths as $path) {
             $path = trim((string) $path);
             if ('' === $path) {
@@ -790,46 +791,87 @@ EOT
             }
 
             $normalizedPaths[] = ltrim($path, '/');
+            $productId = $this->extractProductIdFromControllerPath($path);
+            if (null !== $productId) {
+                $productIds[] = $productId;
+            }
         }
         $normalizedPaths = array_values(array_unique($normalizedPaths));
-        if (!$normalizedPaths) {
+        $productIds = array_values(array_unique($productIds));
+        if (!$normalizedPaths && !$productIds) {
             return [];
         }
 
         $connection = $this->resourceConnection->getConnection();
         $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
         $productIdentifierField = $metadata->getIdentifierField();
+        $productTypes = [];
 
-        $select = $connection->select()
-            ->from(
-                ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
-                []
-            )
-            ->join(
-                ['e' => $metadata->getEntityTable()],
-                sprintf('e.%s = ur.entity_id', $productIdentifierField),
-                ['type_id' => 'e.' . ProductInterface::TYPE_ID]
-            )
-            ->where('ur.entity_type = :url_rewrite_entity_type')
-            ->where('ur.store_id = :store_id')
-            ->where('ur.redirect_type = :redirect_type')
-            ->where('ur.request_path IN (?)', $normalizedPaths)
-            ->group('e.' . ProductInterface::TYPE_ID)
-            ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
+        if ($normalizedPaths) {
+            $select = $connection->select()
+                ->from(
+                    ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
+                    []
+                )
+                ->join(
+                    ['e' => $metadata->getEntityTable()],
+                    sprintf('e.%s = ur.entity_id', $productIdentifierField),
+                    ['type_id' => 'e.' . ProductInterface::TYPE_ID]
+                )
+                ->where('ur.entity_type = :url_rewrite_entity_type')
+                ->where('ur.store_id = :store_id')
+                ->where('ur.redirect_type = :redirect_type')
+                ->where('ur.request_path IN (?)', $normalizedPaths)
+                ->group('e.' . ProductInterface::TYPE_ID)
+                ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
 
-        $productTypes = $connection->fetchCol(
-            (string) $select,
-            [
-                ':store_id' => (int) $storeId,
-                ':url_rewrite_entity_type' => 'product',
-                ':redirect_type' => 0,
-            ]
-        );
+            $productTypes = array_merge(
+                $productTypes,
+                $connection->fetchCol(
+                    (string) $select,
+                    [
+                        ':store_id' => (int) $storeId,
+                        ':url_rewrite_entity_type' => 'product',
+                        ':redirect_type' => 0,
+                    ]
+                )
+            );
+        }
+
+        if ($productIds) {
+            $select = $connection->select()
+                ->from(
+                    ['e' => $metadata->getEntityTable()],
+                    ['type_id' => 'e.' . ProductInterface::TYPE_ID]
+                )
+                ->where('e.' . $productIdentifierField . ' IN (?)', $productIds)
+                ->group('e.' . ProductInterface::TYPE_ID)
+                ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
+
+            $productTypes = array_merge(
+                $productTypes,
+                $connection->fetchCol((string) $select)
+            );
+        }
 
         return array_values(array_intersect(
             CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
-            $productTypes
+            array_values(array_unique($productTypes))
         ));
+    }
+
+    /**
+     * @param string $path
+     *
+     * @return int|null
+     */
+    private function extractProductIdFromControllerPath($path)
+    {
+        if (!preg_match('#(?:^|/)catalog/product/view/id/(\d+)(?:/|$)#', $path, $matches)) {
+            return null;
+        }
+
+        return (int) $matches[1];
     }
 
     /**
