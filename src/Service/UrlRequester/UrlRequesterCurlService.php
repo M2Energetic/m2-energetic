@@ -14,16 +14,17 @@ use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterServiceInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider as EnergeticSessionIdProvider;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\UrlRequesterTrait;
 
 class UrlRequesterCurlService implements UrlRequesterServiceInterface
 {
     use DeferredAssertTrait;
-    use DeferredDependenciesTrait;
+    // DeferredDependenciesTrait is pulled in transitively via UrlRequesterTrait;
+    // explicitly using it here would re-import its methods and trigger
+    // "Trait method ... has not been applied, because there are collisions"
+    // (mirror of UrlRequesterNativeService which only uses UrlRequesterTrait).
     use UrlRequesterTrait;
 
     /**
