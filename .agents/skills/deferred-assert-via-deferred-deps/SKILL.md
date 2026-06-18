@@ -1,6 +1,6 @@
 ---
 name: deferred-assert-via-deferred-deps
-description: Enforces that any new PHP class using PCODE\M2Energetic\Traits\DeferredAssertTrait is consumed elsewhere in the M2Energetic module only through PCODE\M2Energetic\Traits\DeferredDependenciesTrait (and never via direct constructor injection or instantiation). Use whenever a new class with DeferredAssertTrait is added under external-my-src/PCODE/M2Energetic/src/.
+description: Enforces that any new PHP class using PCODE\M2Energetic\Traits\DeferredAssertTrait is consumed elsewhere in the M2Energetic module only through PCODE\M2Energetic\Traits\DeferredDependenciesTrait (and never via direct constructor injection or instantiation). Use whenever a new class with DeferredAssertTrait is added under repository src/.
 ---
 
 # DeferredAssert classes must always be resolved through DeferredDependenciesTrait
@@ -32,7 +32,7 @@ must not duplicate `use DeferredDependenciesTrait;` if another trait it already 
 
 ## When to use
 
-Whenever you add a new class under `external-my-src/PCODE/M2Energetic/src/` that has
+Whenever you add a new class under repository `src/` that has
 `use PCODE\M2Energetic\Traits\DeferredAssertTrait;` (directly or transitively, e.g.
 through `UrlRequesterTrait`).
 
@@ -43,7 +43,7 @@ through `UrlRequesterTrait`).
    among its used traits.
 
 2. **Add a getter in `DeferredDependenciesTrait`**
-   (`external-my-src/PCODE/M2Energetic/src/Traits/DeferredDependenciesTrait.php`):
+   (repository `src/Traits/DeferredDependenciesTrait.php`):
 
    - add `use PCODE\M2Energetic\Provider\FooProvider;` at the top of the file,
    - add a private property with PHPDoc `@var FooProvider`,
@@ -96,6 +96,5 @@ through `UrlRequesterTrait`).
 
 ## Sanity check after the change
 
-After adding the class / getter, run `./all_instances/recompile_di.sh`
-(from the `external-my-src/PCODE/energetic_tools/` directory). DI compilation
-failing on any instance means a trait collision or a broken dependency graph.
+After adding the class / getter, recompile Magento DI. DI compilation
+failing means a trait collision or a broken dependency graph.
