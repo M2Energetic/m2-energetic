@@ -16,7 +16,8 @@
         "phpunit/phpunit": ">=6.2.0 <13.0.0"
     },
     "suggest": {
-        "magento/framework": "Required when using this package inside Magento 2"
+        "magento/framework": "Required when using this package inside Magento 2",
+        "https://github.com/tsenart/vegeta": "Required when running benchmarks"
     },
     "autoload": {
         "files": [
