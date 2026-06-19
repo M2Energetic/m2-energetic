@@ -45,8 +45,8 @@ function main(array $argv): int
         return 0;
     }
 
-    $maxUrlsPerProductType = $arguments['max_urls_per_product_type'];
-    if ($maxUrlsPerProductType === null) {
+    $maxUrls = $arguments['max_urls'];
+    if ($maxUrls === null) {
         fwrite(STDERR, usage($argv[0]));
         return 2;
     }
@@ -112,7 +112,7 @@ function main(array $argv): int
         $suitableProductsProvider,
         $customerCookieProvider,
         $samplesInfo,
-        $maxUrlsPerProductType,
+        $maxUrls,
         $arguments['seed']
     );
     if (count($targets) === 0) {
@@ -138,12 +138,14 @@ function main(array $argv): int
 
 /**
  * @param string[] $argv
- * @return array{max_urls_per_product_type: ?int, full_action_name: string, seed: ?int, help: bool}
+ * @return array{max_urls: ?int, full_action_name: string, seed: ?int, help: bool}
  */
 function parseArguments(array $argv): array
 {
+    // for full_action_nameset to 'catalog_product_view'
+    // *max_urls means *max_urls_per_product_type
     $result = [
-        'max_urls_per_product_type' => null,
+        'max_urls' => null,
         'full_action_name' => CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
         'seed' => null,
         'help' => false,
@@ -169,11 +171,11 @@ function parseArguments(array $argv): array
             continue;
         }
 
-        if ($result['max_urls_per_product_type'] === null) {
+        if ($result['max_urls'] === null) {
             if (!ctype_digit($argument) || (int) $argument <= 0) {
-                throw new InvalidArgumentException('max-urls-per-product-type must be a positive integer.');
+                throw new InvalidArgumentException('max-urls must be a positive integer.');
             }
-            $result['max_urls_per_product_type'] = (int) $argument;
+            $result['max_urls'] = (int) $argument;
             continue;
         }
 
@@ -455,11 +457,12 @@ function usage(string $script): string
 
     return <<<TXT
 Usage:
-  php {$script} [max-urls-per-product-type] [--full-action-name=<name>] [--seed=<int>]
+  php {$script} [max-urls] [--full-action-name=<name>] [--seed=<int>]
 
 Arguments:
-  max-urls-per-product-type   Positive integer, maximum number of product URLs collected
-                              per product type per store.
+  max-urls                    Positive integer, for --full-action-name=catalog_product_view
+                              this is maximum number of product URLs collected per product
+                              type per store.
 
 Options:
   --full-action-name=<name>   Full action name. Default: {$defaultFullActionName}
