@@ -10,9 +10,11 @@ use Magento\Customer\Model\Config\Share as CustomerConfigShare;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use Magento\UrlRewrite\Service\V1\Data\UrlRewrite;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
@@ -37,15 +39,13 @@ class CollectSamplesCommand extends Command
     private const OPTION_HYVA_STORE_ID = 'hyva-store-id';
     private const OPTION_PATH = 'path';
     private const OPTION_CUSTOMER_ID = 'customer-id';
+    private const OPTION_HYVA_CUSTOMER_ID = 'hyva-customer-id';
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
     private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
     private const OPTION_EXCLUDE_CUSTOMER_VARIATION = 'exclude-customer-variation';
     private const OPTION_PRODUCT_TYPE = 'product-type';
     private const OPTION_AUTO = 'auto';
     private const OPTION_SEED = 'seed';
-    private const PRODUCT_LINK_TYPE_RELATED = 1;
-    private const PRODUCT_LINK_TYPE_UPSELL = 4;
-    private const PRODUCT_LINK_TYPE_CROSSSELL = 5;
     private const CUSTOMER_ACCOUNT_SHARE_SCOPE_WEBSITE = '1';
 
     /**
@@ -116,8 +116,7 @@ class CollectSamplesCommand extends Command
             self::OPTION_STORE_ID,
             null,
             InputOption::VALUE_REQUIRED,
-            'Store ID, e.g. 2',
-            1
+            'Store ID, e.g. 2'
         );
         $this->addOption(
             self::OPTION_HYVA_STORE_ID,
@@ -136,6 +135,12 @@ class CollectSamplesCommand extends Command
             null,
             InputOption::VALUE_REQUIRED,
             'Customer ID to emulate as logged in before dispatching the frontend request'
+        );
+        $this->addOption(
+            self::OPTION_HYVA_CUSTOMER_ID,
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Customer ID to emulate as logged in on Hyva store before dispatching the frontend request'
         );
         $this->addOption(
             self::OPTION_EXCLUDE_COLD_VARIATION,
@@ -159,7 +164,7 @@ class CollectSamplesCommand extends Command
             self::OPTION_PRODUCT_TYPE,
             null,
             InputOption::VALUE_REQUIRED,
-            'Clear only samples for given product type, e.g. configurable'
+            'Collect only samples for given product type, e.g. configurable'
         );
         $this->addOption(
             self::OPTION_AUTO,
@@ -189,7 +194,10 @@ class CollectSamplesCommand extends Command
             return 1;
         }
 
-        $storeId = (int) $input->getOption(self::OPTION_STORE_ID);
+        $storeId = $input->getOption(self::OPTION_STORE_ID);
+        if (null !== $storeId) {
+            $storeId = (int) $storeId;
+        }
         $hyvaStoreId = $input->getOption(self::OPTION_HYVA_STORE_ID);
         if (null !== $hyvaStoreId) {
             $hyvaStoreId = (int) $hyvaStoreId;
@@ -198,6 +206,10 @@ class CollectSamplesCommand extends Command
         $customerId = $input->getOption(self::OPTION_CUSTOMER_ID);
         if (null !== $customerId) {
             $customerId = (int) $customerId;
+        }
+        $hyvaCustomerId = $input->getOption(self::OPTION_HYVA_CUSTOMER_ID);
+        if (null !== $hyvaCustomerId) {
+            $hyvaCustomerId = (int) $hyvaCustomerId;
         }
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
@@ -221,21 +233,32 @@ class CollectSamplesCommand extends Command
             $output->writeln('<error>Unsupported product type: ' . $productType . '</error>');
             return 1;
         }
+        if ($productType
+            && $paths
+        ) {
+            $output->writeln('<error>Options --product-type and --path cannot be used together</error>');
+            return 1;
+        }
 
-        if ($auto && $paths) {
+        if ($auto
+            && $paths
+        ) {
             $output->writeln('<error>Options --auto and --path cannot be used together</error>');
             return 1;
         }
 
-        if (!$auto && !$paths) {
+        if (!$auto
+            && !$paths
+        ) {
             $output->writeln('<error>At least one --path is required when --auto is not used</error>');
             return 1;
         }
 
         if ($excludeGuestVariation
             && null === $customerId
+            && null === $hyvaCustomerId
         ) {
-            $output->writeln('<error>Guest variation cannot be excluded without customer ID</error>');
+            $output->writeln('<error>Guest variation cannot be excluded without specifying --customer-id and --hyva-customer-id</error>');
             return 1;
         }
 
@@ -243,6 +266,30 @@ class CollectSamplesCommand extends Command
             && $excludeCustomerVariation
         ) {
             $output->writeln('<error>Guest and customer variations cannot be excluded at the same time</error>');
+            return 1;
+        }
+
+        if (null === $storeId
+            && null === $hyvaStoreId
+        ) {
+            $output->writeln('<error>Either option --store-id or option --hyva-store-id should be set</error>');
+            return 1;
+        }
+        if ($storeId === $hyvaStoreId) {
+            $output->writeln('<error>Options --store-id and --hyva-store-id cannot be equal</error>');
+            return 1;
+        }
+
+        if (null === $storeId
+            && null !== $customerId
+        ) {
+            $output->writeln('<error>Option --customer-id requires option --store-id to be set</error>');
+            return 1;
+        }
+        if (null === $hyvaStoreId
+            && null !== $hyvaCustomerId
+        ) {
+            $output->writeln('<error>Option --hyva-customer-id requires option --hyva-store-id to be set</error>');
             return 1;
         }
 
@@ -265,30 +312,91 @@ class CollectSamplesCommand extends Command
             return 1;
         }
 
-        if (null !== $customerId && !$this->validateCustomerForStore($customerId, $storeId, $output)) {
+        if (null !== $customerId
+            && null !== $storeId
+            && !$this->validateCustomerForStore($customerId, $storeId, '--store-id', $output)
+        ) {
             return 1;
         }
-        if (null !== $customerId
+        if (null !== $hyvaCustomerId
             && null !== $hyvaStoreId
-            && !$this->validateCustomerForStore($customerId, $hyvaStoreId, $output)
+            && !$this->validateCustomerForStore($hyvaCustomerId, $hyvaStoreId, '--hyva-store-id', $output)
         ) {
             return 1;
         }
 
-        $collectedProductTypes = [];
-        if ($auto) {
-            [$paths, $collectedProductTypes] = $this->getAutoPaths($storeId, $productType, $output, $seed);
-            if (!$paths) {
-                $output->writeln('<error>No auto product paths found</error>');
+        $hyvaPaths = [];
+        if ($hyvaStoreId) {
+            if (!$this->getIsHyvaProvider()->provide($hyvaStoreId)) {
+                $output->writeln('<error>Provided --hyva-store-id does not use Hyva theme</error>');
                 return 1;
             }
+            $hyvaPaths = $this->getProductsDataByPaths($hyvaStoreId, $paths, 'request_path');
+        }
+        if ($storeId) {
+            if ($this->getIsHyvaProvider()->provide($storeId)) {
+                $output->writeln('<error>Provided --store-id does not use Luma theme</error>');
+                return 1;
+            }
+            $paths = $this->getProductsDataByPaths($storeId, $paths, 'request_path');
+        }
 
-            $this->warnIfStoreHasNoProductRatings($storeId, $output);
+        $collectedProductTypes = [];
+        $hyvaCollectedProductTypes = [];
+        if ($auto) {
+            $paths = [];
+            if ($storeId) {
+                [$paths, $collectedProductTypes] = $this->getAutoPaths(
+                    $storeId,
+                    $productType,
+                    $output,
+                    $seed
+                );
+                if (!$paths) {
+                    $output->writeln(
+                        sprintf(
+                            '<error>No auto product paths found for store ID: %d</error>',
+                            $storeId
+                        )
+                    );
+                    return 1;
+                }
+
+                $this->warnIfStoreHasNoProductRatings($storeId, $output);
+            }
+
+            $hyvaPaths = [];
+            if ($hyvaStoreId) {
+                [$hyvaPaths, $hyvaCollectedProductTypes] = $this->getAutoPaths(
+                    $hyvaStoreId,
+                    $productType,
+                    $output,
+                    $seed
+                );
+                if (!$hyvaPaths) {
+                    $output->writeln(
+                        sprintf(
+                            '<error>No auto product paths found for Hyva store ID: %d</error>',
+                            $hyvaStoreId
+                        )
+                    );
+                    return 1;
+                }
+
+                $this->warnIfStoreHasNoProductRatings($hyvaStoreId, $output);
+            }
+
         } elseif ($productType) {
             $collectedProductTypes = [$productType];
+            $hyvaCollectedProductTypes = [$productType];
         } else {
-            $collectedProductTypes = $this->getProductTypesByPaths($storeId, $paths);
-            if (!$collectedProductTypes) {
+            if ($storeId) {
+                $collectedProductTypes = $this->getProductsDataByPaths($storeId, $paths, 'type_id');
+            }
+            if ($hyvaStoreId) {
+                $hyvaCollectedProductTypes = $this->getProductsDataByPaths($hyvaStoreId, $hyvaPaths, 'type_id');
+            }
+            if (!$collectedProductTypes && !$hyvaCollectedProductTypes) {
                 $output->writeln(
                     '<comment>Could not detect product types for requested paths; samples info will not list them.</comment>'
                 );
@@ -309,31 +417,46 @@ class CollectSamplesCommand extends Command
             $outputDirectory .= '/' . $productType;
             $hyvaOutputDirectory .= '/' . $productType;
         }
-        // Filesystem is used only during logging or collect
-        // pull it from deferred dependencies
-        $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
-        if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
+
+        // // Filesystem is used only during logging or collect
+        // // pull it from deferred dependencies
+        // $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
+        // if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
+        //     $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
+        // }
+
+        if (null !== $storeId) {
+            // Filesystem is used only during logging or collect
+            // pull it from deferred dependencies
+            $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
+        }
+        if (null !== $hyvaStoreId) {
+            // Filesystem is used only during logging or collect
+            // pull it from deferred dependencies
             $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
         }
 
-        $result = $this->handleVariations(
-            $output,
-            $storeId,
-            $fullActionName,
-            $paths,
-            $customerId,
-            $excludeColdVariation,
-            $excludeGuestVariation,
-            $excludeCustomerVariation
-        );
+        $result = 0;
+        if (null !== $storeId) {
+            $result = $this->handleVariations(
+                $output,
+                $storeId,
+                $fullActionName,
+                $paths,
+                $customerId,
+                $excludeColdVariation,
+                $excludeGuestVariation,
+                $excludeCustomerVariation
+            );
+        }
 
         if (null !== $hyvaStoreId) {
             $hyvaResult = $this->handleVariations(
                 $output,
                 $hyvaStoreId,
                 $fullActionName,
-                $paths,
-                $customerId,
+                $hyvaPaths,
+                $hyvaCustomerId,
                 $excludeColdVariation,
                 $excludeGuestVariation,
                 $excludeCustomerVariation
@@ -346,7 +469,9 @@ class CollectSamplesCommand extends Command
         $this->writeSamplesInfo(
             $fullActionName,
             $collectedProductTypes,
+            $hyvaCollectedProductTypes,
             $customerId,
+            $hyvaCustomerId,
             $excludeColdVariation,
             $excludeGuestVariation,
             $excludeCustomerVariation,
@@ -364,7 +489,9 @@ class CollectSamplesCommand extends Command
      *
      * @param string $fullActionName
      * @param string[] $collectedProductTypes
+     * @param string[] $hyvaCollectedProductTypes
      * @param int|null $customerId
+     * @param int|null $hyvaCustomerId
      * @param bool $excludeColdVariation
      * @param bool $excludeGuestVariation
      * @param bool $excludeCustomerVariation
@@ -375,8 +502,10 @@ class CollectSamplesCommand extends Command
      */
     private function writeSamplesInfo(
         $fullActionName,
-        array $collectedProductTypes,
+        $collectedProductTypes,
+        $hyvaCollectedProductTypes,
         $customerId,
+        $hyvaCustomerId,
         $excludeColdVariation,
         $excludeGuestVariation,
         $excludeCustomerVariation,
@@ -384,25 +513,42 @@ class CollectSamplesCommand extends Command
         $hyvaStoreId
     ) {
         $hasCustomerVariation = !$excludeCustomerVariation && null !== $customerId;
-        $info = [
-            'product_types' => $collectedProductTypes,
-            'customer' => $hasCustomerVariation,
-            'customer_id' => $hasCustomerVariation ? (int) $customerId : null,
-            'guest' => !$excludeGuestVariation,
-            'cold_requests' => !$excludeColdVariation,
-            // both branches of the iteration include $isColdRequest=false,
-            // so hot requests are always collected
-            'hot_requests' => true,
-        ];
+        $hyvaHasCustomerVariation = !$excludeCustomerVariation && null !== $hyvaCustomerId;
 
-        $relativePath = sprintf(
-            '%s/%s/samples.txt',
-            CollectMetadataInterface::OUTPUT_DIRECTORY,
-            $fullActionName
-        );
-        $this->mergeAndSaveSamplesInfo($relativePath, $info);
+        if (null !== $storeId) {
+            $info = $this->prepareSamplesInfo(
+                $storeId,
+                $hyvaStoreId,
+                $customerId,
+                $hyvaCustomerId,
+                $collectedProductTypes,
+                $excludeColdVariation,
+                $excludeGuestVariation,
+                $hasCustomerVariation,
+                $hyvaHasCustomerVariation
+            );
 
-        if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
+            $relativePath = sprintf(
+                '%s/%s/samples.txt',
+                CollectMetadataInterface::OUTPUT_DIRECTORY,
+                $fullActionName
+            );
+            $this->mergeAndSaveSamplesInfo($relativePath, $info);
+        }
+
+        if (null !== $hyvaStoreId) {
+            $info = $this->prepareSamplesInfo(
+                $storeId,
+                $hyvaStoreId,
+                $customerId,
+                $hyvaCustomerId,
+                $hyvaCollectedProductTypes,
+                $excludeColdVariation,
+                $excludeGuestVariation,
+                $hasCustomerVariation,
+                $hyvaHasCustomerVariation
+            );
+
             $hyvaRelativePath = sprintf(
                 '%s/hyva/%s/samples.txt',
                 CollectMetadataInterface::OUTPUT_DIRECTORY,
@@ -410,6 +556,47 @@ class CollectSamplesCommand extends Command
             );
             $this->mergeAndSaveSamplesInfo($hyvaRelativePath, $info);
         }
+    }
+
+    /**
+     * @param int|null $storeId
+     * @param int|null $hyvaStoreId
+     * @param int|null $customerId
+     * @param int|null $hyvaCustomerId
+     * @param string[] $collectedProductTypes
+     * @param bool $excludeColdVariation
+     * @param bool $excludeGuestVariation
+     * @param bool $hasCustomerVariation
+     * @param bool $hyvaHasCustomerVariation
+     *
+     * @return array
+     */
+    private function prepareSamplesInfo(
+        $storeId,
+        $hyvaStoreId,
+        $customerId,
+        $hyvaCustomerId,
+        $collectedProductTypes,
+        $excludeColdVariation,
+        $excludeGuestVariation,
+        $hasCustomerVariation,
+        $hyvaHasCustomerVariation
+    ) {
+        $info = [
+            'product_types' => $collectedProductTypes,
+            'store_id' => $storeId,
+            'hyva_store_id' => $hyvaStoreId,
+            'customer' => $hasCustomerVariation,
+            'customer_id' => $hasCustomerVariation ? (int) $customerId : null,
+            'hyva_customer_id' => $hyvaHasCustomerVariation ? (int) $hyvaCustomerId : null,
+            'guest' => !$excludeGuestVariation,
+            'cold_requests' => !$excludeColdVariation,
+            // both branches of the iteration include $isColdRequest=false,
+            // so hot requests are always collected
+            'hot_requests' => true,
+        ];
+
+        return $info;
     }
 
     /**
@@ -430,10 +617,13 @@ class CollectSamplesCommand extends Command
 
         $merged = [
             'product_types' => $mergedProductTypes,
+            'store_id' => $info['store_id'] ?? ($existing['store_id'] ?? null),
+            'hyva_store_id' => $info['hyva_store_id'] ?? ($existing['hyva_store_id'] ?? null),
             'customer' => ($existing['customer'] ?? false) || $info['customer'],
             // Prefer newly provided customer_id; otherwise keep whatever was stored
             // previously, so that re-running without --customer-id does not erase it.
             'customer_id' => $info['customer_id'] ?? ($existing['customer_id'] ?? null),
+            'hyva_customer_id' => $info['hyva_customer_id'] ?? ($existing['hyva_customer_id'] ?? null),
             'guest' => ($existing['guest'] ?? false) || $info['guest'],
             'cold_requests' => ($existing['cold_requests'] ?? false) || $info['cold_requests'],
             'hot_requests' => ($existing['hot_requests'] ?? false) || $info['hot_requests'],
@@ -477,7 +667,7 @@ class CollectSamplesCommand extends Command
                 continue;
             }
 
-            if ('customer_id' === $key) {
+            if ('customer_id' === $key || 'hyva_customer_id' === $key) {
                 $result[$key] = '' === $value ? null : (int) $value;
                 continue;
             }
@@ -498,31 +688,35 @@ class CollectSamplesCommand extends Command
     private function formatSamplesInfo(array $info)
     {
         return sprintf(
-            "product_types: %s\ncustomer: %s\ncustomer_id: %s\nguest: %s\ncold_requests: %s\nhot_requests: %s\n",
+            "product_types: %s\nstore_id: %s\nhyva_store_id: %s\ncustomer: %s\ncustomer_id: %s\nhyva_customer_id: %s\nguest: %s\ncold_requests: %s\nhot_requests: %s\n",
             implode(', ', $info['product_types']),
+            $info['store_id'],
+            $info['hyva_store_id'],
             $info['customer'] ? 'yes' : 'no',
             null === ($info['customer_id'] ?? null) ? '' : (string) $info['customer_id'],
+            null === ($info['hyva_customer_id'] ?? null) ? '' : (string) $info['hyva_customer_id'],
             $info['guest'] ? 'yes' : 'no',
             $info['cold_requests'] ? 'yes' : 'no',
             $info['hot_requests'] ? 'yes' : 'no'
         );
     }
 
-    /**
-     * @param int $storeId
-     * @param int|null $hyvaStoreId
-     *
-     * @return bool
-     */
-    private function shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)
-    {
-        if ($this->getIsHyvaProvider()->provide($storeId)) {
-            return true;
-        }
+    // TODO: remove
+    // /**
+    //  * @param int $storeId
+    //  * @param int|null $hyvaStoreId
+    //  *
+    //  * @return bool
+    //  */
+    // private function shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)
+    // {
+    //     if ($this->getIsHyvaProvider()->provide($storeId)) {
+    //         return true;
+    //     }
 
-        return null !== $hyvaStoreId
-            && $this->getIsHyvaProvider()->provide($hyvaStoreId);
-    }
+    //     return null !== $hyvaStoreId
+    //         && $this->getIsHyvaProvider()->provide($hyvaStoreId);
+    // }
 
     /**
      * @param OutputInterface $output
@@ -629,12 +823,17 @@ EOT
     /**
      * @param int $customerId
      * @param int $storeId
+     * @param string $optionName
      * @param OutputInterface $output
      *
      * @return bool
      */
-    private function validateCustomerForStore($customerId, $storeId, OutputInterface $output)
-    {
+    private function validateCustomerForStore(
+        $customerId,
+        $storeId,
+        $optionName,
+        OutputInterface $output
+    ) {
         $store = $this->storeManager->getStore($storeId);
         $storeWebsiteId = (int) $store->getWebsiteId();
 
@@ -657,11 +856,13 @@ EOT
             $output->writeln(
                 sprintf(
                     '<error>Customer ID %d belongs to website ID %d, but store ID %d belongs to website ID %d. '
-                    . 'Use a customer from the same website, change --store-id, or omit --customer-id.</error>',
+                    . 'Use a customer from the same website, change %s, or omit --customer-id.</error>',
                     $customerId,
                     $customerWebsiteId,
                     $storeId,
-                    $storeWebsiteId
+                    $storeWebsiteId,
+                    $optionName
+
                 )
             );
             return false;
@@ -714,8 +915,6 @@ EOT
         OutputInterface $output,
         ?int $seed = null
     ) {
-        // TODO: when --hyva-store-id is used with --auto, consider selecting paths per store,
-        // because URL rewrites, visibility, reviews and theme-specific blocks may differ.
         $paths = [];
         $collectedProductTypes = [];
         $productTypes = $productType
@@ -736,8 +935,9 @@ EOT
             $collectedProductTypes[] = $oneProductType;
             $output->writeln(
                 sprintf(
-                    '<info>Auto selected %s product: #%d %s '
+                    '<info>In store %d auto selected %s product: #%d %s '
                     . '(reviews=%d, rating_votes=%d, related=%d, upsell=%d, crosssell=%d)</info>',
+                    $storeId,
                     $oneProductType,
                     $product['entity_id'],
                     $path,
@@ -777,11 +977,19 @@ EOT
     /**
      * @param int $storeId
      * @param string[] $paths
+     * @param string $dataKey
      *
      * @return string[]
      */
-    private function getProductTypesByPaths($storeId, array $paths)
-    {
+    private function getProductsDataByPaths(
+        $storeId,
+        $paths,
+        $dataKey
+    ) {
+        if (!in_array($dataKey, ['type_id', 'request_path'])) {
+            throw new LocalizedException(__('Unknown $dataKey: %1', $dataKey));
+        }
+
         $normalizedPaths = [];
         $productIds = [];
         foreach ($paths as $path) {
@@ -805,18 +1013,19 @@ EOT
         $connection = $this->resourceConnection->getConnection();
         $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
         $productIdentifierField = $metadata->getIdentifierField();
-        $productTypes = [];
+        $urlRewriteTable = $this->resourceConnection->getTableName('url_rewrite');
+        $result = [];
 
         if ($normalizedPaths) {
             $select = $connection->select()
                 ->from(
-                    ['ur' => $this->resourceConnection->getTableName('url_rewrite')],
-                    []
+                    ['ur' => $urlRewriteTable],
+                    'type_id' === $dataKey ? [] : ['request_path']
                 )
                 ->join(
                     ['e' => $metadata->getEntityTable()],
                     sprintf('e.%s = ur.entity_id', $productIdentifierField),
-                    ['type_id' => 'e.' . ProductInterface::TYPE_ID]
+                    'request_path' === $dataKey ? [] : ['type_id' => 'e.' . ProductInterface::TYPE_ID]
                 )
                 ->where('ur.entity_type = :url_rewrite_entity_type')
                 ->where('ur.store_id = :store_id')
@@ -825,8 +1034,8 @@ EOT
                 ->group('e.' . ProductInterface::TYPE_ID)
                 ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
 
-            $productTypes = array_merge(
-                $productTypes,
+            $result = array_merge(
+                $result,
                 $connection->fetchCol(
                     (string) $select,
                     [
@@ -839,25 +1048,41 @@ EOT
         }
 
         if ($productIds) {
-            $select = $connection->select()
-                ->from(
-                    ['e' => $metadata->getEntityTable()],
-                    ['type_id' => 'e.' . ProductInterface::TYPE_ID]
-                )
-                ->where('e.' . $productIdentifierField . ' IN (?)', $productIds)
-                ->group('e.' . ProductInterface::TYPE_ID)
-                ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
+            if ('type_id' === $dataKey) {
+                $select = $connection->select()
+                    ->from(
+                        ['e' => $metadata->getEntityTable()],
+                        ['type_id' => 'e.' . ProductInterface::TYPE_ID]
+                    )
+                    ->where('e.' . $productIdentifierField . ' IN (?)', $productIds)
+                    ->group('e.' . ProductInterface::TYPE_ID)
+                    ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
+            }
+            if ('request_path' === $dataKey) {
+                $select = $connection->select()
+                    ->from(
+                        ['ur' => $urlRewriteTable],
+                        ['request_path' => 'ur.' . UrlRewrite::REQUEST_PATH]
+                    )
+                    ->where('ur.' . UrlRewrite::ENTITY_ID . ' IN (?)', $productIds);
+            }
 
-            $productTypes = array_merge(
-                $productTypes,
+            $result = array_merge(
+                $result,
                 $connection->fetchCol((string) $select)
             );
         }
 
-        return array_values(array_intersect(
-            CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
-            array_values(array_unique($productTypes))
-        ));
+        if ('type_id' === $dataKey) {
+            return array_values(array_intersect(
+                CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
+                array_values(array_unique($result))
+            ));
+        }
+        if ('request_path' === $dataKey) {
+            return array_unique($result);
+        }
+        return [];
     }
 
     /**
