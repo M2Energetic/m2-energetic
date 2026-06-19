@@ -4,11 +4,14 @@
 declare(strict_types=1);
 
 use Magento\Framework\App\Bootstrap;
+use Magento\Framework\App\State as AppState;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
+use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\SuitableProductsProvider;
@@ -31,6 +34,10 @@ try {
  */
 function main(array $argv): int
 {
+    $magentoRoot = findMagentoRoot($argv[0]);
+
+    require $magentoRoot . '/app/bootstrap.php';
+
     $arguments = parseArguments($argv);
 
     if ($arguments['help']) {
@@ -50,12 +57,19 @@ function main(array $argv): int
         return 2;
     }
 
-    $magentoRoot = findMagentoRoot($argv[0]);
-
-    require $magentoRoot . '/app/bootstrap.php';
-
     $bootstrap = Bootstrap::create(BP, $_SERVER);
     $objectManager = $bootstrap->getObjectManager();
+
+    // Magento services used below (StoreManager, CustomerCookieProvider, etc.) require an
+    // area code. The CLI bootstrap does not set one, so we explicitly set "frontend" here -
+    // mirrors what UrlRequesterNativeService does before dispatching frontend requests.
+    /** @var AppState $appState */
+    $appState = $objectManager->get(AppState::class);
+    try {
+        $appState->setAreaCode(UrlRequesterMetadataInterface::AREA_FRONTEND);
+    } catch (LocalizedException $exception) {
+        // area code already set - safe to ignore
+    }
 
     $samplesInfo = readSamplesInfo($magentoRoot, $fullActionName);
     if ($samplesInfo['product_types'] === []) {
@@ -63,9 +77,9 @@ function main(array $argv): int
             'samples.txt has no product_types - run energetic:collect-samples first.'
         );
     }
-    if ($samplesInfo['customer'] && $samplesInfo['customer_id'] === null) {
+    if ($samplesInfo['customer'] && $samplesInfo['customer_id'] === null && $samplesInfo['hyva_customer_id'] === null) {
         throw new RuntimeException(
-            'samples.txt has "customer: yes" but no "customer_id" - re-run energetic:collect-samples '
+            'samples.txt has "customer: yes" but no "customer_id" or "hyva_customer_id" - re-run energetic:collect-samples '
             . 'with --customer-id to record the customer used during collect.'
         );
     }
@@ -178,21 +192,41 @@ function parseArguments(array $argv): array
  */
 function readSamplesInfo(string $magentoRoot, string $fullActionName): array
 {
-    $relativePath = CollectMetadataInterface::OUTPUT_DIRECTORY
+    $relativePaths = [
+        CollectMetadataInterface::OUTPUT_DIRECTORY
         . '/' . $fullActionName
-        . '/samples.txt';
-    $samplesPath = $magentoRoot . '/var/' . $relativePath;
-    if (!is_file($samplesPath)) {
+        . '/samples.txt',
+        CollectMetadataInterface::OUTPUT_DIRECTORY
+        . '/hyva/' . $fullActionName
+        . '/samples.txt',
+    ];
+    $samplesPath = null;
+    $candidateSamplesPaths = [];
+    foreach ($relativePaths as $relativePath) {
+        $candidateSamplesPath = $magentoRoot . '/var/' . $relativePath;
+        $candidateSamplesPaths[] = $candidateSamplesPath;
+        if (is_file($candidateSamplesPath)) {
+            $samplesPath = $candidateSamplesPath;
+            break;
+        }
+    }
+    if (!$samplesPath) {
         throw new RuntimeException(
-            'samples.txt not found at ' . $samplesPath
-            . ' - run bin/magento energetic:collect-samples first.'
+            sprintf(
+                'samples.txt not found at [%s]'
+                . ' - run bin/magento energetic:collect-samples first.',
+                implode(', ', $candidateSamplesPaths)
+            )
         );
     }
 
     $info = [
         'product_types' => [],
+        'store_id' => null,
+        'hyva_store_id' => null,
         'customer' => false,
         'customer_id' => null,
+        'hyva_customer_id' => null,
         'guest' => false,
         'cold_requests' => false,
         'hot_requests' => false,
@@ -218,8 +252,8 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
             continue;
         }
 
-        if ($key === 'customer_id') {
-            $info['customer_id'] = $value === '' ? null : (int) $value;
+        if (in_array($key, ['store_id', 'hyva_store_id', 'customer_id', 'hyva_customer_id'])) {
+            $info[$key] = $value === '' ? null : (int) $value;
             continue;
         }
 
@@ -253,6 +287,11 @@ function generateTargets(
             continue;
         }
 
+        $storeId = (int) $store->getId();
+        if (!in_array($storeId, [$samplesInfo['store_id'], $samplesInfo['hyva_store_id']])) {
+            continue;
+        }
+
         $baseUrl = rtrim((string) $store->getBaseUrl(UrlInterface::URL_TYPE_WEB), '/');
         if ($baseUrl === '') {
             continue;
@@ -260,7 +299,7 @@ function generateTargets(
 
         $requestPaths = fetchProductRequestPaths(
             $suitableProductsProvider,
-            (int) $store->getId(),
+            $storeId,
             $samplesInfo['product_types'],
             $maxUrlsPerProductType,
             $seed
@@ -270,12 +309,24 @@ function generateTargets(
         }
 
         $customerCookieLine = null;
-        if ($samplesInfo['customer']) {
+        if ($storeId === $samplesInfo['store_id']
+            && $samplesInfo['customer_id']
+        ) {
             $customerCookieLine = obtainCustomerCookieLine(
                 $storeManager,
                 $customerCookieProvider,
                 $store,
                 (int) $samplesInfo['customer_id']
+            );
+        }
+        if ($storeId === $samplesInfo['hyva_store_id']
+            && $samplesInfo['hyva_customer_id']
+        ) {
+            $customerCookieLine = obtainCustomerCookieLine(
+                $storeManager,
+                $customerCookieProvider,
+                $store,
+                (int) $samplesInfo['hyva_customer_id']
             );
         }
 
@@ -290,7 +341,9 @@ function generateTargets(
                 $requestNum++;
             }
 
-            if ($samplesInfo['customer']) {
+            if ($samplesInfo['customer_id']
+                || $samplesInfo['hyva_customer_id']
+            ) {
                 $targets[] = buildTargetBlock(
                     $url . '?vegeta_bypass=' . $requestNum,
                     null === $customerCookieLine ? [] : [$customerCookieLine]
@@ -414,7 +467,7 @@ Options:
                               of selected product URLs.
   -h, --help                  Show this help message.
 
-Reads var/energetic/samples/<full-action-name>/samples.txt to find out which product
+Reads var/energetic/samples[/hyva|/]<full-action-name>/samples.txt to find out which product
 types, guest/customer variations and (if applicable) customer ID to use, then emits
 vegeta multi-line targets to var/energetic/benchmark/targets.txt. For customer
 variation requests, attaches a "Cookie: PHPSESSID=..." header obtained from
