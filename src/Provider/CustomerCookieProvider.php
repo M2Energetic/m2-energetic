@@ -80,7 +80,7 @@ class CustomerCookieProvider
             ]
         );
 
-        // XXX: Unikaj redis bot lifetime: generator sesji musi mieć User-Agent
+        // Avoid Redis bot lifetime: the session generator must have a User-Agent.
         if (empty($_SERVER['HTTP_USER_AGENT'])) {
             $_SERVER['HTTP_USER_AGENT'] = 'M2Energetic';
         }
