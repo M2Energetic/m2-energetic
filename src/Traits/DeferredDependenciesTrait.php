@@ -13,6 +13,7 @@ use PCODE\M2Energetic\Model\CollectSampleProcessor;
 use PCODE\M2Energetic\Model\Filesystem;
 use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
+use PCODE\M2Energetic\Provider\AutoPathsProvider;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
 use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
@@ -22,6 +23,7 @@ use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
 use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
+use PCODE\M2Energetic\Provider\HomepageProductIdsProvider;
 use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
 use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
@@ -164,6 +166,16 @@ trait DeferredDependenciesTrait
      * @var ProductsDataByPathsProvider
      */
     private $productsDataByPathsProvider;
+
+    /**
+     * @var HomepageProductIdsProvider
+     */
+    private $homepageProductIdsProvider;
+
+    /**
+     * @var AutoPathsProvider
+     */
+    private $autoPathsProvider;
 
     /**
      * @return QueryLogger
@@ -502,5 +514,31 @@ trait DeferredDependenciesTrait
         }
 
         return $this->productsDataByPathsProvider;
+    }
+
+    /**
+     * @return HomepageProductIdsProvider
+     */
+    private function getHomepageProductIdsProvider()
+    {
+        if (null === $this->homepageProductIdsProvider) {
+            $this->homepageProductIdsProvider = ObjectManager::getInstance()
+                ->get(HomepageProductIdsProvider::class);
+        }
+
+        return $this->homepageProductIdsProvider;
+    }
+
+    /**
+     * @return AutoPathsProvider
+     */
+    private function getAutoPathsProvider()
+    {
+        if (null === $this->autoPathsProvider) {
+            $this->autoPathsProvider = ObjectManager::getInstance()
+                ->get(AutoPathsProvider::class);
+        }
+
+        return $this->autoPathsProvider;
     }
 }

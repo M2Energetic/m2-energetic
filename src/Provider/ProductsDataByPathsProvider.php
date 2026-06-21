@@ -10,6 +10,7 @@ use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\UrlRewrite\Service\V1\Data\UrlRewrite;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
+use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 class ProductsDataByPathsProvider
@@ -26,12 +27,19 @@ class ProductsDataByPathsProvider
      */
     private $metadataPool;
 
+    /**
+     * @var Registry
+     */
+    private $energeticRegistry;
+
     public function __construct(
         ResourceConnection $resourceConnection,
-        MetadataPool $metadataPool
+        MetadataPool $metadataPool,
+        Registry $energeticRegistry
     ) {
         $this->resourceConnection = $resourceConnection;
         $this->metadataPool = $metadataPool;
+        $this->energeticRegistry = $energeticRegistry;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(

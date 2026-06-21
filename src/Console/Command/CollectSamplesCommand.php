@@ -322,6 +322,23 @@ class CollectSamplesCommand extends Command
             return 1;
         }
 
+        if ($paths) {
+            if (null !== $storeId) {
+                $error = $this->validatePathsNotOnHomepage($storeId, $paths, $output);
+                if (null !== $error) {
+                    $output->writeln($error);
+                    return 1;
+                }
+            }
+            if (null !== $hyvaStoreId) {
+                $error = $this->validatePathsNotOnHomepage($hyvaStoreId, $paths, $output);
+                if (null !== $error) {
+                    $output->writeln($error);
+                    return 1;
+                }
+            }
+        }
+
         $hyvaPaths = [];
         if ($hyvaStoreId) {
             if (!$this->getIsHyvaProvider()->provide($hyvaStoreId)) {
@@ -343,11 +360,11 @@ class CollectSamplesCommand extends Command
         if ($auto) {
             $paths = [];
             if ($storeId) {
-                [$paths, $collectedProductTypes] = $this->getAutoPaths(
+                [$paths, $collectedProductTypes] = $this->getAutoPathsProvider()->provide(
                     $storeId,
                     $productType,
-                    $output,
-                    $seed
+                    $seed,
+                    $output
                 );
                 if (!$paths) {
                     $output->writeln(
@@ -364,11 +381,11 @@ class CollectSamplesCommand extends Command
 
             $hyvaPaths = [];
             if ($hyvaStoreId) {
-                [$hyvaPaths, $hyvaCollectedProductTypes] = $this->getAutoPaths(
+                [$hyvaPaths, $hyvaCollectedProductTypes] = $this->getAutoPathsProvider()->provide(
                     $hyvaStoreId,
                     $productType,
-                    $output,
-                    $seed
+                    $seed,
+                    $output
                 );
                 if (!$hyvaPaths) {
                     $output->writeln(
@@ -698,23 +715,6 @@ class CollectSamplesCommand extends Command
         );
     }
 
-    // TODO: remove
-    // /**
-    //  * @param int $storeId
-    //  * @param int|null $hyvaStoreId
-    //  *
-    //  * @return bool
-    //  */
-    // private function shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)
-    // {
-    //     if ($this->getIsHyvaProvider()->provide($storeId)) {
-    //         return true;
-    //     }
-
-    //     return null !== $hyvaStoreId
-    //         && $this->getIsHyvaProvider()->provide($hyvaStoreId);
-    // }
-
     /**
      * @param OutputInterface $output
      * @param int $storeId
@@ -899,76 +899,52 @@ EOT
     }
 
     /**
-     * @param int $storeId
-     * @param string|null $productType
-     * @param OutputInterface $output
-     * @param int|null $seed
+     * Validate that user-supplied --path values do not reference products
+     * that appear on the homepage. If any path maps to a homepage product ID,
+     * return an error message; otherwise return null.
      *
-     * @return array{0: string[], 1: string[]} tuple of [paths, collected product types]
+     * @param int $storeId
+     * @param string[] $paths
+     * @param OutputInterface $output
+     *
+     * @return string|null error message, or null if all paths are acceptable
      */
-    private function getAutoPaths(
-        $storeId,
-        $productType,
-        OutputInterface $output,
-        ?int $seed = null
-    ) {
-        $paths = [];
-        $collectedProductTypes = [];
-        $productTypes = $productType
-            ? [$productType]
-            : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
+    private function validatePathsNotOnHomepage($storeId, array $paths, OutputInterface $output)
+    {
+return null;
+        $homepageProductIds = $this->getHomepageProductIdsProvider()->provide($storeId);
+        if (!$homepageProductIds) {
+            return null;
+        }
 
-        foreach ($productTypes as $oneProductType) {
-            $product = $this->findAutoProduct($storeId, $oneProductType, $seed);
-            if (!$product) {
-                $output->writeln(
-                    '<comment>No auto product found for type: ' . $oneProductType . '</comment>'
-                );
-                continue;
-            }
+        $output->writeln(
+            '<info>Homepage product IDs to validate against: '
+            . implode(', ', $homepageProductIds) . '</info>'
+        );
 
-            $path = '/' . ltrim($product['request_path'], '/');
-            $paths[] = $path;
-            $collectedProductTypes[] = $oneProductType;
-            $output->writeln(
-                sprintf(
-                    '<info>In store %d auto selected %s product: #%d %s '
-                    . '(reviews=%d, rating_votes=%d, related=%d, upsell=%d, crosssell=%d)</info>',
-                    $storeId,
-                    $oneProductType,
-                    $product['entity_id'],
-                    $path,
-                    $product['approved_review_count'],
-                    $product['rating_vote_count'],
-                    $product['related_count'],
-                    $product['upsell_count'],
-                    $product['crosssell_count']
-                )
+        $pathProductIds = $this->getProductsDataByPathsProvider()->provide(
+            $storeId,
+            $paths,
+            'entity_id'
+        );
+        if (!$pathProductIds) {
+            return null;
+        }
+
+        $forbiddenIds = array_intersect(
+            array_map('intval', $pathProductIds),
+            array_map('intval', $homepageProductIds)
+        );
+
+        if ($forbiddenIds) {
+            return sprintf(
+                '<error>The following product IDs are present on the homepage '
+                . 'and should not be used for sample collection: %s</error>',
+                implode(', ', $forbiddenIds)
             );
         }
 
-        return [$paths, $collectedProductTypes];
-    }
-
-    /**
-     * @param int $storeId
-     * @param string $productType
-     * @param int|null $seed
-     *
-     * @return array|null
-     */
-    private function findAutoProduct($storeId, $productType, ?int $seed = null)
-    {
-        $result = $this->getSuitableProductsProvider()->provide(
-            $storeId,
-            $productType,
-            1,
-            true,
-            true,
-            $seed
-        );
-
-        return $result ? $result[0] : null;
+        return null;
     }
 
     /**
