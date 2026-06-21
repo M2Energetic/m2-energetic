@@ -22,6 +22,7 @@ use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
 use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
+use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
 use PCODE\M2Energetic\Provider\SuitableProductsProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
@@ -158,6 +159,11 @@ trait DeferredDependenciesTrait
      * @var CustomerCookieProvider
      */
     private $customerCookieProvider;
+
+    /**
+     * @var ProductsDataByPathsProvider
+     */
+    private $productsDataByPathsProvider;
 
     /**
      * @return QueryLogger
@@ -483,5 +489,18 @@ trait DeferredDependenciesTrait
         }
 
         return $this->customerCookieProvider;
+    }
+
+    /**
+     * @return ProductsDataByPathsProvider
+     */
+    private function getProductsDataByPathsProvider()
+    {
+        if (null === $this->productsDataByPathsProvider) {
+            $this->productsDataByPathsProvider = ObjectManager::getInstance()
+                ->get(ProductsDataByPathsProvider::class);
+        }
+
+        return $this->productsDataByPathsProvider;
     }
 }

@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Console\Command;
 
-use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Config\Share as CustomerConfigShare;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use Magento\UrlRewrite\Service\V1\Data\UrlRewrite;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
@@ -331,14 +328,14 @@ class CollectSamplesCommand extends Command
                 $output->writeln('<error>Provided --hyva-store-id does not use Hyva theme</error>');
                 return 1;
             }
-            $hyvaPaths = $this->getProductsDataByPaths($hyvaStoreId, $paths, 'request_path');
+            $hyvaPaths = $this->getProductsDataByPathsProvider()->provide($hyvaStoreId, $paths, 'request_path');
         }
         if ($storeId) {
             if ($this->getIsHyvaProvider()->provide($storeId)) {
                 $output->writeln('<error>Provided --store-id does not use Luma theme</error>');
                 return 1;
             }
-            $paths = $this->getProductsDataByPaths($storeId, $paths, 'request_path');
+            $paths = $this->getProductsDataByPathsProvider()->provide($storeId, $paths, 'request_path');
         }
 
         $collectedProductTypes = [];
@@ -391,10 +388,10 @@ class CollectSamplesCommand extends Command
             $hyvaCollectedProductTypes = [$productType];
         } else {
             if ($storeId) {
-                $collectedProductTypes = $this->getProductsDataByPaths($storeId, $paths, 'type_id');
+                $collectedProductTypes = $this->getProductsDataByPathsProvider()->provide($storeId, $paths, 'type_id');
             }
             if ($hyvaStoreId) {
-                $hyvaCollectedProductTypes = $this->getProductsDataByPaths($hyvaStoreId, $hyvaPaths, 'type_id');
+                $hyvaCollectedProductTypes = $this->getProductsDataByPathsProvider()->provide($hyvaStoreId, $hyvaPaths, 'type_id');
             }
             if (!$collectedProductTypes && !$hyvaCollectedProductTypes) {
                 $output->writeln(
@@ -972,131 +969,6 @@ EOT
         );
 
         return $result ? $result[0] : null;
-    }
-
-    /**
-     * @param int $storeId
-     * @param string[] $paths
-     * @param string $dataKey
-     *
-     * @return string[]
-     */
-    private function getProductsDataByPaths(
-        $storeId,
-        $paths,
-        $dataKey
-    ) {
-        if (!in_array($dataKey, ['type_id', 'request_path'])) {
-            throw new LocalizedException(__('Unknown $dataKey: %1', $dataKey));
-        }
-
-        $normalizedPaths = [];
-        $productIds = [];
-        foreach ($paths as $path) {
-            $path = trim((string) $path);
-            if ('' === $path) {
-                continue;
-            }
-
-            $normalizedPaths[] = ltrim($path, '/');
-            $productId = $this->extractProductIdFromControllerPath($path);
-            if (null !== $productId) {
-                $productIds[] = $productId;
-            }
-        }
-        $normalizedPaths = array_values(array_unique($normalizedPaths));
-        $productIds = array_values(array_unique($productIds));
-        if (!$normalizedPaths && !$productIds) {
-            return [];
-        }
-
-        $connection = $this->resourceConnection->getConnection();
-        $metadata = $this->metadataPool->getMetadata(ProductInterface::class);
-        $productIdentifierField = $metadata->getIdentifierField();
-        $urlRewriteTable = $this->resourceConnection->getTableName('url_rewrite');
-        $result = [];
-
-        if ($normalizedPaths) {
-            $select = $connection->select()
-                ->from(
-                    ['ur' => $urlRewriteTable],
-                    'type_id' === $dataKey ? [] : ['request_path']
-                )
-                ->join(
-                    ['e' => $metadata->getEntityTable()],
-                    sprintf('e.%s = ur.entity_id', $productIdentifierField),
-                    'request_path' === $dataKey ? [] : ['type_id' => 'e.' . ProductInterface::TYPE_ID]
-                )
-                ->where('ur.entity_type = :url_rewrite_entity_type')
-                ->where('ur.store_id = :store_id')
-                ->where('ur.redirect_type = :redirect_type')
-                ->where('ur.request_path IN (?)', $normalizedPaths)
-                ->group('e.' . ProductInterface::TYPE_ID)
-                ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
-
-            $result = array_merge(
-                $result,
-                $connection->fetchCol(
-                    (string) $select,
-                    [
-                        ':store_id' => (int) $storeId,
-                        ':url_rewrite_entity_type' => 'product',
-                        ':redirect_type' => 0,
-                    ]
-                )
-            );
-        }
-
-        if ($productIds) {
-            if ('type_id' === $dataKey) {
-                $select = $connection->select()
-                    ->from(
-                        ['e' => $metadata->getEntityTable()],
-                        ['type_id' => 'e.' . ProductInterface::TYPE_ID]
-                    )
-                    ->where('e.' . $productIdentifierField . ' IN (?)', $productIds)
-                    ->group('e.' . ProductInterface::TYPE_ID)
-                    ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
-            }
-            if ('request_path' === $dataKey) {
-                $select = $connection->select()
-                    ->from(
-                        ['ur' => $urlRewriteTable],
-                        ['request_path' => 'ur.' . UrlRewrite::REQUEST_PATH]
-                    )
-                    ->where('ur.' . UrlRewrite::ENTITY_ID . ' IN (?)', $productIds);
-            }
-
-            $result = array_merge(
-                $result,
-                $connection->fetchCol((string) $select)
-            );
-        }
-
-        if ('type_id' === $dataKey) {
-            return array_values(array_intersect(
-                CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
-                array_values(array_unique($result))
-            ));
-        }
-        if ('request_path' === $dataKey) {
-            return array_unique($result);
-        }
-        return [];
-    }
-
-    /**
-     * @param string $path
-     *
-     * @return int|null
-     */
-    private function extractProductIdFromControllerPath($path)
-    {
-        if (!preg_match('#(?:^|/)catalog/product/view/id/(\d+)(?:/|$)#', $path, $matches)) {
-            return null;
-        }
-
-        return (int) $matches[1];
     }
 
     /**
