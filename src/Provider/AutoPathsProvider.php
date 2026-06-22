@@ -126,7 +126,7 @@ class AutoPathsProvider
         while ($tried < self::AUTO_PRODUCT_MAX_SKIP_TRIES) {
             // ask for more results so we can skip homepage ones
             $limit = min(1 + count($homepageProductIds) + $tried, 10);
-            $candidates = $this->getSuitableProductsProvider()->provide(
+            $candidates = $this->getAutoProductsProvider()->provide(
                 $storeId,
                 $productType,
                 $limit,

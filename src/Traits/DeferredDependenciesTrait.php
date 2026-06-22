@@ -25,7 +25,7 @@ use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
 use PCODE\M2Energetic\Provider\HomepageProductIdsProvider;
 use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
-use PCODE\M2Energetic\Provider\SuitableProductsProvider;
+use PCODE\M2Energetic\Provider\AutoProductsProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use PCODE\M2Energetic\Service\FlushCachesService;
@@ -153,9 +153,9 @@ trait DeferredDependenciesTrait
     private $reflectionUtil;
 
     /**
-     * @var SuitableProductsProvider
+     * @var AutoProductsProvider
      */
-    private $suitableProductsProvider;
+    private $autoProductsProvider;
 
     /**
      * @var CustomerCookieProvider
@@ -478,16 +478,16 @@ trait DeferredDependenciesTrait
     }
 
     /**
-     * @return SuitableProductsProvider
+     * @return AutoProductsProvider
      */
-    private function getSuitableProductsProvider()
+    private function getAutoProductsProvider()
     {
-        if (null === $this->suitableProductsProvider) {
-            $this->suitableProductsProvider = ObjectManager::getInstance()
-                ->get(SuitableProductsProvider::class);
+        if (null === $this->autoProductsProvider) {
+            $this->autoProductsProvider = ObjectManager::getInstance()
+                ->get(AutoProductsProvider::class);
         }
 
-        return $this->suitableProductsProvider;
+        return $this->autoProductsProvider;
     }
 
     /**

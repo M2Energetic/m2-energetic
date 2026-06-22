@@ -12,7 +12,7 @@ use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use Zend_Db_Expr;
 
-class SuitableProductsProvider
+class AutoProductsProvider
 {
     use DeferredAssertTrait;
 

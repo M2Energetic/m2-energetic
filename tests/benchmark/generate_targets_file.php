@@ -14,7 +14,7 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\CustomerCookieProvider;
-use PCODE\M2Energetic\Provider\SuitableProductsProvider;
+use PCODE\M2Energetic\Provider\AutoProductsProvider;
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This script must be run from CLI.\n");
@@ -92,7 +92,7 @@ function main(array $argv): int
     /** @var StoreManagerInterface $storeManager */
     $storeManager = $objectManager->get(StoreManagerInterface::class);
 
-    // SuitableProductsProvider and CustomerCookieProvider assert they run in "collect" mode -
+    // AutoProductsProvider and CustomerCookieProvider assert they run in "collect" mode -
     // flip the registry flag before resolving them so the assertion passes.
     /** @var EnergeticRegistry $energeticRegistry */
     $energeticRegistry = $objectManager->get(EnergeticRegistry::class);
@@ -102,14 +102,14 @@ function main(array $argv): int
         $fullActionName
     );
 
-    /** @var SuitableProductsProvider $suitableProductsProvider */
-    $suitableProductsProvider = $objectManager->get(SuitableProductsProvider::class);
+    /** @var AutoProductsProvider $autoProductsProvider */
+    $autoProductsProvider = $objectManager->get(AutoProductsProvider::class);
     /** @var CustomerCookieProvider $customerCookieProvider */
     $customerCookieProvider = $objectManager->get(CustomerCookieProvider::class);
 
     $targets = generateTargets(
         $storeManager,
-        $suitableProductsProvider,
+        $autoProductsProvider,
         $customerCookieProvider,
         $samplesInfo,
         $maxUrls,
@@ -275,7 +275,7 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
  */
 function generateTargets(
     StoreManagerInterface $storeManager,
-    SuitableProductsProvider $suitableProductsProvider,
+    AutoProductsProvider $autoProductsProvider,
     CustomerCookieProvider $customerCookieProvider,
     array $samplesInfo,
     int $maxUrlsPerProductType,
@@ -300,7 +300,7 @@ function generateTargets(
         }
 
         $requestPaths = fetchProductRequestPaths(
-            $suitableProductsProvider,
+            $autoProductsProvider,
             $storeId,
             $samplesInfo['product_types'],
             $maxUrlsPerProductType,
@@ -362,7 +362,7 @@ function generateTargets(
  * @return string[]
  */
 function fetchProductRequestPaths(
-    SuitableProductsProvider $suitableProductsProvider,
+    AutoProductsProvider $autoProductsProvider,
     int $storeId,
     array $productTypes,
     int $limit,
@@ -371,7 +371,7 @@ function fetchProductRequestPaths(
     $requestPaths = [];
 
     foreach ($productTypes as $productType) {
-        $rows = $suitableProductsProvider->provide(
+        $rows = $autoProductsProvider->provide(
             $storeId,
             $productType,
             $limit,
