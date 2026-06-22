@@ -197,7 +197,7 @@ class ConfigProvider
     /**
      * @return bool
      */
-    private function isEnabled()
+    public function isEnabled()
     {
         return (bool) $this->getFromDeploymentData(
             'energetic/enabled',
@@ -672,8 +672,10 @@ class ConfigProvider
             try {
                 $this->cachedDeploymentData = $this->deploymentConfig->get();
             } finally {
-                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET] += microtime(true) - $mt;
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS) ?? [];
+                $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET] = (
+                    $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET] ?? 0
+                ) + microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }

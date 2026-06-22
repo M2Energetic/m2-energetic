@@ -25,11 +25,163 @@ if (!is_file($binary)) {
     exit(1);
 }
 
+$magentoRoot = getMagentoRoot();
+$pidFile = getPidFilePath($magentoRoot);
 $cmd = escapeshellarg($binary);
 
 foreach (array_slice($argv, 1) as $arg) {
     $cmd .= ' ' . escapeshellarg($arg);
 }
 
-passthru($cmd, $exitCode);
+$processCommand = $os === 'Windows' ? $cmd : 'exec ' . $cmd;
+$environment = getSchedulerEnvironment($magentoRoot, $pidFile);
+$process = proc_open(
+    $processCommand,
+    [
+        0 => ['file', 'php://stdin', 'r'],
+        1 => ['file', 'php://stdout', 'w'],
+        2 => ['file', 'php://stderr', 'w'],
+    ],
+    $pipes,
+    $magentoRoot,
+    $environment
+);
+
+if (!is_resource($process)) {
+    fwrite(STDERR, "Failed to start scheduler binary: {$binary}\n");
+    exit(1);
+}
+
+$status = proc_get_status($process);
+$pid = (int) ($status['pid'] ?? 0);
+if ($pid <= 0) {
+    proc_terminate($process);
+    proc_close($process);
+    fwrite(STDERR, "Failed to determine scheduler binary PID\n");
+    exit(1);
+}
+
+if (!writePidFile($pidFile, $pid)) {
+    proc_terminate($process);
+    proc_close($process);
+    exit(1);
+}
+
+$exitCode = proc_close($process);
+deletePidFile($pidFile, $pid);
 exit($exitCode);
+
+/**
+ * @return string
+ */
+function getMagentoRoot()
+{
+    $magentoRoot = findMagentoRoot(getcwd() ?: __DIR__);
+    if (null === $magentoRoot) {
+        fwrite(STDERR, "Magento root not found; scheduler PID file cannot be written\n");
+        exit(1);
+    }
+
+    return $magentoRoot;
+}
+
+/**
+ * @param string $magentoRoot
+ *
+ * @return string
+ */
+function getPidFilePath($magentoRoot)
+{
+    $energeticDirectory = $magentoRoot . '/var/energetic';
+    if (!is_dir($energeticDirectory)
+        && !mkdir($energeticDirectory, 0775, true)
+        && !is_dir($energeticDirectory)
+    ) {
+        fwrite(STDERR, "Unable to create energetic directory: {$energeticDirectory}\n");
+        exit(1);
+    }
+
+    return $energeticDirectory . '/scheduler.pid';
+}
+
+/**
+ * @param string $magentoRoot
+ * @param string $pidFile
+ *
+ * @return array
+ */
+function getSchedulerEnvironment($magentoRoot, $pidFile)
+{
+    $environment = getenv();
+    if (!is_array($environment)) {
+        $environment = [];
+    }
+
+    $environment['M2ENERGETIC_SCHEDULER_MANAGED'] = '1';
+    $environment['M2ENERGETIC_MAGENTO_ROOT'] = $magentoRoot;
+    $environment['M2ENERGETIC_SCHEDULER_PID_FILE'] = $pidFile;
+
+    return $environment;
+}
+
+/**
+ * @param string $directory
+ *
+ * @return string|null
+ */
+function findMagentoRoot($directory)
+{
+    $directory = realpath($directory);
+    if (false === $directory) {
+        return null;
+    }
+
+    do {
+        if (is_file($directory . '/app/etc/env.php')) {
+            return $directory;
+        }
+
+        $parentDirectory = dirname($directory);
+        if ($parentDirectory === $directory) {
+            return null;
+        }
+
+        $directory = $parentDirectory;
+    } while (true);
+}
+
+/**
+ * @param string $pidFile
+ * @param int $pid
+ *
+ * @return bool
+ */
+function writePidFile($pidFile, $pid)
+{
+    if (false === file_put_contents($pidFile, $pid . PHP_EOL, LOCK_EX)) {
+        fwrite(STDERR, "Unable to write scheduler PID file: {$pidFile}\n");
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * @param string $pidFile
+ * @param int $pid
+ *
+ * @return void
+ */
+function deletePidFile($pidFile, $pid)
+{
+    if (!is_file($pidFile)) {
+        return;
+    }
+
+    $currentPid = trim((string) file_get_contents($pidFile));
+    if ((string) $pid !== $currentPid) {
+        return;
+    }
+
+    unlink($pidFile);
+}
