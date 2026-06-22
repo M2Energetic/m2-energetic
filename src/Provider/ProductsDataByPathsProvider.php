@@ -167,7 +167,10 @@ class ProductsDataByPathsProvider
                 );
             }
         } else {
-            $result = $productIds;
+            $result = array_merge(
+                $result,
+                $productIds
+            );
         }
 
         if ('type_id' === $dataKey) {

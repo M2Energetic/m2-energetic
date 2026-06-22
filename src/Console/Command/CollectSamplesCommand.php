@@ -432,13 +432,6 @@ class CollectSamplesCommand extends Command
             $hyvaOutputDirectory .= '/' . $productType;
         }
 
-        // // Filesystem is used only during logging or collect
-        // // pull it from deferred dependencies
-        // $this->getFilesystem()->clearOrCreateVarDirectory($outputDirectory);
-        // if ($this->shouldPrepareHyvaOutputDirectory($storeId, $hyvaStoreId)) {
-        //     $this->getFilesystem()->clearOrCreateVarDirectory($hyvaOutputDirectory);
-        // }
-
         if (null !== $storeId) {
             // Filesystem is used only during logging or collect
             // pull it from deferred dependencies
@@ -911,7 +904,6 @@ EOT
      */
     private function validatePathsNotOnHomepage($storeId, array $paths, OutputInterface $output)
     {
-return null;
         $homepageProductIds = $this->getHomepageProductIdsProvider()->provide($storeId);
         if (!$homepageProductIds) {
             return null;
@@ -928,7 +920,7 @@ return null;
             'entity_id'
         );
         if (!$pathProductIds) {
-            return null;
+            throw new \RuntimeException('Failed to get product IDs by paths');
         }
 
         $forbiddenIds = array_intersect(
