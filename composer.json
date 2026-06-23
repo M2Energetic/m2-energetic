@@ -9,6 +9,7 @@
     "require": {
         "ext-curl": "*",
         "ext-redis": "*",
+        "ext-sodium": "*",
         "php": ">=7.1",
         "symfony/yaml": "*"
     },

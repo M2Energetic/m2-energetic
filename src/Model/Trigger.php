@@ -21,6 +21,7 @@ use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
 use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use PCODE\M2Energetic\Service\CryptographyService;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
@@ -75,6 +76,11 @@ class Trigger
      */
     private $energeticSessionIdProvider;
 
+    /**
+     * @var CryptographyService
+     */
+    private $cryptographyService;
+
     // TODO: duplicate and use in scheduler, remove from here
     /**
      * @var IsColdRequestProvider
@@ -100,6 +106,7 @@ class Trigger
         ConfigProvider $energeticConfigProvider,
         Registry $energeticRegistry,
         SessionIdProvider $sessionIdProvider,
+        CryptographyService $cryptographyService,
         // TODO: duplicate and use in scheduler, remove from here
         IsColdRequestProvider $isColdRequestProvider,
         SqlUtil $energeticSqlUtil,
@@ -113,6 +120,7 @@ class Trigger
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticSessionIdProvider = $sessionIdProvider;
+        $this->cryptographyService = $cryptographyService;
         // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
         $this->energeticSqlUtil = $energeticSqlUtil;
@@ -535,6 +543,15 @@ class Trigger
             return;
         }
 
+        try {
+            $encryptedPayload = $this->cryptographyService->encryptText($payloadJson);
+        } catch (\RuntimeException $exception) {
+            $this->logger->error(
+                sprintf('Failed to encrypt payload: %s', $exception->getMessage())
+            );
+            return;
+        }
+
         // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
         // phpcs:disable Magento2.Exceptions.TryProcessSystemResources.MissingTryCatch
         // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
@@ -545,7 +562,7 @@ class Trigger
         if ($socket) {
             try {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fwrite($socket, $payloadJson);
+                fwrite($socket, $encryptedPayload);
                 // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
             } finally {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
