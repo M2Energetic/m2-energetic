@@ -13,6 +13,7 @@ class CryptographyService
 
     private const MAGIC = 'P1';
     private const DEFAULT_KEY_ID = 1;
+    private const DERIVED_KEY_ALGORITHM = 'sha256';
 
     /**
      * @var ConfigProvider
@@ -51,32 +52,14 @@ class CryptographyService
     /**
      * @return string
      */
-    private function getKey()
+    public function getKey()
     {
-        $cryptKey = trim((string) $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CRYPT_KEY));
-        $key = base64_decode($cryptKey, true);
+        $cryptKey = (string) $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CRYPT_KEY);
 
-        if (false !== $key
-            && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
-        ) {
-            return $key;
-        }
-
-        if (strlen($cryptKey) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
-            return $cryptKey;
-        }
-
-        if (ctype_xdigit($cryptKey)
-            && strlen($cryptKey) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES * 2
-        ) {
-            $key = hex2bin($cryptKey);
-            if (false !== $key
-                && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
-            ) {
-                return $key;
-            }
-        }
-
-        throw new \RuntimeException('Invalid key length');
+        return hash(
+            self::DERIVED_KEY_ALGORITHM,
+            $cryptKey,
+            true
+        );
     }
 }
