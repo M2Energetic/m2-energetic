@@ -9,5 +9,5 @@ interface SchedulerMetadataInterface
     public const ENERGETIC_DIRECTORY = 'energetic';
     public const LOG_FILE = 'scheduler.log';
     public const PID_FILE = 'scheduler.pid';
-    public const PROCESS_LOCK_FILE = 'scheduler.process.lock';
+    public const PROCESS_LOCK_FILE = 'scheduler.lock';
 }

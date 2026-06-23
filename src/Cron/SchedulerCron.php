@@ -17,7 +17,7 @@ class SchedulerCron
 {
     private const ENERGETIC_VENDOR_DIRECTORY = 'vendor/pcode/m2-energetic';
     private const PROCESS_NAME_MARKER = 'm2energetic-scheduler';
-    private const LOCK_FILE = 'scheduler.cron.lock';
+    private const LOCK_FILE = 'scheduler_cron.lock';
     private const START_WAIT_SECONDS = 5;
     private const STOP_WAIT_SECONDS = 5;
     private const STOP_WAIT_STEP_MICROSECONDS = 250000;

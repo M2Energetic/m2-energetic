@@ -1,12 +1,10 @@
 #!/usr/bin/env php
 <?php
 
+use Magento\Framework\App\Filesystem\DirectoryList;
 use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
 
 const MAGENTO_ENV_FILE = 'app/etc/env.php';
-
-$os = PHP_OS_FAMILY;
-$arch = php_uname('m');
 
 $map = [
     'Linux:x86_64' => 'm2energetic-scheduler-linux-amd64',
@@ -14,7 +12,24 @@ $map = [
     # 'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
 ];
 
-$key = $os . ':' . $arch;
+if (!defined('PHP_OS_FAMILY')) {
+    if (strncmp(PHP_OS, 'WIN', 3) === 0) {
+        define('PHP_OS_FAMILY', 'Windows');
+    } elseif (PHP_OS === 'Darwin') {
+        define('PHP_OS_FAMILY', 'Darwin');
+    } elseif (PHP_OS === 'Linux') {
+        define('PHP_OS_FAMILY', 'Linux');
+    } elseif (PHP_OS === 'SunOS') {
+        define('PHP_OS_FAMILY', 'Solaris');
+    } elseif (strpos(PHP_OS, 'BSD') !== false) {
+        define('PHP_OS_FAMILY', 'BSD');
+    } else {
+        define('PHP_OS_FAMILY', 'Unknown');
+    }
+}
+
+$arch = php_uname('m');
+$key = PHP_OS_FAMILY . ':' . $arch;
 
 if (!isset($map[$key])) {
     fwrite(STDERR, "Unsupported platform: {$key}\n");
@@ -140,7 +155,8 @@ function getProcessLockFilePath($magentoRoot)
 function getEnergeticDirectoryPath($magentoRoot)
 {
     $energeticDirectory = $magentoRoot
-        . '/var/' . SchedulerMetadataInterface::ENERGETIC_DIRECTORY;
+        . '/' . DirectoryList::VAR_DIR
+        . '/' . SchedulerMetadataInterface::ENERGETIC_DIRECTORY;
 
     if (!is_dir($energeticDirectory)
         && !mkdir($energeticDirectory, 0775, true)
