@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Cron;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
+use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -14,12 +15,9 @@ use Throwable;
 
 class SchedulerCron
 {
-    private const ENERGETIC_DIRECTORY = 'energetic';
-    private const LOCK_FILE = 'scheduler.lock';
-    private const LOG_FILE = 'scheduler.log';
-    private const PID_FILE = 'scheduler.pid';
-    private const PROCESS_LOCK_FILE = 'scheduler.process.lock';
+    private const ENERGETIC_VENDOR_DIRECTORY = 'vendor/pcode/m2-energetic';
     private const PROCESS_NAME_MARKER = 'm2energetic-scheduler';
+    private const LOCK_FILE = 'scheduler.cron.lock';
     private const START_WAIT_SECONDS = 5;
     private const STOP_WAIT_SECONDS = 5;
     private const STOP_WAIT_STEP_MICROSECONDS = 250000;
@@ -66,8 +64,8 @@ class SchedulerCron
 
         try {
             $magentoRoot = $this->normalizePath($this->directoryList->getRoot());
-            $pidFilePath = $energeticDirectoryPath . '/' . self::PID_FILE;
-            $processLockFilePath = $energeticDirectoryPath . '/' . self::PROCESS_LOCK_FILE;
+            $pidFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::PID_FILE;
+            $processLockFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::PROCESS_LOCK_FILE;
 
             if ($this->energeticConfigProvider->isEnabled()) {
                 $wrapperPath = $this->findSchedulerWrapperPath($magentoRoot);
@@ -79,11 +77,18 @@ class SchedulerCron
                     $magentoRoot
                 );
             } else {
-                $this->ensureSchedulerIsStopped($pidFilePath, $processLockFilePath, $energeticDirectoryPath);
+                $this->ensureSchedulerIsStopped(
+                    $pidFilePath,
+                    $processLockFilePath,
+                    $energeticDirectoryPath
+                );
             }
         } catch (Throwable $throwable) {
             $this->logger->error(
-                sprintf('M2Energetic scheduler cron failed: %s', $throwable->getMessage()),
+                sprintf(
+                    'M2Energetic scheduler cron failed: %s',
+                    $throwable->getMessage()
+                ),
                 ['exception' => $throwable]
             );
 
@@ -113,7 +118,12 @@ class SchedulerCron
                     return;
                 }
 
-                $this->stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath);
+                $this->stopScheduler(
+                    $pid,
+                    $pidFilePath,
+                    $processLockFilePath,
+                    $energeticDirectoryPath
+                );
             } else {
                 $this->deletePidFile($pidFilePath);
             }
@@ -123,7 +133,13 @@ class SchedulerCron
             throw new RuntimeException('Unable to find m2energetic scheduler wrapper');
         }
 
-        $this->startScheduler($wrapperPath, $pidFilePath, $processLockFilePath, $energeticDirectoryPath, $magentoRoot);
+        $this->startScheduler(
+            $wrapperPath,
+            $pidFilePath,
+            $processLockFilePath,
+            $energeticDirectoryPath,
+            $magentoRoot
+        );
     }
 
     /**
@@ -141,7 +157,12 @@ class SchedulerCron
             return;
         }
 
-        $this->stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath);
+        $this->stopScheduler(
+            $pid,
+            $pidFilePath,
+            $processLockFilePath,
+            $energeticDirectoryPath
+        );
     }
 
     /**
@@ -170,7 +191,7 @@ class SchedulerCron
      */
     private function startScheduler($wrapperPath, $pidFilePath, $processLockFilePath, $energeticDirectoryPath, $magentoRoot)
     {
-        $logFilePath = $energeticDirectoryPath . '/' . self::LOG_FILE;
+        $logFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::LOG_FILE;
         $wrapperCommand = $this->getWrapperCommand($wrapperPath);
 
         $command = sprintf(
@@ -187,7 +208,12 @@ class SchedulerCron
             throw new RuntimeException('Started m2energetic scheduler did not write a valid PID file');
         }
 
-        $this->logger->info(sprintf('M2Energetic scheduler started with PID %d', $pid));
+        $this->logger->info(
+            sprintf(
+                'M2Energetic scheduler started with PID %d',
+                $pid
+            )
+        );
     }
 
     /**
@@ -207,16 +233,38 @@ class SchedulerCron
                 || ($usesProcessLock && !$this->isProcessLockHeld($processLockFilePath))
             ) {
                 $this->deletePidFile($pidFilePath);
-                $this->logger->info(sprintf('M2Energetic scheduler stopped with PID %d', $pid));
-                $this->appendSchedulerLog($energeticDirectoryPath, sprintf('Scheduler stopped with PID %d', $pid));
+                $this->logger->info(
+                    sprintf(
+                        'M2Energetic scheduler stopped with PID %d',
+                        $pid
+                    )
+                );
+                $this->appendSchedulerLog(
+                    $energeticDirectoryPath,
+                    sprintf(
+                        'Scheduler stopped with PID %d',
+                        $pid
+                    )
+                );
                 return;
             }
         }
 
         $this->sendSignal($pid, 9);
         $this->deletePidFile($pidFilePath);
-        $this->logger->warning(sprintf('M2Energetic scheduler killed with PID %d', $pid));
-        $this->appendSchedulerLog($energeticDirectoryPath, sprintf('Scheduler killed with PID %d', $pid));
+        $this->logger->warning(
+            sprintf(
+                'M2Energetic scheduler killed with PID %d',
+                $pid
+            )
+        );
+        $this->appendSchedulerLog(
+            $energeticDirectoryPath,
+            sprintf(
+                'Scheduler killed with PID %d',
+                $pid
+            )
+        );
     }
 
     /**
@@ -236,7 +284,14 @@ class SchedulerCron
             // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
         }
 
-        return '1' === trim((string) $this->executeShellCommand(sprintf('kill -0 %d 2>/dev/null && echo 1', $pid)));
+        return '1' === trim(
+            (string) $this->executeShellCommand(
+                sprintf(
+                    'kill -0 %d 2>/dev/null && echo 1',
+                    $pid
+                )
+            )
+        );
     }
 
     /**
@@ -254,7 +309,13 @@ class SchedulerCron
             return;
         }
 
-        $this->executeShellCommand(sprintf('kill -%d %d 2>/dev/null', $signal, $pid));
+        $this->executeShellCommand(
+            sprintf(
+                'kill -%d %d 2>/dev/null',
+                $signal,
+                $pid
+            )
+        );
     }
 
     /**
@@ -266,7 +327,12 @@ class SchedulerCron
     {
         $lockHandle = fopen($processLockFilePath, 'c');
         if (false === $lockHandle) {
-            throw new RuntimeException(sprintf('Unable to open scheduler process lock file: %s', $processLockFilePath));
+            throw new RuntimeException(
+                sprintf(
+                    'Unable to open scheduler process lock file: %s',
+                    $processLockFilePath
+                )
+            );
         }
 
         if (flock($lockHandle, LOCK_EX | LOCK_NB)) {
@@ -289,7 +355,7 @@ class SchedulerCron
         $candidates = [
             dirname(__DIR__, 2) . '/bin/' . self::PROCESS_NAME_MARKER,
             dirname(__DIR__) . '/bin/' . self::PROCESS_NAME_MARKER,
-            $magentoRoot . '/vendor/pcode/m2-energetic/bin/' . self::PROCESS_NAME_MARKER,
+            $magentoRoot . '/'. self::ENERGETIC_VENDOR_DIRECTORY . '/bin/' . self::PROCESS_NAME_MARKER,
         ];
 
         foreach (array_unique($candidates) as $candidate) {
@@ -358,8 +424,13 @@ class SchedulerCron
      */
     protected function appendSchedulerLog($energeticDirectoryPath, $message)
     {
-        $logFilePath = $energeticDirectoryPath . '/' . self::LOG_FILE;
-        $line = sprintf('[%s] [cron] %s%s', date('c'), $message, PHP_EOL);
+        $logFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::LOG_FILE;
+        $line = sprintf(
+            '[%s] [cron] %s%s',
+            date('c'),
+            $message,
+            PHP_EOL
+        );
         file_put_contents($logFilePath, $line, FILE_APPEND | LOCK_EX);
     }
 
@@ -376,7 +447,10 @@ class SchedulerCron
             $this->sleepMicroseconds(self::STOP_WAIT_STEP_MICROSECONDS);
 
             $pid = $this->readPidFile($pidFilePath);
-            if (null !== $pid && $this->isProcessAlive($pid) && $this->isProcessLockHeld($processLockFilePath)) {
+            if (null !== $pid
+                && $this->isProcessAlive($pid)
+                && $this->isProcessLockHeld($processLockFilePath)
+            ) {
                 return $pid;
             }
         }
@@ -389,7 +463,8 @@ class SchedulerCron
      */
     private function getEnergeticDirectoryPath()
     {
-        return $this->directoryList->getPath(DirectoryList::VAR_DIR) . '/' . self::ENERGETIC_DIRECTORY;
+        return $this->directoryList->getPath(DirectoryList::VAR_DIR)
+            . '/' . SchedulerMetadataInterface::ENERGETIC_DIRECTORY;
     }
 
     /**

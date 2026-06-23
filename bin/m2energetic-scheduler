@@ -1,18 +1,15 @@
 #!/usr/bin/env php
 <?php
 
-const ENERGETIC_DIRECTORY = 'energetic';
-const LOG_FILE = 'scheduler.log';
+use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
+
 const MAGENTO_ENV_FILE = 'app/etc/env.php';
-const PID_FILE = 'scheduler.pid';
-const PROCESS_LOCK_FILE = 'scheduler.process.lock';
-const SCHEDULER_BINARY_LINUX_AMD64 = 'm2energetic-scheduler-linux-amd64';
 
 $os = PHP_OS_FAMILY;
 $arch = php_uname('m');
 
 $map = [
-    'Linux:x86_64' => SCHEDULER_BINARY_LINUX_AMD64,
+    'Linux:x86_64' => 'm2energetic-scheduler-linux-amd64',
     # 'Linux:aarch64' => 'm2energetic-scheduler-linux-arm64',
     # 'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
 ];
@@ -91,7 +88,8 @@ function getMagentoRoot()
  */
 function getPidFilePath($magentoRoot)
 {
-    return getEnergeticDirectoryPath($magentoRoot) . '/' . PID_FILE;
+    return getEnergeticDirectoryPath($magentoRoot)
+        . '/' . SchedulerMetadataInterface::PID_FILE;
 }
 
 /**
@@ -101,7 +99,8 @@ function getPidFilePath($magentoRoot)
  */
 function getLogFilePath($magentoRoot)
 {
-    return getEnergeticDirectoryPath($magentoRoot) . '/' . LOG_FILE;
+    return getEnergeticDirectoryPath($magentoRoot)
+        . '/' . SchedulerMetadataInterface::LOG_FILE;
 }
 
 /**
@@ -111,7 +110,8 @@ function getLogFilePath($magentoRoot)
  */
 function getProcessLockFilePath($magentoRoot)
 {
-    return getEnergeticDirectoryPath($magentoRoot) . '/' . PROCESS_LOCK_FILE;
+    return getEnergeticDirectoryPath($magentoRoot)
+        . '/' . SchedulerMetadataInterface::PROCESS_LOCK_FILE;
 }
 
 /**
@@ -121,7 +121,9 @@ function getProcessLockFilePath($magentoRoot)
  */
 function getEnergeticDirectoryPath($magentoRoot)
 {
-    $energeticDirectory = $magentoRoot . '/var/' . ENERGETIC_DIRECTORY;
+    $energeticDirectory = $magentoRoot
+        . '/var/' . SchedulerMetadataInterface::ENERGETIC_DIRECTORY;
+
     if (!is_dir($energeticDirectory)
         && !mkdir($energeticDirectory, 0775, true)
         && !is_dir($energeticDirectory)
@@ -143,8 +145,14 @@ function getEnergeticDirectoryPath($magentoRoot)
  *
  * @return string
  */
-function buildBackgroundCommand($binary, array $arguments, $magentoRoot, $pidFile, $processLockFile, $logFile)
-{
+function buildBackgroundCommand(
+    $binary,
+    array $arguments,
+    $magentoRoot,
+    $pidFile,
+    $processLockFile,
+    $logFile
+) {
     $binaryCommand = escapeshellarg($binary);
     foreach ($arguments as $argument) {
         $binaryCommand .= ' ' . escapeshellarg($argument);
