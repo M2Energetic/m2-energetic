@@ -29,6 +29,8 @@ if (!is_file($binary)) {
 }
 
 $magentoRoot = getMagentoRoot();
+
+autoload($magentoRoot);
 $pidFile = getPidFilePath($magentoRoot);
 $logFile = getLogFilePath($magentoRoot);
 $processLockFile = getProcessLockFilePath($magentoRoot);
@@ -79,6 +81,22 @@ function getMagentoRoot()
     }
 
     return $magentoRoot;
+}
+
+/**
+ * @param string $magentoRoot
+ *
+ * @return void
+ */
+function autoload($magentoRoot)
+{
+    $autoloadPath = $magentoRoot . '/vendor/autoload.php';
+    if (!is_file($autoloadPath)) {
+        fwrite(STDERR, "Composer autoload file not found: {$autoloadPath}\n");
+        exit(1);
+    }
+
+    require_once $autoloadPath;
 }
 
 /**
