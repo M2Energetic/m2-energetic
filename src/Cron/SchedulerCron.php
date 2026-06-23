@@ -58,6 +58,7 @@ class SchedulerCron
         $lockFilePath = $energeticDirectoryPath . '/' . self::LOCK_FILE;
         $lockHandle = $this->openLockFile($lockFilePath);
         if (!flock($lockHandle, LOCK_EX | LOCK_NB)) {
+            // Another instance is already running
             fclose($lockHandle);
             return;
         }
@@ -389,11 +390,7 @@ class SchedulerCron
      */
     private function getWrapperCommand($wrapperPath)
     {
-        if (is_executable($wrapperPath)) {
-            return escapeshellarg($wrapperPath);
-        }
-
-        return escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($wrapperPath);
+        return escapeshellarg($wrapperPath);
     }
 
     /**

@@ -47,7 +47,7 @@ class ConfigProvider
 
     // misc
     private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
-    private const TRIGGER_DEFAULT_PORT = 9444;
+    private const TRIGGER_DEFAULT_PORT = 9456;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
     public const DEFAULT_SCHEDULE_TYPE = 'default';
     private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
