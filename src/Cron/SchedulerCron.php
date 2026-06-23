@@ -18,10 +18,8 @@ class SchedulerCron
     private const LOCK_FILE = 'scheduler.lock';
     private const LOG_FILE = 'scheduler.log';
     private const PID_FILE = 'scheduler.pid';
+    private const PROCESS_LOCK_FILE = 'scheduler.process.lock';
     private const PROCESS_NAME_MARKER = 'm2energetic-scheduler';
-    private const PROCESS_BINARY_MARKER = 'm2energetic-scheduler-';
-    private const PROCESS_ENV_MANAGED = 'M2ENERGETIC_SCHEDULER_MANAGED';
-    private const PROCESS_ENV_MAGENTO_ROOT = 'M2ENERGETIC_MAGENTO_ROOT';
     private const START_WAIT_SECONDS = 5;
     private const STOP_WAIT_SECONDS = 5;
     private const STOP_WAIT_STEP_MICROSECONDS = 250000;
@@ -69,12 +67,19 @@ class SchedulerCron
         try {
             $magentoRoot = $this->normalizePath($this->directoryList->getRoot());
             $pidFilePath = $energeticDirectoryPath . '/' . self::PID_FILE;
+            $processLockFilePath = $energeticDirectoryPath . '/' . self::PROCESS_LOCK_FILE;
 
             if ($this->energeticConfigProvider->isEnabled()) {
                 $wrapperPath = $this->findSchedulerWrapperPath($magentoRoot);
-                $this->ensureSchedulerIsRunning($wrapperPath, $pidFilePath, $energeticDirectoryPath, $magentoRoot);
+                $this->ensureSchedulerIsRunning(
+                    $wrapperPath,
+                    $pidFilePath,
+                    $processLockFilePath,
+                    $energeticDirectoryPath,
+                    $magentoRoot
+                );
             } else {
-                $this->ensureSchedulerIsStopped($pidFilePath, $magentoRoot);
+                $this->ensureSchedulerIsStopped($pidFilePath, $processLockFilePath, $energeticDirectoryPath);
             }
         } catch (Throwable $throwable) {
             $this->logger->error(
@@ -92,58 +97,63 @@ class SchedulerCron
     /**
      * @param string|null $wrapperPath
      * @param string $pidFilePath
+     * @param string $processLockFilePath
      * @param string $energeticDirectoryPath
      * @param string $magentoRoot
      *
      * @return void
      */
-    private function ensureSchedulerIsRunning($wrapperPath, $pidFilePath, $energeticDirectoryPath, $magentoRoot)
+    private function ensureSchedulerIsRunning($wrapperPath, $pidFilePath, $processLockFilePath, $energeticDirectoryPath, $magentoRoot)
     {
-        $pid = $this->getRunningSchedulerPid($pidFilePath, $magentoRoot);
+        $pid = $this->readPidFile($pidFilePath);
         if (null !== $pid) {
-            $this->writePidFile($pidFilePath, $pid);
-            return;
+            if ($this->isProcessAlive($pid)) {
+                if ($this->isProcessLockHeld($processLockFilePath)) {
+                    $this->writePidFile($pidFilePath, $pid);
+                    return;
+                }
+
+                $this->stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath);
+            } else {
+                $this->deletePidFile($pidFilePath);
+            }
         }
 
         if (null === $wrapperPath) {
             throw new RuntimeException('Unable to find m2energetic scheduler wrapper');
         }
 
-        $this->startScheduler($wrapperPath, $pidFilePath, $energeticDirectoryPath, $magentoRoot);
+        $this->startScheduler($wrapperPath, $pidFilePath, $processLockFilePath, $energeticDirectoryPath, $magentoRoot);
     }
 
     /**
      * @param string $pidFilePath
-     * @param string $magentoRoot
+     * @param string $processLockFilePath
+     * @param string $energeticDirectoryPath
      *
      * @return void
      */
-    private function ensureSchedulerIsStopped($pidFilePath, $magentoRoot)
+    private function ensureSchedulerIsStopped($pidFilePath, $processLockFilePath, $energeticDirectoryPath)
     {
-        $pid = $this->getRunningSchedulerPid($pidFilePath, $magentoRoot);
+        $pid = $this->getAlivePid($pidFilePath);
         if (null === $pid) {
             $this->deletePidFile($pidFilePath);
             return;
         }
 
-        $this->stopScheduler($pid, $pidFilePath);
+        $this->stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath);
     }
 
     /**
      * @param string $pidFilePath
-     * @param string $magentoRoot
      *
      * @return int|null
      */
-    private function getRunningSchedulerPid($pidFilePath, $magentoRoot)
+    private function getAlivePid($pidFilePath)
     {
         $pid = $this->readPidFile($pidFilePath);
-        if (null !== $pid) {
-            if ($this->isSchedulerProcess($pid, $magentoRoot)) {
-                return $pid;
-            }
-
-            $this->deletePidFile($pidFilePath);
+        if (null !== $pid && $this->isProcessAlive($pid)) {
+            return $pid;
         }
 
         return null;
@@ -152,36 +162,28 @@ class SchedulerCron
     /**
      * @param string $wrapperPath
      * @param string $pidFilePath
+     * @param string $processLockFilePath
      * @param string $energeticDirectoryPath
      * @param string $magentoRoot
      *
      * @return void
      */
-    private function startScheduler($wrapperPath, $pidFilePath, $energeticDirectoryPath, $magentoRoot)
+    private function startScheduler($wrapperPath, $pidFilePath, $processLockFilePath, $energeticDirectoryPath, $magentoRoot)
     {
         $logFilePath = $energeticDirectoryPath . '/' . self::LOG_FILE;
         $wrapperCommand = $this->getWrapperCommand($wrapperPath);
 
         $command = sprintf(
-            'cd %s && nohup %s >> %s 2>&1 < /dev/null & echo $!',
+            'cd %s && %s >> %s 2>&1 < /dev/null',
             escapeshellarg($magentoRoot),
             $wrapperCommand,
             escapeshellarg($logFilePath)
         );
 
-        $output = shell_exec($command);
+        $this->executeShellCommand($command);
 
-        $wrapperPid = $this->parsePid($output);
-        if (null === $wrapperPid) {
-            throw new RuntimeException('Failed to start m2energetic scheduler: wrapper PID was not returned');
-        }
-
-        $pid = $this->waitForSchedulerPid($pidFilePath, $magentoRoot);
+        $pid = $this->waitForSchedulerPid($pidFilePath, $processLockFilePath);
         if (null === $pid) {
-            if ($this->isProcessAlive($wrapperPid)) {
-                $this->sendSignal($wrapperPid, 15);
-            }
-
             throw new RuntimeException('Started m2energetic scheduler did not write a valid PID file');
         }
 
@@ -194,15 +196,19 @@ class SchedulerCron
      *
      * @return void
      */
-    private function stopScheduler($pid, $pidFilePath)
+    private function stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath)
     {
+        $usesProcessLock = $this->isProcessLockHeld($processLockFilePath);
         $this->sendSignal($pid, 15);
         $maxIterations = (int) ceil(self::STOP_WAIT_SECONDS * 1000000 / self::STOP_WAIT_STEP_MICROSECONDS);
         for ($i = 0; $i < $maxIterations; $i++) {
-            usleep(self::STOP_WAIT_STEP_MICROSECONDS);
-            if (!$this->isProcessAlive($pid)) {
+            $this->sleepMicroseconds(self::STOP_WAIT_STEP_MICROSECONDS);
+            if (!$this->isProcessAlive($pid)
+                || ($usesProcessLock && !$this->isProcessLockHeld($processLockFilePath))
+            ) {
                 $this->deletePidFile($pidFilePath);
                 $this->logger->info(sprintf('M2Energetic scheduler stopped with PID %d', $pid));
+                $this->appendSchedulerLog($energeticDirectoryPath, sprintf('Scheduler stopped with PID %d', $pid));
                 return;
             }
         }
@@ -210,40 +216,7 @@ class SchedulerCron
         $this->sendSignal($pid, 9);
         $this->deletePidFile($pidFilePath);
         $this->logger->warning(sprintf('M2Energetic scheduler killed with PID %d', $pid));
-    }
-
-    /**
-     * @param int $pid
-     * @param string $magentoRoot
-     *
-     * @return bool
-     */
-    private function isSchedulerProcess($pid, $magentoRoot)
-    {
-        if (!$this->isProcessAlive($pid)) {
-            return false;
-        }
-
-        $commandLine = $this->readProcessCommandLine($pid);
-        if (null === $commandLine) {
-            return false;
-        }
-
-        if (strpos($commandLine, self::PROCESS_BINARY_MARKER) === false) {
-            return false;
-        }
-
-        $environment = $this->readProcessEnvironment($pid);
-        if ('1' !== ($environment[self::PROCESS_ENV_MANAGED] ?? null)) {
-            return false;
-        }
-
-        if ($magentoRoot !== ($environment[self::PROCESS_ENV_MAGENTO_ROOT] ?? null)) {
-            return false;
-        }
-
-        $processCwd = $this->readProcessCwd($pid);
-        return $magentoRoot === $processCwd;
+        $this->appendSchedulerLog($energeticDirectoryPath, sprintf('Scheduler killed with PID %d', $pid));
     }
 
     /**
@@ -251,7 +224,7 @@ class SchedulerCron
      *
      * @return bool
      */
-    private function isProcessAlive($pid)
+    protected function isProcessAlive($pid)
     {
         if ($pid <= 0) {
             return false;
@@ -259,13 +232,11 @@ class SchedulerCron
 
         if (function_exists('posix_kill')) {
             // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
-            if (@posix_kill($pid, 0)) {
-                return true;
-            }
+            return @posix_kill($pid, 0);
             // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
         }
 
-        return is_dir('/proc/' . $pid);
+        return '1' === trim((string) $this->executeShellCommand(sprintf('kill -0 %d 2>/dev/null && echo 1', $pid)));
     }
 
     /**
@@ -274,7 +245,7 @@ class SchedulerCron
      *
      * @return void
      */
-    private function sendSignal($pid, $signal)
+    protected function sendSignal($pid, $signal)
     {
         if (function_exists('posix_kill')) {
             // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
@@ -283,81 +254,29 @@ class SchedulerCron
             return;
         }
 
-        $command = sprintf('kill -%d %d 2>/dev/null', $signal, $pid);
-        shell_exec($command);
+        $this->executeShellCommand(sprintf('kill -%d %d 2>/dev/null', $signal, $pid));
     }
 
     /**
-     * @param int $pid
+     * @param string $processLockFilePath
      *
-     * @return string|null
+     * @return bool
      */
-    private function readProcessCommandLine($pid)
+    protected function isProcessLockHeld($processLockFilePath)
     {
-        $path = '/proc/' . $pid . '/cmdline';
-        if (!is_readable($path)) {
-            return null;
+        $lockHandle = fopen($processLockFilePath, 'c');
+        if (false === $lockHandle) {
+            throw new RuntimeException(sprintf('Unable to open scheduler process lock file: %s', $processLockFilePath));
         }
 
-        $content = file_get_contents($path);
-        if (false === $content || '' === $content) {
-            return null;
+        if (flock($lockHandle, LOCK_EX | LOCK_NB)) {
+            flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
+            return false;
         }
 
-        return str_replace("\0", ' ', $content);
-    }
-
-    /**
-     * @param int $pid
-     *
-     * @return string|null
-     */
-    private function readProcessCwd($pid)
-    {
-        $path = '/proc/' . $pid . '/cwd';
-        if (!is_link($path)) {
-            return null;
-        }
-
-        // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
-        $cwd = @readlink($path);
-        // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
-
-        if (false === $cwd) {
-            return null;
-        }
-
-        return $cwd;
-    }
-
-    /**
-     * @param int $pid
-     *
-     * @return array
-     */
-    private function readProcessEnvironment($pid)
-    {
-        $path = '/proc/' . $pid . '/environ';
-        if (!is_readable($path)) {
-            return [];
-        }
-
-        $content = file_get_contents($path);
-        if (false === $content || '' === $content) {
-            return [];
-        }
-
-        $environment = [];
-        foreach (explode("\0", $content) as $entry) {
-            if ('' === $entry || strpos($entry, '=') === false) {
-                continue;
-            }
-
-            [$key, $value] = explode('=', $entry, 2);
-            $environment[$key] = $value;
-        }
-
-        return $environment;
+        fclose($lockHandle);
+        return true;
     }
 
     /**
@@ -412,19 +331,52 @@ class SchedulerCron
     }
 
     /**
+     * @param string $command
+     *
+     * @return string|null
+     */
+    protected function executeShellCommand($command)
+    {
+        return shell_exec($command);
+    }
+
+    /**
+     * @param int $microseconds
+     *
+     * @return void
+     */
+    protected function sleepMicroseconds($microseconds)
+    {
+        usleep($microseconds);
+    }
+
+    /**
+     * @param string $energeticDirectoryPath
+     * @param string $message
+     *
+     * @return void
+     */
+    protected function appendSchedulerLog($energeticDirectoryPath, $message)
+    {
+        $logFilePath = $energeticDirectoryPath . '/' . self::LOG_FILE;
+        $line = sprintf('[%s] [cron] %s%s', date('c'), $message, PHP_EOL);
+        file_put_contents($logFilePath, $line, FILE_APPEND | LOCK_EX);
+    }
+
+    /**
      * @param string $pidFilePath
-     * @param string $magentoRoot
+     * @param string $processLockFilePath
      *
      * @return int|null
      */
-    private function waitForSchedulerPid($pidFilePath, $magentoRoot)
+    private function waitForSchedulerPid($pidFilePath, $processLockFilePath)
     {
         $maxIterations = (int) ceil(self::START_WAIT_SECONDS * 1000000 / self::STOP_WAIT_STEP_MICROSECONDS);
         for ($i = 0; $i < $maxIterations; $i++) {
-            usleep(self::STOP_WAIT_STEP_MICROSECONDS);
+            $this->sleepMicroseconds(self::STOP_WAIT_STEP_MICROSECONDS);
 
             $pid = $this->readPidFile($pidFilePath);
-            if (null !== $pid && $this->isSchedulerProcess($pid, $magentoRoot)) {
+            if (null !== $pid && $this->isProcessAlive($pid) && $this->isProcessLockHeld($processLockFilePath)) {
                 return $pid;
             }
         }

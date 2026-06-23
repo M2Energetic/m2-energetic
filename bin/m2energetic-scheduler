@@ -1,14 +1,20 @@
 #!/usr/bin/env php
 <?php
 
+const ENERGETIC_DIRECTORY = 'energetic';
+const LOG_FILE = 'scheduler.log';
+const MAGENTO_ENV_FILE = 'app/etc/env.php';
+const PID_FILE = 'scheduler.pid';
+const PROCESS_LOCK_FILE = 'scheduler.process.lock';
+const SCHEDULER_BINARY_LINUX_AMD64 = 'm2energetic-scheduler-linux-amd64';
+
 $os = PHP_OS_FAMILY;
 $arch = php_uname('m');
 
 $map = [
-    'Linux:x86_64' => 'm2energetic-scheduler-linux-amd64',
+    'Linux:x86_64' => SCHEDULER_BINARY_LINUX_AMD64,
     # 'Linux:aarch64' => 'm2energetic-scheduler-linux-arm64',
     # 'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
-    'Windows:AMD64' => 'm2energetic-scheduler-windows-amd64.exe',
 ];
 
 $key = $os . ':' . $arch;
@@ -27,49 +33,42 @@ if (!is_file($binary)) {
 
 $magentoRoot = getMagentoRoot();
 $pidFile = getPidFilePath($magentoRoot);
-$cmd = escapeshellarg($binary);
+$logFile = getLogFilePath($magentoRoot);
+$processLockFile = getProcessLockFilePath($magentoRoot);
 
-foreach (array_slice($argv, 1) as $arg) {
-    $cmd .= ' ' . escapeshellarg($arg);
+if (isProcessLockHeld($processLockFile)) {
+    fwrite(STDERR, "Scheduler binary is already running\n");
+    exit(1);
 }
 
-$processCommand = $os === 'Windows' ? $cmd : 'exec ' . $cmd;
-$environment = getSchedulerEnvironment($magentoRoot, $pidFile);
-$process = proc_open(
-    $processCommand,
-    [
-        0 => ['file', 'php://stdin', 'r'],
-        1 => ['file', 'php://stdout', 'w'],
-        2 => ['file', 'php://stderr', 'w'],
-    ],
-    $pipes,
-    $magentoRoot,
-    $environment
+$output = shell_exec(
+    buildBackgroundCommand(
+        $binary,
+        array_slice($argv, 1),
+        $magentoRoot,
+        $pidFile,
+        $processLockFile,
+        $logFile
+    )
 );
 
-if (!is_resource($process)) {
+$pid = parsePid($output);
+if (null === $pid) {
     fwrite(STDERR, "Failed to start scheduler binary: {$binary}\n");
     exit(1);
 }
 
-$status = proc_get_status($process);
-$pid = (int) ($status['pid'] ?? 0);
-if ($pid <= 0) {
-    proc_terminate($process);
-    proc_close($process);
-    fwrite(STDERR, "Failed to determine scheduler binary PID\n");
+if (!waitForStartedProcess($pid, $processLockFile)) {
+    sendSignal($pid, 15);
+    fwrite(STDERR, "Scheduler binary did not stay alive: {$binary}\n");
     exit(1);
 }
 
 if (!writePidFile($pidFile, $pid)) {
-    proc_terminate($process);
-    proc_close($process);
     exit(1);
 }
 
-$exitCode = proc_close($process);
-deletePidFile($pidFile, $pid);
-exit($exitCode);
+exit(0);
 
 /**
  * @return string
@@ -92,7 +91,37 @@ function getMagentoRoot()
  */
 function getPidFilePath($magentoRoot)
 {
-    $energeticDirectory = $magentoRoot . '/var/energetic';
+    return getEnergeticDirectoryPath($magentoRoot) . '/' . PID_FILE;
+}
+
+/**
+ * @param string $magentoRoot
+ *
+ * @return string
+ */
+function getLogFilePath($magentoRoot)
+{
+    return getEnergeticDirectoryPath($magentoRoot) . '/' . LOG_FILE;
+}
+
+/**
+ * @param string $magentoRoot
+ *
+ * @return string
+ */
+function getProcessLockFilePath($magentoRoot)
+{
+    return getEnergeticDirectoryPath($magentoRoot) . '/' . PROCESS_LOCK_FILE;
+}
+
+/**
+ * @param string $magentoRoot
+ *
+ * @return string
+ */
+function getEnergeticDirectoryPath($magentoRoot)
+{
+    $energeticDirectory = $magentoRoot . '/var/' . ENERGETIC_DIRECTORY;
     if (!is_dir($energeticDirectory)
         && !mkdir($energeticDirectory, 0775, true)
         && !is_dir($energeticDirectory)
@@ -101,27 +130,45 @@ function getPidFilePath($magentoRoot)
         exit(1);
     }
 
-    return $energeticDirectory . '/scheduler.pid';
+    return $energeticDirectory;
 }
 
 /**
+ * @param string $binary
+ * @param string[] $arguments
  * @param string $magentoRoot
  * @param string $pidFile
+ * @param string $processLockFile
+ * @param string $logFile
  *
- * @return array
+ * @return string
  */
-function getSchedulerEnvironment($magentoRoot, $pidFile)
+function buildBackgroundCommand($binary, array $arguments, $magentoRoot, $pidFile, $processLockFile, $logFile)
 {
-    $environment = getenv();
-    if (!is_array($environment)) {
-        $environment = [];
+    $binaryCommand = escapeshellarg($binary);
+    foreach ($arguments as $argument) {
+        $binaryCommand .= ' ' . escapeshellarg($argument);
     }
 
-    $environment['M2ENERGETIC_SCHEDULER_MANAGED'] = '1';
-    $environment['M2ENERGETIC_MAGENTO_ROOT'] = $magentoRoot;
-    $environment['M2ENERGETIC_SCHEDULER_PID_FILE'] = $pidFile;
+    $environment = [
+        'M2ENERGETIC_SCHEDULER_MANAGED' => '1',
+        'M2ENERGETIC_MAGENTO_ROOT' => $magentoRoot,
+        'M2ENERGETIC_SCHEDULER_PID_FILE' => $pidFile,
+    ];
 
-    return $environment;
+    $exportCommand = '';
+    foreach ($environment as $name => $value) {
+        $exportCommand .= 'export ' . $name . '=' . escapeshellarg($value) . '; ';
+    }
+
+    return sprintf(
+        'cd %s || exit 1; (flock -n 9 || exit 2; %sexec %s) 9>%s >> %s 2>&1 < /dev/null & echo $!',
+        escapeshellarg($magentoRoot),
+        $exportCommand,
+        $binaryCommand,
+        escapeshellarg($processLockFile),
+        escapeshellarg($logFile)
+    );
 }
 
 /**
@@ -137,7 +184,7 @@ function findMagentoRoot($directory)
     }
 
     do {
-        if (is_file($directory . '/app/etc/env.php')) {
+        if (is_file($directory . '/' . MAGENTO_ENV_FILE)) {
             return $directory;
         }
 
@@ -167,21 +214,98 @@ function writePidFile($pidFile, $pid)
 }
 
 /**
- * @param string $pidFile
  * @param int $pid
+ * @param string $processLockFile
+ *
+ * @return bool
+ */
+function waitForStartedProcess($pid, $processLockFile)
+{
+    for ($i = 0; $i < 20; $i++) {
+        usleep(100000);
+        if (isProcessAlive($pid) && isProcessLockHeld($processLockFile)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @param int $pid
+ *
+ * @return bool
+ */
+function isProcessAlive($pid)
+{
+    if ($pid <= 0) {
+        return false;
+    }
+
+    if (function_exists('posix_kill')) {
+        // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
+        return @posix_kill($pid, 0);
+        // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
+    }
+
+    return '1' === trim((string) shell_exec(sprintf('kill -0 %d 2>/dev/null && echo 1', $pid)));
+}
+
+/**
+ * @param int $pid
+ * @param int $signal
  *
  * @return void
  */
-function deletePidFile($pidFile, $pid)
+function sendSignal($pid, $signal)
 {
-    if (!is_file($pidFile)) {
+    if ($pid <= 0) {
         return;
     }
 
-    $currentPid = trim((string) file_get_contents($pidFile));
-    if ((string) $pid !== $currentPid) {
+    if (function_exists('posix_kill')) {
+        // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
+        @posix_kill($pid, $signal);
+        // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
         return;
     }
 
-    unlink($pidFile);
+    shell_exec(sprintf('kill -%d %d 2>/dev/null', $signal, $pid));
+}
+
+/**
+ * @param string $processLockFile
+ *
+ * @return bool
+ */
+function isProcessLockHeld($processLockFile)
+{
+    $lockHandle = fopen($processLockFile, 'c');
+    if (false === $lockHandle) {
+        return false;
+    }
+
+    if (flock($lockHandle, LOCK_EX | LOCK_NB)) {
+        flock($lockHandle, LOCK_UN);
+        fclose($lockHandle);
+        return false;
+    }
+
+    fclose($lockHandle);
+    return true;
+}
+
+/**
+ * @param string|null $value
+ *
+ * @return int|null
+ */
+function parsePid($value)
+{
+    $value = trim((string) $value);
+    if (!preg_match('/^[1-9][0-9]*$/', $value)) {
+        return null;
+    }
+
+    return (int) $value;
 }
