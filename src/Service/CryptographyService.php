@@ -53,15 +53,30 @@ class CryptographyService
      */
     private function getKey()
     {
-        $base64Key = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CRYPT_KEY);
-        $key = base64_decode($base64Key, true);
+        $cryptKey = trim((string) $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CRYPT_KEY));
+        $key = base64_decode($cryptKey, true);
 
-        if (false === $key
-            || strlen($key) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
+        if (false !== $key
+            && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
         ) {
-            throw new \RuntimeException('Invalid key length');
+            return $key;
         }
 
-        return $key;
+        if (strlen($cryptKey) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
+            return $cryptKey;
+        }
+
+        if (ctype_xdigit($cryptKey)
+            && strlen($cryptKey) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES * 2
+        ) {
+            $key = hex2bin($cryptKey);
+            if (false !== $key
+                && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
+            ) {
+                return $key;
+            }
+        }
+
+        throw new \RuntimeException('Invalid key length');
     }
 }
