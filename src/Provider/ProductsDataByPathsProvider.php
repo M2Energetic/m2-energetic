@@ -17,6 +17,10 @@ class ProductsDataByPathsProvider
 {
     use DeferredAssertTrait;
 
+    private const DATA_KEY_TYPE_ID = 'type_id';
+    private const DATA_KEY_REQUEST_PATH = 'request_path';
+    private const DATA_KEY_ENTITY_ID = 'entity_id';
+
     /**
      * @var ResourceConnection
      */
@@ -61,7 +65,7 @@ class ProductsDataByPathsProvider
         $paths,
         $dataKey
     ) {
-        if (!in_array($dataKey, ['type_id', 'request_path', 'entity_id'])) {
+        if (!in_array($dataKey, [self::DATA_KEY_TYPE_ID, self::DATA_KEY_REQUEST_PATH, self::DATA_KEY_ENTITY_ID])) {
             throw new LocalizedException(__('Unknown $dataKey: %1', $dataKey));
         }
 
@@ -93,20 +97,20 @@ class ProductsDataByPathsProvider
 
         if ($normalizedPaths) {
             $fromColumns = [];
-            if ('type_id' === $dataKey) {
+            if (self::DATA_KEY_TYPE_ID === $dataKey) {
                 // pass
-            } elseif ('request_path' === $dataKey) {
+            } elseif (self::DATA_KEY_REQUEST_PATH === $dataKey) {
                 $fromColumns = ['request_path'];
-            } elseif ('entity_id' === $dataKey) {
+            } elseif (self::DATA_KEY_ENTITY_ID === $dataKey) {
                 $fromColumns = ['entity_id'];
             }
 
             $joinColumns = [];
-            if ('type_id' === $dataKey) {
+            if (self::DATA_KEY_TYPE_ID === $dataKey) {
                 $joinColumns = ['type_id' => 'e.' . ProductInterface::TYPE_ID];
-            } elseif ('request_path' === $dataKey) {
+            } elseif (self::DATA_KEY_REQUEST_PATH === $dataKey) {
                 // pass
-            } elseif ('entity_id' === $dataKey) {
+            } elseif (self::DATA_KEY_ENTITY_ID === $dataKey) {
                 // pass
             }
 
@@ -140,9 +144,9 @@ class ProductsDataByPathsProvider
             );
         }
 
-        if ('entity_id' !== $dataKey) {
+        if (self::DATA_KEY_ENTITY_ID !== $dataKey) {
             if ($productIds) {
-                if ('type_id' === $dataKey) {
+                if (self::DATA_KEY_TYPE_ID === $dataKey) {
                     $select = $connection->select()
                         ->from(
                             ['e' => $metadata->getEntityTable()],
@@ -152,7 +156,7 @@ class ProductsDataByPathsProvider
                         ->group('e.' . ProductInterface::TYPE_ID)
                         ->order('e.' . ProductInterface::TYPE_ID . ' ASC');
                 }
-                if ('request_path' === $dataKey) {
+                if (self::DATA_KEY_REQUEST_PATH === $dataKey) {
                     $select = $connection->select()
                         ->from(
                             ['ur' => $urlRewriteTable],
@@ -173,13 +177,13 @@ class ProductsDataByPathsProvider
             );
         }
 
-        if ('type_id' === $dataKey) {
+        if (self::DATA_KEY_TYPE_ID === $dataKey) {
             return array_values(array_intersect(
                 CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES,
                 array_values(array_unique($result))
             ));
         }
-        if (in_array($dataKey, ['request_path', 'entity_id'])) {
+        if (in_array($dataKey, [self::DATA_KEY_REQUEST_PATH, self::DATA_KEY_ENTITY_ID])) {
             return array_unique($result);
         }
 
