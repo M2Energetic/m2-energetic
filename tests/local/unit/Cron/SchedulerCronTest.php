@@ -60,7 +60,7 @@ namespace {
         public function testDisabledEnergeticStopsLegacySchedulerFromPidFile()
         {
             $root = $this->createMagentoRoot();
-            $pidFile = $root . '/var/energetic/scheduler.pid';
+            $pidFile = $root . '/var/energetic/scheduler/process.pid';
             file_put_contents($pidFile, "12345\n");
 
             $subject = $this->createSubject($root, false);
@@ -72,14 +72,14 @@ namespace {
             $this->assertFalse(is_file($pidFile));
             $this->assertSame([[12345, 15]], $subject->signals);
             $this->assertTrue(
-                strpos((string) file_get_contents($root . '/var/energetic/scheduler.log'), 'Scheduler stopped with PID 12345') !== false
+                strpos((string) file_get_contents($root . '/var/energetic/scheduler/process.log'), 'Scheduler stopped with PID 12345') !== false
             );
         }
 
         public function testDisabledEnergeticDeletesStalePidFileWithoutSignal()
         {
             $root = $this->createMagentoRoot();
-            $pidFile = $root . '/var/energetic/scheduler.pid';
+            $pidFile = $root . '/var/energetic/scheduler/process.pid';
             file_put_contents($pidFile, "12345\n");
 
             $subject = $this->createSubject($root, false);
@@ -90,13 +90,13 @@ namespace {
 
             $this->assertFalse(is_file($pidFile));
             $this->assertSame([], $subject->signals);
-            $this->assertFalse(is_file($root . '/var/energetic/scheduler.log'));
+            $this->assertFalse(is_file($root . '/var/energetic/scheduler/process.log'));
         }
 
         public function testEnabledEnergeticStartsSchedulerThroughWrapperAndKeepsBinaryPid()
         {
             $root = $this->createMagentoRoot();
-            $pidFile = $root . '/var/energetic/scheduler.pid';
+            $pidFile = $root . '/var/energetic/scheduler/process.pid';
 
             $subject = $this->createSubject($root, true);
             $subject->writeSchedulerPidOnFirstSleep($pidFile, 22222, true, true);
@@ -107,13 +107,13 @@ namespace {
             $this->assertSame([], $subject->signals);
             $this->assertSame(1, count($subject->executedCommands));
             $this->assertTrue(strpos($subject->executedCommands[0], 'm2energetic-scheduler') !== false);
-            $this->assertTrue(strpos($subject->executedCommands[0], 'scheduler.log') !== false);
+            $this->assertTrue(strpos($subject->executedCommands[0], 'scheduler/process.log') !== false);
         }
 
         public function testEnabledEnergeticStopsLegacySchedulerBeforeStartingManagedOne()
         {
             $root = $this->createMagentoRoot();
-            $pidFile = $root . '/var/energetic/scheduler.pid';
+            $pidFile = $root . '/var/energetic/scheduler/process.pid';
             file_put_contents($pidFile, "12345\n");
 
             $subject = $this->createSubject($root, true);
@@ -131,7 +131,7 @@ namespace {
         public function testEnabledEnergeticRejectsPidThatIsNotAlive()
         {
             $root = $this->createMagentoRoot();
-            $pidFile = $root . '/var/energetic/scheduler.pid';
+            $pidFile = $root . '/var/energetic/scheduler/process.pid';
 
             $subject = $this->createSubject($root, true);
             $subject->writeSchedulerPidOnFirstSleep($pidFile, 22222, false, false);
@@ -158,6 +158,7 @@ namespace {
         {
             $root = sys_get_temp_dir() . '/m2energetic_cron_test_' . str_replace('.', '_', uniqid('', true));
             mkdir($root . '/var/energetic', 0775, true);
+            mkdir($root . '/var/energetic/scheduler', 0775, true);
             mkdir($root . '/app/etc', 0775, true);
             file_put_contents($root . '/app/etc/env.php', "<?php\nreturn [];\n");
 

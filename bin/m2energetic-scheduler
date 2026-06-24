@@ -140,6 +140,15 @@ function getEnergeticDirectoryPath($magentoRoot)
         exit(1);
     }
 
+    $schedulerDirectory = $energeticDirectory . '/' . SchedulerMetadataInterface::SCHEDULER_SUBDIRECTORY;
+    if (!is_dir($schedulerDirectory)
+        && !mkdir($schedulerDirectory, 0775, true)
+        && !is_dir($schedulerDirectory)
+    ) {
+        fwrite(STDERR, "Unable to create scheduler directory: {$schedulerDirectory}\n");
+        exit(1);
+    }
+
     return $energeticDirectory;
 }
 
