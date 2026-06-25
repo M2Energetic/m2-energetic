@@ -1,0 +1,1 @@
+/home/przemek/.codex/AGENTS.md
