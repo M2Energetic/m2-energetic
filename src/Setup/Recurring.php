@@ -9,7 +9,6 @@ use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Setup\InstallDataInterface;
 use Magento\Framework\Setup\ModuleContextInterface;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
-use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
 use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
 
 class Recurring implements InstallDataInterface
