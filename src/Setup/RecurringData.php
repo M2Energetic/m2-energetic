@@ -11,7 +11,7 @@ use Magento\Framework\Setup\ModuleContextInterface;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
 
-class Recurring implements InstallDataInterface
+class RecurringData implements InstallDataInterface
 {
     private const DERIVED_KEY_ALGORITHM = 'sha256';
 
