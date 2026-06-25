@@ -9,6 +9,7 @@ namespace PCODE\M2Energetic\Cron;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
@@ -37,14 +38,21 @@ class SchedulerCron
      */
     private $energeticConfigProvider;
 
+    /**
+     * @var SchedulerConfigProvider
+     */
+    private $schedulerConfigProvider;
+
     public function __construct(
         DirectoryList $directoryList,
         LoggerInterface $logger,
-        ConfigProvider $energeticConfigProvider
+        ConfigProvider $energeticConfigProvider,
+        SchedulerConfigProvider $schedulerConfigProvider
     ) {
         $this->directoryList = $directoryList;
         $this->logger = $logger;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->schedulerConfigProvider = $schedulerConfigProvider;
     }
 
     /**
@@ -65,6 +73,10 @@ class SchedulerCron
         }
 
         try {
+            if ($this->schedulerConfigProvider->isEnableCron() === false) {
+                return;
+            }
+
             $magentoRoot = $this->normalizePath($this->directoryList->getRoot());
             $pidFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::PID_FILE;
             $processLockFilePath = $energeticDirectoryPath . '/' . SchedulerMetadataInterface::PROCESS_LOCK_FILE;

@@ -52,6 +52,7 @@ namespace {
     use Magento\Framework\App\Filesystem\DirectoryList;
     use PCODE\M2Energetic\Cron\SchedulerCron;
     use PCODE\M2Energetic\Provider\ConfigProvider;
+    use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
     use PHPUnit\Framework\TestCase;
     use Psr\Log\LoggerInterface;
 
@@ -150,7 +151,8 @@ namespace {
             return new SchedulerCronTestSubject(
                 new DirectoryList($root),
                 new SchedulerCronTestLogger(),
-                new SchedulerCronTestConfigProvider($isEnabled)
+                new SchedulerCronTestConfigProvider($isEnabled),
+                new SchedulerCronTestSchedulerConfigProvider()
             );
         }
 
@@ -276,6 +278,19 @@ namespace {
             return $this->isEnabled;
         }
     }
+
+    final class SchedulerCronTestSchedulerConfigProvider extends SchedulerConfigProvider
+    {
+        public function __construct()
+        {
+        }
+
+        public function isEnableCron()
+        {
+            return true;
+        }
+    }
+
 
     final class SchedulerCronTestLogger implements LoggerInterface
     {
