@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Model;
 
-use PCODE\M2Energetic\Model\Registry;
-
 class CollectionIteratorState
 {
     /**

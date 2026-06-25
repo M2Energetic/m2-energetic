@@ -9,6 +9,8 @@ use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
 
 class SchedulerConfigProvider
 {
+    // used in normal flow - not deferrable
+
     /**
      * @var DirectoryList
      */
