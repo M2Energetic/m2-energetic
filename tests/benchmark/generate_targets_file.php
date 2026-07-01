@@ -355,7 +355,10 @@ function generateTargets(
         }
     }
 
-    return $targets;
+    return $targets; // orig
+    // TODO: remove
+    // return [$targets[0]];
+    // TODO: remove
 }
 
 /**
