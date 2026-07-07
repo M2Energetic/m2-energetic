@@ -2,4 +2,5 @@
 .codex
 /tests/.phpunit.result.cache
 /.pre-commit-config.yaml
+/.rsync_exclude
 *.swp
