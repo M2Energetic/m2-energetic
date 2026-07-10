@@ -10,6 +10,7 @@ use Magento\Framework\Setup\InstallDataInterface;
 use Magento\Framework\Setup\ModuleContextInterface;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
+use RuntimeException;
 
 class RecurringData implements InstallDataInterface
 {
@@ -62,8 +63,8 @@ class RecurringData implements InstallDataInterface
         }
 
         $magentoCryptKey = (string) $this->deploymentConfig->get('crypt/key');
-        if ($magentoCryptKey === '') {
-            return;
+        if (!$magentoCryptKey) {
+            throw new RuntimeException('Missing Magento crypt key.');
         }
 
         $key = hash(self::DERIVED_KEY_ALGORITHM, $magentoCryptKey, false);
