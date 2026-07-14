@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Provider;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status as ProductStatus;
+use Magento\Catalog\Model\Product\Link;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use PCODE\M2Energetic\Model\Registry;
@@ -15,10 +16,6 @@ use Zend_Db_Expr;
 class AutoProductsProvider
 {
     use DeferredAssertTrait;
-
-    private const PRODUCT_LINK_TYPE_RELATED = 1;
-    private const PRODUCT_LINK_TYPE_UPSELL = 4;
-    private const PRODUCT_LINK_TYPE_CROSSSELL = 5;
 
     private const PRODUCT_ENTITY_TYPE_ID = 4;
     private const PRODUCT_STATUS_ATTRIBUTE_CODE = 'status';
@@ -56,8 +53,6 @@ class AutoProductsProvider
      * @param int $storeId
      * @param string $productType
      * @param int $limit
-     * @param bool $preferByLinksCounts
-     * @param bool $preferByRatingsAndReviews
      * @param int|null $seed
      *
      * @return array|null
@@ -66,8 +61,6 @@ class AutoProductsProvider
         $storeId,
         $productType,
         $limit = 1,
-        $preferByLinksCounts = true,
-        $preferByRatingsAndReviews = true,
         ?int $seed = null
     ) {
         $connection = $this->resourceConnection->getConnection();
@@ -164,161 +157,119 @@ class AutoProductsProvider
             $bind[':seed'] = (string) $seed;
         }
 
-        if ($preferByLinksCounts) {
-            $linkCountsSelect = $connection->select()
-                ->from(
-                    $this->resourceConnection->getTableName('catalog_product_link'),
-                    [
-                        'product_id',
-                        'related_count' => new Zend_Db_Expr(
-                            'SUM(CASE WHEN link_type_id = :related_link_type THEN 1 ELSE 0 END)'
-                        ),
-                        'upsell_count' => new Zend_Db_Expr(
-                            'SUM(CASE WHEN link_type_id = :upsell_link_type THEN 1 ELSE 0 END)'
-                        ),
-                        'crosssell_count' => new Zend_Db_Expr(
-                            'SUM(CASE WHEN link_type_id = :crosssell_link_type THEN 1 ELSE 0 END)'
-                        ),
-                    ]
-                )
-                ->group('product_id');
-
-            $select->joinLeft(
-                ['link_counts' => $linkCountsSelect],
-                sprintf('link_counts.product_id = %s', $productIdentifierExpression),
+        $linkCountsSelect = $connection->select()
+            ->from(
+                $this->resourceConnection->getTableName('catalog_product_link'),
                 [
-                    'related_count' => new Zend_Db_Expr('COALESCE(link_counts.related_count, 0)'),
-                    'upsell_count' => new Zend_Db_Expr('COALESCE(link_counts.upsell_count, 0)'),
-                    'crosssell_count' => new Zend_Db_Expr('COALESCE(link_counts.crosssell_count, 0)'),
+                    'product_id',
+                    'related_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :related_link_type THEN 1 ELSE 0 END)'
+                    ),
+                    'upsell_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :upsell_link_type THEN 1 ELSE 0 END)'
+                    ),
+                    'crosssell_count' => new Zend_Db_Expr(
+                        'SUM(CASE WHEN link_type_id = :crosssell_link_type THEN 1 ELSE 0 END)'
+                    ),
                 ]
-            );
+            )
+            ->group('product_id');
 
-            $bind[':related_link_type'] = self::PRODUCT_LINK_TYPE_RELATED;
-            $bind[':upsell_link_type'] = self::PRODUCT_LINK_TYPE_UPSELL;
-            $bind[':crosssell_link_type'] = self::PRODUCT_LINK_TYPE_CROSSSELL;
-        }
+        $select->joinLeft(
+            ['link_counts' => $linkCountsSelect],
+            sprintf('link_counts.product_id = %s', $productIdentifierExpression),
+            [
+                'related_count' => new Zend_Db_Expr('COALESCE(link_counts.related_count, 0)'),
+                'upsell_count' => new Zend_Db_Expr('COALESCE(link_counts.upsell_count, 0)'),
+                'crosssell_count' => new Zend_Db_Expr('COALESCE(link_counts.crosssell_count, 0)'),
+            ]
+        );
 
-        if ($preferByRatingsAndReviews) {
-            $reviewCountsSelect = $connection->select()
-                ->from(
-                    ['review' => $this->resourceConnection->getTableName('review')],
-                    [
-                        'product_id' => 'review.entity_pk_value',
-                        'approved_review_count' => new Zend_Db_Expr('COUNT(DISTINCT review.review_id)'),
-                        'rating_vote_count' => new Zend_Db_Expr('COUNT(DISTINCT rating_option_vote.vote_id)'),
-                    ]
-                )
-                ->join(
-                    ['review_status' => $this->resourceConnection->getTableName('review_status')],
-                    'review.status_id = review_status.status_id'
-                    . ' AND review_status.status_code = :approved_status_code',
-                    []
-                )
-                ->join(
-                    ['review_store' => $this->resourceConnection->getTableName('review_store')],
-                    'review.review_id = review_store.review_id'
-                    . ' AND review_store.store_id = :review_store_id',
-                    []
-                )
-                ->joinLeft(
-                    ['rating_option_vote' => $this->resourceConnection->getTableName('rating_option_vote')],
-                    'review.review_id = rating_option_vote.review_id'
-                    . ' AND review.entity_pk_value = rating_option_vote.entity_pk_value',
-                    []
-                )
-                ->group('review.entity_pk_value');
+        $bind[':related_link_type'] = Link::LINK_TYPE_RELATED;
+        $bind[':upsell_link_type'] = Link::LINK_TYPE_UPSELL;
+        $bind[':crosssell_link_type'] = Link::LINK_TYPE_CROSSSELL;
 
-            $reviewDataScoreExpression = <<<'SQL'
+        $reviewCountsSelect = $connection->select()
+            ->from(
+                ['review' => $this->resourceConnection->getTableName('review')],
+                [
+                    'product_id' => 'review.entity_pk_value',
+                    'approved_review_count' => new Zend_Db_Expr('COUNT(DISTINCT review.review_id)'),
+                    'rating_vote_count' => new Zend_Db_Expr('COUNT(DISTINCT rating_option_vote.vote_id)'),
+                ]
+            )
+            ->join(
+                ['review_status' => $this->resourceConnection->getTableName('review_status')],
+                'review.status_id = review_status.status_id'
+                . ' AND review_status.status_code = :approved_status_code',
+                []
+            )
+            ->join(
+                ['review_store' => $this->resourceConnection->getTableName('review_store')],
+                'review.review_id = review_store.review_id'
+                . ' AND review_store.store_id = :review_store_id',
+                []
+            )
+            ->joinLeft(
+                ['rating_option_vote' => $this->resourceConnection->getTableName('rating_option_vote')],
+                'review.review_id = rating_option_vote.review_id'
+                . ' AND review.entity_pk_value = rating_option_vote.entity_pk_value',
+                []
+            )
+            ->group('review.entity_pk_value');
+
+        $reviewDataScoreExpression = <<<'SQL'
 CASE
-    WHEN COALESCE(review_counts.approved_review_count, 0) > 0
-        AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
-    WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
-    ELSE 0
+WHEN COALESCE(review_counts.approved_review_count, 0) > 0
+    AND COALESCE(review_counts.rating_vote_count, 0) > 0 THEN 2
+WHEN COALESCE(review_counts.approved_review_count, 0) > 0 THEN 1
+ELSE 0
 END
 SQL;
 
-            $autoScoreParts = [
-                'COALESCE(review_counts.approved_review_count, 0) * 10000000',
-                'COALESCE(review_counts.rating_vote_count, 0) * 1000000',
-            ];
-            if ($preferByLinksCounts) {
-                $autoScoreParts[] = 'COALESCE(link_counts.related_count, 0) * 100000';
-                $autoScoreParts[] = 'COALESCE(link_counts.upsell_count, 0) * 10000';
-                $autoScoreParts[] = 'COALESCE(link_counts.crosssell_count, 0) * 1000';
-            }
-            // When a seed is provided, neutralize the "+ entity_id" lowest bit of auto_score
-            // so that scoring buckets are not always resolved in favor of the larger entity_id
-            // and leave room for randomization via the hash in ORDER BY.
-            if (!$useSeed) {
-                $autoScoreParts[] = $productIdentifierExpression;
-            }
-            $autoScoreExpression = implode(' + ', $autoScoreParts);
-
-            $select->joinLeft(
-                ['review_counts' => $reviewCountsSelect],
-                sprintf('review_counts.product_id = %s', $productIdentifierExpression),
-                [
-                    'approved_review_count' => new Zend_Db_Expr(
-                        'COALESCE(review_counts.approved_review_count, 0)'
-                    ),
-                    'rating_vote_count' => new Zend_Db_Expr(
-                        'COALESCE(review_counts.rating_vote_count, 0)'
-                    ),
-                    'review_data_score' => new Zend_Db_Expr($reviewDataScoreExpression),
-                    'auto_score' => new Zend_Db_Expr($autoScoreExpression),
-                ]
-            );
-
-            $orderParts = [
-                'review_data_score DESC',
-                'auto_score DESC',
-            ];
-            if ($useSeed) {
-                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
-            }
-            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
-            $orderParts[] = $productIdentifierExpression . ' DESC';
-            $select->order($orderParts);
-
-            $bind[':review_store_id'] = (int) $storeId;
-            $bind[':approved_status_code'] = 'Approved';
-        } elseif ($preferByLinksCounts) {
-            $linksScoreParts = [
-                'COALESCE(link_counts.related_count, 0) * 100000',
-                'COALESCE(link_counts.upsell_count, 0) * 10000',
-                'COALESCE(link_counts.crosssell_count, 0) * 1000',
-            ];
-            // Same idea as above: without a seed we keep entity_id as the in-bucket tiebreaker,
-            // and with a seed we hand that role over to randomization.
-            if (!$useSeed) {
-                $linksScoreParts[] = $productIdentifierExpression;
-            }
-            $linksScoreExpression = implode(' + ', $linksScoreParts);
-
-            $select->columns(
-                [
-                    'links_score' => new Zend_Db_Expr($linksScoreExpression),
-                ]
-            );
-
-            $orderParts = [
-                'links_score DESC',
-            ];
-            if ($useSeed) {
-                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
-            }
-            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
-            $orderParts[] = $productIdentifierExpression . ' DESC';
-            $select->order($orderParts);
-        } else {
-            $orderParts = [];
-            if ($useSeed) {
-                $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
-            }
-            $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
-            $orderParts[] = $productIdentifierExpression . ' DESC';
-            $select->order($orderParts);
+        $autoScoreParts = [
+            'COALESCE(review_counts.approved_review_count, 0) * 10000000',
+            'COALESCE(review_counts.rating_vote_count, 0) * 1000000',
+        ];
+        $autoScoreParts[] = 'COALESCE(link_counts.related_count, 0) * 100000';
+        $autoScoreParts[] = 'COALESCE(link_counts.upsell_count, 0) * 10000';
+        $autoScoreParts[] = 'COALESCE(link_counts.crosssell_count, 0) * 1000';
+        // When a seed is provided, neutralize the "+ entity_id" lowest bit of auto_score
+        // so that scoring buckets are not always resolved in favor of the larger entity_id
+        // and leave room for randomization via the hash in ORDER BY.
+        if (!$useSeed) {
+            $autoScoreParts[] = $productIdentifierExpression;
         }
+        $autoScoreExpression = implode(' + ', $autoScoreParts);
+
+        $select->joinLeft(
+            ['review_counts' => $reviewCountsSelect],
+            sprintf('review_counts.product_id = %s', $productIdentifierExpression),
+            [
+                'approved_review_count' => new Zend_Db_Expr(
+                    'COALESCE(review_counts.approved_review_count, 0)'
+                ),
+                'rating_vote_count' => new Zend_Db_Expr(
+                    'COALESCE(review_counts.rating_vote_count, 0)'
+                ),
+                'review_data_score' => new Zend_Db_Expr($reviewDataScoreExpression),
+                'auto_score' => new Zend_Db_Expr($autoScoreExpression),
+            ]
+        );
+
+        $orderParts = [
+            'review_data_score DESC',
+            'auto_score DESC',
+        ];
+        if ($useSeed) {
+            $orderParts[] = new Zend_Db_Expr($seedHashExpression . ' ASC');
+        }
+        $orderParts[] = new Zend_Db_Expr('CHAR_LENGTH(ur.request_path) ASC');
+        $orderParts[] = $productIdentifierExpression . ' DESC';
+        $select->order($orderParts);
+
+        $bind[':review_store_id'] = (int) $storeId;
+        $bind[':approved_status_code'] = 'Approved';
 
         $select->limit($limit);
 

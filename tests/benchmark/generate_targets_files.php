@@ -123,15 +123,40 @@ function main(array $argv): int
     if (!is_dir($targetsDir) && !mkdir($targetsDir, 0755, true)) {
         throw new RuntimeException('Failed to create directory: ' . $targetsDir);
     }
-    $targetsFile = $targetsDir . '/targets.txt';
-    // Vegeta multi-line targets are separated by a single blank line; each target
-    // block itself ends with a newline. Two-character "\n\n" separator yields the
-    // expected layout when joined.
-    if (false === file_put_contents($targetsFile, implode("\n", $targets))) {
-        throw new RuntimeException('Failed to write targets file: ' . $targetsFile);
+
+    // split targets into guest and customer
+    $guestTargets = [];
+    $customerTargets = [];
+    foreach ($targets as $target) {
+        // if $target string has more than 2 lines, it's a customer target
+        if (count(explode("\n", $target)) > 2) {
+            $customerTargets[] = $target;
+            continue;
+        }
+
+        $guestTargets[] = $target;
     }
 
-    echo sprintf("Wrote %d targets to %s\n", count($targets), $targetsFile);
+    if ($guestTargets) {
+        $targetsFile = $targetsDir . '/targets_guest.txt';
+        // Vegeta multi-line targets are separated by a single blank line; each target
+        // block itself ends with a newline. Two-character "\n\n" separator yields the
+        // expected layout when joined.
+        if (false === file_put_contents($targetsFile, implode("\n", $guestTargets))) {
+            throw new RuntimeException('Failed to write targets file: ' . $targetsFile);
+        }
+        echo sprintf("Wrote %d targets to %s\n", count($guestTargets), $targetsFile);
+    }
+    if ($customerTargets) {
+        $targetsFile = $targetsDir . '/targets_customer.txt';
+        // Vegeta multi-line targets are separated by a single blank line; each target
+        // block itself ends with a newline. Two-character "\n\n" separator yields the
+        // expected layout when joined.
+        if (false === file_put_contents($targetsFile, implode("\n", $customerTargets))) {
+            throw new RuntimeException('Failed to write targets file: ' . $targetsFile);
+        }
+        echo sprintf("Wrote %d targets to %s\n", count($customerTargets), $targetsFile);
+    }
 
     return 0;
 }
@@ -378,8 +403,6 @@ function fetchProductRequestPaths(
             $storeId,
             $productType,
             $limit,
-            false,
-            false,
             $seed
         );
         if (!$rows) {

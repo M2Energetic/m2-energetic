@@ -17,9 +17,9 @@ class ProductsDataByPathsProvider
 {
     use DeferredAssertTrait;
 
-    private const DATA_KEY_TYPE_ID = 'type_id';
-    private const DATA_KEY_REQUEST_PATH = 'request_path';
-    private const DATA_KEY_ENTITY_ID = 'entity_id';
+    public const DATA_KEY_TYPE_ID = 'type_id';
+    public const DATA_KEY_REQUEST_PATH = 'request_path';
+    public const DATA_KEY_ENTITY_ID = 'entity_id';
 
     /**
      * @var ResourceConnection

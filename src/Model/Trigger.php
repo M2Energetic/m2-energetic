@@ -14,6 +14,7 @@ use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
@@ -211,6 +212,8 @@ class Trigger
                 CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
                 $currentProductId
             );
+
+            $payload[MessageTypeMetadataInterface::FIELD_NAME] = MessageTypeMetadataInterface::TRIGGER;
             $this->sendPayload($payload);
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {

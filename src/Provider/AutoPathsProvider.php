@@ -61,6 +61,7 @@ class AutoPathsProvider
 
         $paths = [];
         $collectedProductTypes = [];
+        $collectedProductIds = [];
         $productTypes = $productType
             ? [$productType]
             : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
@@ -84,6 +85,7 @@ class AutoPathsProvider
             $path = '/' . ltrim($product['request_path'], '/');
             $paths[] = $path;
             $collectedProductTypes[] = $oneProductType;
+            $collectedProductIds[] = $product['entity_id'];
             if ($output) {
                 $output->writeln(
                     sprintf(
@@ -103,7 +105,7 @@ class AutoPathsProvider
             }
         }
 
-        return [$paths, $collectedProductTypes];
+        return [$paths, $collectedProductTypes, $collectedProductIds];
     }
 
     /**
@@ -130,8 +132,6 @@ class AutoPathsProvider
                 $storeId,
                 $productType,
                 $limit,
-                true,
-                true,
                 $seed
             );
 
