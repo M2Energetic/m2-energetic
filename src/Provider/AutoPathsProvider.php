@@ -91,7 +91,7 @@ class AutoPathsProvider
                         $storeId,
                         $oneProductType,
                         $product['entity_id'],
-                        $path,
+                        $path
                     )
                 );
             }
