@@ -60,11 +60,11 @@ class SchedulerCron
      */
     public function execute()
     {
-       $energeticDirectoryPath = $this->getEnergeticDirectoryPath();
-       $this->ensureDirectory($energeticDirectoryPath);
+        $energeticDirectoryPath = $this->getEnergeticDirectoryPath();
+        $this->ensureDirectory($energeticDirectoryPath);
         $this->ensureDirectory($energeticDirectoryPath . '/' . SchedulerMetadataInterface::SCHEDULER_SUBDIRECTORY);
 
-       $lockFilePath = $energeticDirectoryPath . '/' . self::LOCK_FILE;
+        $lockFilePath = $energeticDirectoryPath . '/' . self::LOCK_FILE;
         $lockHandle = $this->openLockFile($lockFilePath);
         if (!flock($lockHandle, LOCK_EX | LOCK_NB)) {
             // Another instance is already running
@@ -73,7 +73,7 @@ class SchedulerCron
         }
 
         try {
-            if ($this->schedulerConfigProvider->isEnableCron() === false) {
+            if (!$this->schedulerConfigProvider->isEnableCron()) {
                 return;
             }
 
@@ -233,11 +233,17 @@ class SchedulerCron
     /**
      * @param int $pid
      * @param string $pidFilePath
+     * @param string $processLockFilePath
+     * @param string $energeticDirectoryPath
      *
      * @return void
      */
-    private function stopScheduler($pid, $pidFilePath, $processLockFilePath, $energeticDirectoryPath)
-    {
+    private function stopScheduler(
+        $pid,
+        $pidFilePath,
+        $processLockFilePath,
+        $energeticDirectoryPath
+    ) {
         $usesProcessLock = $this->isProcessLockHeld($processLockFilePath);
         $this->sendSignal($pid, 15);
         $maxIterations = (int) ceil(self::STOP_WAIT_SECONDS * 1000000 / self::STOP_WAIT_STEP_MICROSECONDS);

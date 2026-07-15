@@ -8,7 +8,6 @@ use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
-use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -20,13 +19,11 @@ use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider;
-use PCODE\M2Energetic\Provider\SessionIdProvider;
-use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
-use PCODE\M2Energetic\Service\CryptographyService;
+use PCODE\M2Energetic\Provider\Payload\TriggerPayloadProvider;
+use PCODE\M2Energetic\Service\SendPayloadService;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
-use Psr\Log\LoggerInterface;
 
 class Trigger
 {
@@ -58,11 +55,6 @@ class Trigger
     private $metadataPool;
 
     /**
-     * @var RemoteAddress
-     */
-    private $remoteAddress;
-
-    /**
      * @var ConfigProvider
      */
     private $energeticConfigProvider;
@@ -71,16 +63,6 @@ class Trigger
      * @var Registry
      */
     private $energeticRegistry;
-
-    /**
-     * @var SessionIdProvider
-     */
-    private $energeticSessionIdProvider;
-
-    /**
-     * @var CryptographyService
-     */
-    private $cryptographyService;
 
     // TODO: duplicate and use in scheduler, remove from here
     /**
@@ -94,38 +76,39 @@ class Trigger
     private $energeticSqlUtil;
 
     /**
-     * @var LoggerInterface
+     * @var TriggerPayloadProvider
      */
-    private $logger;
+    private $triggerPayloadProvider;
+
+    /**
+     * @var SendPayloadService
+     */
+    private $sendPayloadService;
 
     public function __construct(
         RequestInterface $request,
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         MetadataPool $metadataPool,
-        RemoteAddress $remoteAddress,
         ConfigProvider $energeticConfigProvider,
         Registry $energeticRegistry,
-        SessionIdProvider $sessionIdProvider,
-        CryptographyService $cryptographyService,
         // TODO: duplicate and use in scheduler, remove from here
         IsColdRequestProvider $isColdRequestProvider,
         SqlUtil $energeticSqlUtil,
-        LoggerInterface $logger
+        TriggerPayloadProvider $triggerPayloadProvider,
+        SendPayloadService $sendPayloadService
     ) {
         $this->request = $request;
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
         $this->metadataPool = $metadataPool;
-        $this->remoteAddress = $remoteAddress;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticRegistry = $energeticRegistry;
-        $this->energeticSessionIdProvider = $sessionIdProvider;
-        $this->cryptographyService = $cryptographyService;
         // TODO: duplicate and use in scheduler, remove from here
         $this->isColdRequestProvider = $isColdRequestProvider;
         $this->energeticSqlUtil = $energeticSqlUtil;
-        $this->logger = $logger;
+        $this->triggerPayloadProvider = $triggerPayloadProvider;
+        $this->sendPayloadService = $sendPayloadService;
     }
 
     /**
@@ -214,7 +197,7 @@ class Trigger
             );
 
             $payload[MessageTypeMetadataInterface::FIELD_NAME] = MessageTypeMetadataInterface::TRIGGER;
-            $this->sendPayload($payload);
+            $this->sendPayloadService->execute($payload);
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_TRIGGER_TIME)) {
                 $this->energeticRegistry->set(
@@ -390,28 +373,6 @@ class Trigger
     }
 
     /**
-     * @param int $storeId
-     * @param int $currentProductId
-     * @param string $fullUri
-     *
-     * @return string
-     */
-    private function generateSessionId(
-        $storeId,
-        $currentProductId,
-        $fullUri
-    ) {
-        $sessionId = $this->energeticSessionIdProvider->provide();
-        $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
-
-        $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, $storeId);
-        $this->energeticRegistry->set(RegistryMetadataInterface::CURRENT_PRODUCT_ID, $currentProductId);
-        $this->energeticRegistry->set(RegistryMetadataInterface::URI, $fullUri);
-
-        return $sessionId;
-    }
-
-    /**
      * @param string $fullUri
      * @param StoreInterface $store
      * @param WebsiteInterface $website
@@ -431,149 +392,24 @@ class Trigger
         $isColdRequest = $this->isColdRequestProvider->provide($currentProductId);
         $this->energeticRegistry->set(RegistryMetadataInterface::IS_COLD_REQUEST, $isColdRequest);
 
-        // TODO: cache ->energeticConfigProvider->getConfig() in redis?
-        $connectionsConfig = $this->energeticConfigProvider->getConfig(
-            ConfigMetadataInterface::CONNECTIONS_CONFIG
-        );
-        $mysqlConnectionConfig = $connectionsConfig['mysql'];
-        $redisConnectionConfig = $connectionsConfig['redis'];
-
-        $phpSessionConfig = $this->energeticConfigProvider->getConfig(
-            ConfigMetadataInterface::PHP_SESSION_CONFIG
-        );
-        $saveHandler = $phpSessionConfig['save_handler'];
-        $phpSessionPayloadConfig = [
-            'save_handler' => $saveHandler,
-        ];
-        if ('redis' === $saveHandler) {
-            $phpSessionPayloadConfig = array_merge(
-                $phpSessionPayloadConfig,
-                [
-                    'addr' => sprintf(
-                        '%s:%s',
-                        $phpSessionConfig['host'],
-                        $phpSessionConfig['port']
-                    ),
-                    'password' => $phpSessionConfig['password'],
-                    'database' => $phpSessionConfig['database'],
-                ]
-            );
-        } else {
-            $phpSessionPayloadConfig['save_path'] = $phpSessionConfig['save_path'];
-        }
-
-        $websiteId = (int) $store->getWebsiteId();
-        $websiteCode = $website->getCode();
-
-        $storeId = (int) $store->getId();
-        $storeCode = $store->getCode();
-
-        $energeticSessionId = $this->generateSessionId(
-            $storeId,
+        return $this->triggerPayloadProvider->provide(
+            $store,
+            $website,
+            $fullActionName,
             $currentProductId,
-            $fullUri
-        );
-
-        return [
-            // config
-            'schedule_type' => $this->energeticConfigProvider->getConfig(
-                ConfigMetadataInterface::SCHEDULE_TYPE
-            ), // required
-            'is_tables_blacklist_enabled' => $this->energeticConfigProvider->getConfig(
-                ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED
-            ), // required
-            'mysql_connection' => sprintf(
-                '%s:%s@tcp(%s:%s)/%s',
-                $mysqlConnectionConfig['username'],
-                $mysqlConnectionConfig['password'],
-                $mysqlConnectionConfig['host'],
-                $mysqlConnectionConfig['port'],
-                $mysqlConnectionConfig['dbname']
-            ), // required
-            'table_prefix' => $mysqlConnectionConfig['table_prefix'], // required
-            'redis_connection' => [
-                'addr' => sprintf(
-                    '%s:%s',
-                    $redisConnectionConfig['host'],
-                    $redisConnectionConfig['port']
-                ),
-                'password' => $redisConnectionConfig['password'],
-                'database' => $redisConnectionConfig['database'],
-                'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),
-            ], // required
-            'php_session_config' => $phpSessionPayloadConfig, // required
-            'cache_hash_algorithm' => SqlCacheIdProvider::getHashAlgorithm(), // required
-
-            // request data
-            'session_id' => $energeticSessionId, // required
-
-            'website_id' => $websiteId, // required
-            'website_code' => $websiteCode, // required
-
-            'store_id' => $storeId, // required
-            'store_code' => $storeCode, // required
-
-            'full_action_name' => $fullActionName, // required
-            'current_product_id' => $currentProductId, // optional
-            'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required
-            'is_cold_request' => $isColdRequest, // required
-
-            // overrides
-            'any.date.current' => date('Y-m-d'), // required
-            'any.ip.client' => $this->remoteAddress->getRemoteAddress(), // required
-        ];
-    }
-
-    /**
-     * @param array $payload
-     *
-     * @return void
-     */
-    private function sendPayload($payload)
-    {
-        $address = sprintf(
-            'udp://%s:%d',
-            $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_HOST),
-            $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_PORT)
-        );
-
-        /** @var string $payloadJson */
-        $payloadJson = json_encode($payload);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            $this->logger->error(
-                sprintf('Failed to encode payload json: %s', json_last_error_msg())
-            );
-            return;
-        }
-
-        try {
-            $encryptedPayload = $this->cryptographyService->encryptText($payloadJson);
-        } catch (\RuntimeException $exception) {
-            $this->logger->error(
-                sprintf('Failed to encrypt payload: %s', $exception->getMessage())
-            );
-            return;
-        }
-
-        // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
-        // phpcs:disable Magento2.Exceptions.TryProcessSystemResources.MissingTryCatch
-        // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
-        $socket = @stream_socket_client($address, $errno, $errstr);
-        // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
-        // phpcs:enable Magento2.Exceptions.TryProcessSystemResources.MissingTryCatch
-        // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
-        if ($socket) {
-            try {
-                // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fwrite($socket, $encryptedPayload);
-                // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-            } finally {
-                // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fclose($socket);
-                // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
+            $isColdRequest,
+            function (
+                $sessionId
+            ) use (
+                $store,
+                $currentProductId,
+                $fullUri
+            ) {
+                $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
+                $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, (int) $store->getId());
+                $this->energeticRegistry->set(RegistryMetadataInterface::CURRENT_PRODUCT_ID, $currentProductId);
+                $this->energeticRegistry->set(RegistryMetadataInterface::URI, $fullUri);
             }
-        } else {
-            $this->logger->error("Failed to create socket: $errstr ($errno)");
-        }
+        );
     }
 }

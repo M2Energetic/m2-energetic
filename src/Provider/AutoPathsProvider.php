@@ -15,8 +15,6 @@ class AutoPathsProvider
     use CollectTrait;
     use DeferredDependenciesTrait;
 
-    private const AUTO_PRODUCT_MAX_SKIP_TRIES = 20;
-
     /**
      * @var EnergeticRegistry
      */
@@ -122,34 +120,18 @@ class AutoPathsProvider
         array $homepageProductIds = [],
         ?int $seed = null
     ) {
-        $tried = 0;
-        $product = null;
+        $candidates = $this->getAutoProductsProvider()->provide(
+            $storeId,
+            $productType,
+            1,
+            $seed,
+            $homepageProductIds
+        );
 
-        while ($tried < self::AUTO_PRODUCT_MAX_SKIP_TRIES) {
-            // ask for more results so we can skip homepage ones
-            $limit = min(1 + count($homepageProductIds) + $tried, 10);
-            $candidates = $this->getAutoProductsProvider()->provide(
-                $storeId,
-                $productType,
-                $limit,
-                $seed
-            );
-
-            if (!$candidates) {
-                return null;
-            }
-
-            foreach ($candidates as $candidate) {
-                if (!in_array((int) $candidate['entity_id'], $homepageProductIds, true)) {
-                    $product = $candidate;
-                    break 2;
-                }
-                $tried++;
-            }
-
-            // all candidates were homepage products; loop back for more
+        if (!$candidates) {
+            return null;
         }
 
-        return $product;
+        return $candidates[0];
     }
 }

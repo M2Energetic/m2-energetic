@@ -77,6 +77,11 @@ function main(array $argv): int
             'samples.txt has no product_types - run energetic:collect-samples first.'
         );
     }
+    if ($samplesInfo['product_ids'] === []) {
+        throw new RuntimeException(
+            'samples.txt has no product_ids - run energetic:collect-samples first.'
+        );
+    }
     if ($samplesInfo['customer'] && $samplesInfo['customer_id'] === null && $samplesInfo['hyva_customer_id'] === null) {
         throw new RuntimeException(
             'samples.txt has "customer: yes" but no "customer_id" or "hyva_customer_id" - re-run energetic:collect-samples '
@@ -249,6 +254,7 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
 
     $info = [
         'product_types' => [],
+        'product_ids' => [],
         'store_id' => null,
         'hyva_store_id' => null,
         'customer' => false,
@@ -274,6 +280,13 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
 
         if ($key === 'product_types') {
             $info['product_types'] = $value === ''
+                ? []
+                : array_values(array_filter(array_map('trim', explode(',', $value))));
+            continue;
+        }
+
+        if ($key === 'product_ids') {
+            $info['product_ids'] = $value === ''
                 ? []
                 : array_values(array_filter(array_map('trim', explode(',', $value))));
             continue;
@@ -328,10 +341,11 @@ function generateTargets(
             $autoProductsProvider,
             $storeId,
             $samplesInfo['product_types'],
+            $samplesInfo['product_ids'],
             $maxUrlsPerProductType,
             $seed
         );
-        if ($requestPaths === []) {
+        if (!$requestPaths) {
             continue;
         }
 
@@ -380,10 +394,7 @@ function generateTargets(
         }
     }
 
-    return $targets; // orig
-    // TODO: remove
-    // return [$targets[0]];
-    // TODO: remove
+    return $targets;
 }
 
 /**
@@ -393,6 +404,7 @@ function fetchProductRequestPaths(
     AutoProductsProvider $autoProductsProvider,
     int $storeId,
     array $productTypes,
+    array $productIds,
     int $limit,
     ?int $seed
 ): array {
@@ -403,7 +415,8 @@ function fetchProductRequestPaths(
             $storeId,
             $productType,
             $limit,
-            $seed
+            $seed,
+            $productIds
         );
         if (!$rows) {
             continue;
