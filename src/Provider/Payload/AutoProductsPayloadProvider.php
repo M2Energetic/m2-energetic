@@ -7,12 +7,10 @@ namespace PCODE\M2Energetic\Provider\Payload;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 class AutoProductsPayloadProvider
 {
-    use CollectTrait;
     use DeferredAssertTrait;
 
     /**
@@ -61,7 +59,7 @@ class AutoProductsPayloadProvider
         $productType,
         $limit,
         $seed,
-        $excludeProductIDs,
+        $excludeProductIDs
     ) {
         // TODO: cache ->energeticConfigProvider->getConfig() in redis?
         $connectionsConfig = $this->energeticConfigProvider->getConfig(
