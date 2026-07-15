@@ -111,12 +111,12 @@ class AutoProductsProvider
                 [$productId],
                 ProductsDataByIdsProvider::DATA_KEY_REQUEST_PATH
             );
-            if (!$requestPaths) {
-                continue;
-            }
             $product = [
                 'entity_id' => $productId,
-                'request_path' => $requestPaths[0],
+                'request_path' => $requestPaths[0] ?? sprintf(
+                    'catalog/product/view/id/%d',
+                    $productId
+                ),
             ];
             $result[] = $product;
         }
