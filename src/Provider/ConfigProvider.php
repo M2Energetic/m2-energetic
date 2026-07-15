@@ -48,6 +48,7 @@ class ConfigProvider
     // misc
     private const TRIGGER_DEFAULT_HOST = '127.0.0.1';
     private const TRIGGER_DEFAULT_PORT = 9456;
+    private const TCP_DEFAULT_PORT = 9457;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
     public const DEFAULT_SCHEDULE_TYPE = 'default';
     private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
@@ -134,6 +135,7 @@ class ConfigProvider
                     ConfigMetadataInterface::SCHEDULE_TYPE => $this->getScheduleType(),
                     ConfigMetadataInterface::TRIGGER_HOST => $this->getTriggerHost(),
                     ConfigMetadataInterface::TRIGGER_PORT => $this->getTriggerPort(),
+                    ConfigMetadataInterface::TCP_PORT => $this->getTcpPort(),
                     ConfigMetadataInterface::MAX_VERSION_EMPTY_LOAD_COUNT => $this->getMaxVersionEmptyLoadCount(),
                     ConfigMetadataInterface::EXCLUDE_BLOCKS => $this->getExcludeBlocks(),
                     ConfigMetadataInterface::URL_REQUESTER_MODE => $this->getUrlRequesterMode(),
@@ -320,6 +322,17 @@ class ConfigProvider
         return (int) $this->getFromDeploymentData(
             'energetic/trigger/port',
             self::TRIGGER_DEFAULT_PORT
+        );
+    }
+
+    /**
+     * @return int
+     */
+    private function getTcpPort()
+    {
+        return (int) $this->getFromDeploymentData(
+            'energetic/tcp/port',
+            self::TCP_DEFAULT_PORT
         );
     }
 

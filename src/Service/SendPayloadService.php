@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PCODE\M2Energetic\Service;
 
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Service\CryptographyService;
 use Psr\Log\LoggerInterface;
@@ -49,10 +50,16 @@ class SendPayloadService
         $payload,
         $getResultCallback = null
     ) {
+        $isTrigger = $this->isTrigger($payload);
+        $protocol = $isTrigger ? 'udp' : 'tcp';
+        $port = $isTrigger
+            ? $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_PORT)
+            : $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TCP_PORT);
         $address = sprintf(
-            'udp://%s:%d',
+            '%s://%s:%d',
+            $protocol,
             $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_HOST),
-            $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TRIGGER_PORT)
+            $port
         );
 
         /** @var string $payloadJson */
@@ -88,6 +95,22 @@ class SendPayloadService
 
                 if (false === $written) {
                     $this->logger->error('Failed to write data to socket');
+                    return;
+                }
+
+                if (strlen($encryptedPayload) !== $written) {
+                    $this->logger->error('Failed to write all data to socket');
+                    return;
+                }
+
+                if (!$isTrigger) {
+                    // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
+                    $isWriteShutdown = stream_socket_shutdown($socket, STREAM_SHUT_WR);
+                    // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
+                    if (!$isWriteShutdown) {
+                        $this->logger->error('Failed to close socket write stream');
+                        return;
+                    }
                 }
 
                 if ($getResultCallback) {
@@ -119,5 +142,16 @@ class SendPayloadService
         } else {
             $this->logger->error("Failed to create socket: $errstr ($errno)");
         }
+    }
+
+    /**
+     * @param array $payload
+     *
+     * @return bool
+     */
+    private function isTrigger($payload)
+    {
+        return isset($payload[MessageTypeMetadataInterface::FIELD_NAME])
+            && $payload[MessageTypeMetadataInterface::FIELD_NAME] === MessageTypeMetadataInterface::TRIGGER;
     }
 }

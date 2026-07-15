@@ -14,6 +14,7 @@ interface ConfigMetadataInterface
     public const SCHEDULE_TYPE = 'schedule_type';
     public const TRIGGER_HOST = 'trigger_host';
     public const TRIGGER_PORT = 'trigger_port';
+    public const TCP_PORT = 'tcp_port';
     public const MAX_VERSION_EMPTY_LOAD_COUNT = 'max_version_empty_load_count';
 
     // blocks can be for example:
