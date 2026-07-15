@@ -4,21 +4,19 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider\Payload;
 
-use Magento\Store\Api\Data\StoreInterface;
-
 class BasePayloadProvider
 {
     // used in normal flow - not deferrable
 
     /**
      * @param array $mysqlConnectionConfig
-     * @param StoreInterface $store
+     * @param int $storeId
      *
      * @return array
      */
     public function provide(
         $mysqlConnectionConfig,
-        $store
+        $storeId
     ) {
         return [
             'mysql_connection' => sprintf(
@@ -30,7 +28,7 @@ class BasePayloadProvider
                 $mysqlConnectionConfig['dbname']
             ), // required
             'table_prefix' => $mysqlConnectionConfig['table_prefix'], // required
-            'store_id' => (int) $store->getId(), // required
+            'store_id' => $storeId, // required
         ];
     }
 }

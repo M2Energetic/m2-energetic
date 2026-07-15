@@ -8,6 +8,7 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Service\CryptographyService;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 class SendPayloadService
 {
@@ -65,7 +66,7 @@ class SendPayloadService
 
         try {
             $encryptedPayload = $this->cryptographyService->encryptText($payloadJson);
-        } catch (\RuntimeException $exception) {
+        } catch (RuntimeException $exception) {
             $this->logger->error(
                 sprintf('Failed to encrypt payload: %s', $exception->getMessage())
             );
@@ -82,13 +83,32 @@ class SendPayloadService
         if ($socket) {
             try {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fwrite($socket, $encryptedPayload);
+                $written = fwrite($socket, $encryptedPayload);
                 // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
 
-                if ($getResultCallback) {
-                    // TODO: implement getResultCallback
-                    // read response from socket
+                if (false === $written) {
+                    $this->logger->error('Failed to write data to socket');
+                }
 
+                if ($getResultCallback) {
+                    // Max 10 seconds for waiting for response.
+                    stream_set_timeout($socket, 10);
+
+                    $resultJson = stream_get_contents($socket, 65535);
+                    if (false === $resultJson || '' === $resultJson) {
+                        $this->logger->error('Failed to read response from socket');
+                        return;
+                    }
+
+                    $result = json_decode($resultJson, true);
+                    if (json_last_error() !== JSON_ERROR_NONE) {
+                        $this->logger->error(
+                            sprintf('Failed to decode response json: %s', json_last_error_msg())
+                        );
+                        return;
+                    }
+
+                    $getResultCallback($result);
                 }
 
             } finally {

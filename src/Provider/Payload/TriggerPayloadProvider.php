@@ -112,7 +112,7 @@ class TriggerPayloadProvider
         return array_merge(
             $this->basePayloadProvider->provide(
                 $mysqlConnectionConfig,
-                $store
+                (int) $store->getId()
             ),
             [
                 // config

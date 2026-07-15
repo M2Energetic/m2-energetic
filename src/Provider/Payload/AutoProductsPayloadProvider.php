@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider\Payload;
 
-use Magento\Store\Api\Data\StoreInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
 class AutoProductsPayloadProvider
 {
+    use CollectTrait;
     use DeferredAssertTrait;
+
+    /**
+     * @var EnergeticRegistry
+     */
+    private $energeticRegistry;
 
     /**
      * @var ConfigProvider
@@ -24,9 +31,11 @@ class AutoProductsPayloadProvider
     private $basePayloadProvider;
 
     public function __construct(
+        EnergeticRegistry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         BasePayloadProvider $basePayloadProvider
     ) {
+        $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->basePayloadProvider = $basePayloadProvider;
 
@@ -39,7 +48,7 @@ class AutoProductsPayloadProvider
     }
 
     /**
-     * @param StoreInterface $store
+     * @param int $storeId
      * @param string $productType
      * @param int $limit
      * @param int|null $seed
@@ -48,7 +57,7 @@ class AutoProductsPayloadProvider
      * @return array
      */
     public function provide(
-        $store,
+        $storeId,
         $productType,
         $limit,
         $seed,
@@ -63,7 +72,7 @@ class AutoProductsPayloadProvider
         return array_merge(
             $this->basePayloadProvider->provide(
                 $mysqlConnectionConfig,
-                $store
+                $storeId
             ),
             [
                 // config

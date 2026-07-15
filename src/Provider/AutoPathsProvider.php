@@ -87,17 +87,11 @@ class AutoPathsProvider
             if ($output) {
                 $output->writeln(
                     sprintf(
-                        '<info>In store %d auto selected %s product: #%d %s '
-                        . '(reviews=%d, rating_votes=%d, related=%d, upsell=%d, crosssell=%d)</info>',
+                        '<info>In store %d auto selected %s product: #%d %s</info>',
                         $storeId,
                         $oneProductType,
                         $product['entity_id'],
                         $path,
-                        $product['approved_review_count'],
-                        $product['rating_vote_count'],
-                        $product['related_count'],
-                        $product['upsell_count'],
-                        $product['crosssell_count']
                     )
                 );
             }

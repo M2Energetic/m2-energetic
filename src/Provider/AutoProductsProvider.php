@@ -8,6 +8,7 @@ use Magento\Framework\Exception\LocalizedException;
 use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\Payload\AutoProductsPayloadProvider;
+use PCODE\M2Energetic\Provider\ProductsDataByIdsProvider;
 use PCODE\M2Energetic\Service\SendPayloadService;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 
@@ -21,6 +22,11 @@ class AutoProductsProvider
     private $autoProductsPayloadProvider;
 
     /**
+     * @var ProductsDataByIdsProvider
+     */
+    private $productsDataByIdsProvider;
+
+    /**
      * @var SendPayloadService
      */
     private $sendPayloadService;
@@ -29,11 +35,13 @@ class AutoProductsProvider
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         AutoProductsPayloadProvider $autoProductsPayloadProvider,
+        ProductsDataByIdsProvider $productsDataByIdsProvider,
         SendPayloadService $sendPayloadService
     ) {
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->autoProductsPayloadProvider = $autoProductsPayloadProvider;
+        $this->productsDataByIdsProvider = $productsDataByIdsProvider;
         $this->sendPayloadService = $sendPayloadService;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
@@ -67,14 +75,15 @@ class AutoProductsProvider
             $seed,
             $excludeProductIDs ?: []
         );
+        $payload[MessageTypeMetadataInterface::FIELD_NAME] = MessageTypeMetadataInterface::AUTO_PRODUCTS_PROVIDER;
 
-        $result = [];
+        $productIds = [];
         $this->sendPayloadService->execute(
             $payload,
             function (
                 array $data
             ) use (
-                &$result
+                &$productIds
             ) {
                 // check for errors
                 if (isset($data['error'])) {
@@ -91,9 +100,26 @@ class AutoProductsProvider
                     );
                 }
 
-                $result = $data['product_ids'];
+                $productIds = $data['product_ids'];
             }
         );
+
+        $result = [];
+        foreach ($productIds as $productId) {
+            $requestPaths = $this->productsDataByIdsProvider->provide(
+                $storeId,
+                [$productId],
+                ProductsDataByIdsProvider::DATA_KEY_REQUEST_PATH
+            );
+            if (!$requestPaths) {
+                continue;
+            }
+            $product = [
+                'entity_id' => $productId,
+                'request_path' => $requestPaths[0],
+            ];
+            $result[] = $product;
+        }
 
         return $result;
     }
