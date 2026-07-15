@@ -108,13 +108,13 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $isDebug
         );
 
-        $collectRequestId = $this->energeticSessionIdProvider->provide();
+        $sessionId = $this->energeticSessionIdProvider->provide();
         $headers = [];
         $headers = array_merge(
             $headers,
             $this->prepareRequest(
                 $fullActionName,
-                $collectRequestId,
+                $sessionId,
                 $isInternalRefresh
             )
         );
@@ -128,7 +128,6 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
             $path,
             $headers,
             $isDebug,
-            $collectRequestId,
             $isInternalRefresh
         );
     }
@@ -162,7 +161,6 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
      * @param string $path
      * @param array $headers
      * @param bool $isDebug
-     * @param string $collectRequestId
      * @param bool $isInternalRefresh
      *
      * @return array
@@ -172,10 +170,9 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
         $path,
         $headers,
         $isDebug,
-        $collectRequestId,
         $isInternalRefresh
     ) {
-        $url = $this->buildUrl($storeId, $path, $collectRequestId);
+        $url = $this->buildUrl($storeId, $path);
         $curl = curl_init($url);
         if (false === $curl) {
             throw new \RuntimeException('Failed to initialize cURL request.');
@@ -365,21 +362,15 @@ class UrlRequesterCurlService implements UrlRequesterServiceInterface
     /**
      * @param int $storeId
      * @param string $path
-     * @param string $collectRequestId
      *
      * @return string
      */
-    private function buildUrl($storeId, $path, $collectRequestId)
+    private function buildUrl($storeId, $path)
     {
         $store = $this->storeManager->getStore($storeId);
         $isSecure = $store->isUrlSecure();
         $baseUrl = $store->getBaseUrl(UrlInterface::URL_TYPE_LINK, $isSecure);
-        $url = rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
-        $separator = false === strpos($url, '?') ? '?' : '&';
 
-        return $url . $separator
-            . UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM
-            . '='
-            . rawurlencode($collectRequestId);
+        return rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
     }
 }

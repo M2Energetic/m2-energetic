@@ -14,9 +14,11 @@ use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
+use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
 use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
+use PCODE\M2Energetic\Provider\SessionIdProvider as EnergeticSessionIdProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use RuntimeException;
@@ -77,6 +79,11 @@ class CollectSamplesCommand extends Command
      */
     private $metadataPool;
 
+    /**
+     * @var EnergeticSessionIdProvider
+     */
+    private $energeticSessionIdProvider;
+
     public function __construct(
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
@@ -84,6 +91,7 @@ class CollectSamplesCommand extends Command
         MetadataPool $metadataPool,
         EnergeticRegistry $energeticRegistry,
         EnergeticConfigProvider $energeticConfigProvider,
+        EnergeticSessionIdProvider $energeticSessionIdProvider,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -93,6 +101,7 @@ class CollectSamplesCommand extends Command
         $this->metadataPool = $metadataPool;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->energeticSessionIdProvider = $energeticSessionIdProvider;
     }
 
     /**
@@ -825,8 +834,14 @@ class CollectSamplesCommand extends Command
 
         $result = 0;
         foreach ($paths as $requestPath) {
+            $separator = false === strpos($requestPath, '?') ? '?' : '&';
             foreach (array_unique($requestCustomerIds) as $requestCustomerId) {
                 foreach ($excludeColdVariation ? [false] : [true, false] as $isColdRequest) {
+                    $sessionId = $this->energeticSessionIdProvider->provide();
+                    $requestPathSuffix = UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM
+                        . '='
+                        . rawurlencode($sessionId);
+                    $fullRequestPath = $requestPath . $separator . $requestPathSuffix;
                     $output->writeln(
                         sprintf(
                             <<<EOT
@@ -837,7 +852,7 @@ Customer ID: %s
 Is cold request: %s</info>
 EOT
                             ,
-                            $this->buildUrl($storeId, $requestPath),
+                            $this->buildUrl($storeId, $fullRequestPath),
                             $storeId,
                             $fullActionName,
                             null === $requestCustomerId ? 'null' : (string) $requestCustomerId,
@@ -853,7 +868,7 @@ EOT
                         'html' => $html,
                     ] = $this->getUrlFetcherService()->execute(
                         $storeId,
-                        $requestPath,
+                        $fullRequestPath,
                         $fullActionName,
                         $requestCustomerId,
                         $isColdRequest,
