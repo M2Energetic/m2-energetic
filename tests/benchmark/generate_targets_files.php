@@ -416,6 +416,7 @@ function fetchProductRequestPaths(
             $productType,
             $limit,
             $seed,
+            $productIds,
             $productIds
         );
         if (!$rows) {

@@ -64,6 +64,37 @@ namespace {
             );
         }
 
+        public function testProvidePassesExcludedProductAndLinkProductIdsToPayload()
+        {
+            $payloadProvider = new AutoProductsProviderTestPayloadProvider();
+            $subject = $this->createSubject(
+                $payloadProvider,
+                new AutoProductsProviderTestProductsDataByIdsProvider([]),
+                new AutoProductsProviderTestSendPayloadService([])
+            );
+
+            $subject->provide(
+                2,
+                'configurable',
+                3,
+                7,
+                [10, 20],
+                [30, 40]
+            );
+
+            $this->assertSame(
+                [
+                    2,
+                    'configurable',
+                    3,
+                    7,
+                    [10, 20],
+                    [30, 40],
+                ],
+                $payloadProvider->arguments
+            );
+        }
+
         private function createSubject(
             AutoProductsProviderTestPayloadProvider $payloadProvider,
             AutoProductsProviderTestProductsDataByIdsProvider $productsDataByIdsProvider,
@@ -110,14 +141,29 @@ namespace {
 
     final class AutoProductsProviderTestPayloadProvider
     {
+        /**
+         * @var array
+         */
+        public $arguments = [];
+
         public function provide(
             $storeId,
             $productType,
             $limit,
             $seed,
-            array $excludeProductIds
+            array $excludeProductIds,
+            array $excludeLinkProductIds
         )
         {
+            $this->arguments = [
+                $storeId,
+                $productType,
+                $limit,
+                $seed,
+                $excludeProductIds,
+                $excludeLinkProductIds,
+            ];
+
             return [];
         }
     }

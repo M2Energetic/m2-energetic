@@ -51,6 +51,7 @@ class AutoProductsPayloadProvider
      * @param int $limit
      * @param int|null $seed
      * @param array $excludeProductIDs
+     * @param int[] $excludeLinkProductIds
      *
      * @return array
      */
@@ -59,7 +60,8 @@ class AutoProductsPayloadProvider
         $productType,
         $limit,
         $seed,
-        $excludeProductIDs
+        $excludeProductIDs,
+        $excludeLinkProductIds
     ) {
         // TODO: cache ->energeticConfigProvider->getConfig() in redis?
         $connectionsConfig = $this->energeticConfigProvider->getConfig(
@@ -78,6 +80,7 @@ class AutoProductsPayloadProvider
                 'limit' => $limit, // required
                 'seed' => $seed, // required
                 'exclude_product_ids' => $excludeProductIDs, // required
+                'exclude_link_product_ids' => $excludeLinkProductIds, // required
             ]
         );
     }

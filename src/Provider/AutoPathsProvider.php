@@ -69,6 +69,7 @@ class AutoPathsProvider
                 $storeId,
                 $oneProductType,
                 $homepageProductIds,
+                $collectedProductIds,
                 $seed
             );
             if (!$product) {
@@ -104,6 +105,7 @@ class AutoPathsProvider
      * @param int $storeId
      * @param string $productType
      * @param int[] $homepageProductIds
+     * @param int[] $collectedProductIds
      * @param int|null $seed
      *
      * @return array|null
@@ -111,7 +113,8 @@ class AutoPathsProvider
     private function findAutoProduct(
         $storeId,
         $productType,
-        array $homepageProductIds = [],
+        array $homepageProductIds,
+        array $collectedProductIds,
         ?int $seed = null
     ) {
         $candidates = $this->getAutoProductsProvider()->provide(
@@ -119,7 +122,8 @@ class AutoPathsProvider
             $productType,
             1,
             $seed,
-            $homepageProductIds
+            $homepageProductIds,
+            $collectedProductIds
         );
 
         if (!$candidates) {
