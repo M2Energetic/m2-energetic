@@ -114,7 +114,6 @@ class SendPayloadService
                 }
 
                 if ($getResultCallback) {
-                    // Max 10 seconds for waiting for response.
                     stream_set_timeout($socket, 10);
 
                     $resultJson = stream_get_contents($socket, 65535);
