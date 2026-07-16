@@ -44,7 +44,6 @@ class CollectSamplesCommand extends Command
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
     private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
     private const OPTION_EXCLUDE_CUSTOMER_VARIATION = 'exclude-customer-variation';
-    private const OPTION_PRODUCT_TYPE = 'product-type';
     private const OPTION_AUTO = 'auto';
     private const OPTION_SEED = 'seed';
     private const CUSTOMER_ACCOUNT_SHARE_SCOPE_WEBSITE = '1';
@@ -169,12 +168,6 @@ class CollectSamplesCommand extends Command
             'Exclude customer variation'
         );
         $this->addOption(
-            self::OPTION_PRODUCT_TYPE,
-            null,
-            InputOption::VALUE_REQUIRED,
-            'Collect only samples for given product type, e.g. configurable'
-        );
-        $this->addOption(
             self::OPTION_AUTO,
             null,
             InputOption::VALUE_NONE,
@@ -222,7 +215,6 @@ class CollectSamplesCommand extends Command
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
         $excludeCustomerVariation = $input->getOption(self::OPTION_EXCLUDE_CUSTOMER_VARIATION);
-        $productType = $input->getOption(self::OPTION_PRODUCT_TYPE);
         $auto = (bool) $input->getOption(self::OPTION_AUTO);
         $seed = $input->getOption(self::OPTION_SEED);
         if (null !== $seed && '' !== $seed) {
@@ -233,19 +225,6 @@ class CollectSamplesCommand extends Command
             $seed = (int) $seed;
         } else {
             $seed = null;
-        }
-
-        if ($productType
-            && !in_array($productType, CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES, true)
-        ) {
-            $output->writeln('<error>Unsupported product type: ' . $productType . '</error>');
-            return 1;
-        }
-        if ($productType
-            && $basePaths
-        ) {
-            $output->writeln('<error>Options --product-type and --path cannot be used together</error>');
-            return 1;
         }
 
         if ($auto
@@ -404,7 +383,7 @@ class CollectSamplesCommand extends Command
             if ($storeId) {
                 [$paths, $collectedProductTypes, $collectedProductIds] = $this->getAutoPathsProvider()->provide(
                     $storeId,
-                    $productType,
+                    null,
                     $seed,
                     $output
                 );
@@ -425,7 +404,7 @@ class CollectSamplesCommand extends Command
             if ($hyvaStoreId) {
                 [$hyvaPaths, $hyvaCollectedProductTypes, $hyvaCollectedProductIds] = $this->getAutoPathsProvider()->provide(
                     $hyvaStoreId,
-                    $productType,
+                    null,
                     $seed,
                     $output
                 );
@@ -441,10 +420,6 @@ class CollectSamplesCommand extends Command
 
                 $this->warnIfStoreHasNoProductRatings($hyvaStoreId, $output);
             }
-
-        } elseif ($productType) {
-            $collectedProductTypes = [$productType];
-            $hyvaCollectedProductTypes = [$productType];
         } else {
             if ($storeId) {
                 $collectedProductTypes = $this->getProductsDataByPathsProvider()->provide(
@@ -498,10 +473,6 @@ class CollectSamplesCommand extends Command
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $fullActionName
         );
-        if ($productType) {
-            $outputDirectory .= '/' . $productType;
-            $hyvaOutputDirectory .= '/' . $productType;
-        }
 
         if (null !== $storeId) {
             // Filesystem is used only during logging or collect

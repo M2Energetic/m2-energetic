@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Service;
 
+use Magento\Framework\Exception\LocalizedException;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
@@ -114,7 +115,13 @@ class SendPayloadService
                 }
 
                 if ($getResultCallback) {
-                    stream_set_timeout($socket, $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TCP_WAIT_TIME));
+                    if (!stream_set_timeout($socket, $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TCP_WAIT_TIME))) {
+                        if (!$isTrigger) {
+                            throw new LocalizedException(__("Failed to set timeout on socket"));
+                        }
+                        $this->logger->error("Failed to set timeout on socket");
+                        return;
+                    }
 
                     $resultJson = stream_get_contents($socket, 65535);
                     if (false === $resultJson || '' === $resultJson) {
@@ -135,10 +142,18 @@ class SendPayloadService
 
             } finally {
                 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
-                fclose($socket);
+                if (!fclose($socket)) {
+                    if (!$isTrigger) {
+                        throw new LocalizedException(__("Failed to close socket"));
+                    }
+                    $this->logger->error("Failed to close socket");
+                }
                 // phpcs:enable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
             }
         } else {
+            if (!$isTrigger) {
+                throw new LocalizedException(__("Failed to create socket: $errstr ($errno)"));
+            }
             $this->logger->error("Failed to create socket: $errstr ($errno)");
         }
     }
