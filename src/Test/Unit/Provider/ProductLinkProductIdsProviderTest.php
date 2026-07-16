@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ProductLinkProductIdsProviderTest extends TestCase
 {
-    public function testProvideReturnsUniqueProductIdsFromLinksInBothDirections()
+    public function testProvideReturnsUniqueLinkedProductIds()
     {
         $select = new ProductLinkProductIdsProviderTestSelect();
         $connection = $this->createMock(AdapterInterface::class);
@@ -23,11 +23,9 @@ final class ProductLinkProductIdsProviderTest extends TestCase
         $connection->expects($this->once())
             ->method('fetchCol')
             ->with(
-                'SELECT DISTINCT CASE WHEN product_link.product_id = :product_id '
-                . 'THEN product_link.linked_product_id ELSE product_link.product_id END '
-                . 'AS linked_product_id FROM resolved_catalog_product_link AS product_link '
-                . 'WHERE product_link.product_id = :product_id '
-                . 'OR product_link.linked_product_id = :product_id',
+                'SELECT DISTINCT product_link.linked_product_id AS linked_product_id '
+                . 'FROM resolved_catalog_product_link AS product_link '
+                . 'WHERE product_link.product_id = :product_id',
                 [
                     ':product_id' => 10,
                 ]

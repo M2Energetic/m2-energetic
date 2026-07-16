@@ -7,7 +7,6 @@ namespace PCODE\M2Energetic\Provider;
 use Magento\Framework\App\ResourceConnection;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Traits\CollectTrait;
-use Zend_Db_Expr;
 
 class ProductLinkProductIdsProvider
 {
@@ -56,16 +55,10 @@ class ProductLinkProductIdsProvider
             ->from(
                 ['product_link' => $this->resourceConnection->getTableName('catalog_product_link')],
                 [
-                    'linked_product_id' => new Zend_Db_Expr(
-                        'CASE WHEN product_link.product_id = :product_id '
-                        . 'THEN product_link.linked_product_id ELSE product_link.product_id END'
-                    ),
+                    'linked_product_id' => 'product_link.linked_product_id',
                 ]
             )
-            ->where(
-                'product_link.product_id = :product_id '
-                . 'OR product_link.linked_product_id = :product_id'
-            );
+            ->where('product_link.product_id = :product_id');
 
         return array_values(array_unique(array_map(
             'intval',
