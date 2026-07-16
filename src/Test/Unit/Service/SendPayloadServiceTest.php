@@ -62,7 +62,7 @@ final class SendPayloadServiceTest extends TestCase
         $subject = new SendPayloadService(
             $this->createConfigProviderMock(
                 ConfigMetadataInterface::TCP_PORT,
-                9457
+                9456
             ),
             $cryptographyService,
             $logger
@@ -73,7 +73,7 @@ final class SendPayloadServiceTest extends TestCase
         ]);
 
         $this->assertSame(
-            'tcp://127.0.0.1:9457',
+            'tcp://127.0.0.1:9456',
             SendPayloadServiceSocketStub::$address
         );
         $this->assertSame(

@@ -114,7 +114,7 @@ class SendPayloadService
                 }
 
                 if ($getResultCallback) {
-                    stream_set_timeout($socket, 10);
+                    stream_set_timeout($socket, $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::TCP_WAIT_TIME));
 
                     $resultJson = stream_get_contents($socket, 65535);
                     if (false === $resultJson || '' === $resultJson) {
