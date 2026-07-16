@@ -47,6 +47,7 @@ class CollectSamplesCommand extends Command
     private const OPTION_AUTO = 'auto';
     private const OPTION_SEED = 'seed';
     private const CUSTOMER_ACCOUNT_SHARE_SCOPE_WEBSITE = '1';
+    private const MAX_SAMPLES_INFO_PRODUCT_IDS = 1000;
 
     /**
      * @var StoreManagerInterface
@@ -683,7 +684,7 @@ class CollectSamplesCommand extends Command
 
         $merged = [
             'product_types' => $mergedProductTypes,
-            'product_ids' => $mergedProductIds,
+            'product_ids' => array_slice($mergedProductIds, 0, self::MAX_SAMPLES_INFO_PRODUCT_IDS),
             'store_id' => $info['store_id'] ?? ($existing['store_id'] ?? null),
             'hyva_store_id' => $info['hyva_store_id'] ?? ($existing['hyva_store_id'] ?? null),
             'customer' => ($existing['customer'] ?? false) || $info['customer'],

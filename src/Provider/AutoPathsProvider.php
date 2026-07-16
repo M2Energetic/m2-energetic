@@ -6,6 +6,7 @@ namespace PCODE\M2Energetic\Provider;
 
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
+use PCODE\M2Energetic\Provider\ProductLinkProductIdsProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -20,10 +21,17 @@ class AutoPathsProvider
      */
     private $energeticRegistry;
 
+    /**
+     * @var ProductLinkProductIdsProvider
+     */
+    private $productLinkProductIdsProvider;
+
     public function __construct(
-        EnergeticRegistry $energeticRegistry
+        EnergeticRegistry $energeticRegistry,
+        ProductLinkProductIdsProvider $productLinkProductIdsProvider
     ) {
         $this->energeticRegistry = $energeticRegistry;
+        $this->productLinkProductIdsProvider = $productLinkProductIdsProvider;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -60,6 +68,8 @@ class AutoPathsProvider
         $paths = [];
         $collectedProductTypes = [];
         $collectedProductIds = [];
+        $collectedProductLinkProductIds = [];
+
         $productTypes = $productType
             ? [$productType]
             : CollectMetadataInterface::SUPPORTED_PRODUCT_TYPES;
@@ -70,6 +80,7 @@ class AutoPathsProvider
                 $oneProductType,
                 $homepageProductIds,
                 $collectedProductIds,
+                $collectedProductLinkProductIds,
                 $seed
             );
             if (!$product) {
@@ -84,7 +95,17 @@ class AutoPathsProvider
             $path = '/' . ltrim($product['request_path'], '/');
             $paths[] = $path;
             $collectedProductTypes[] = $oneProductType;
-            $collectedProductIds[] = $product['entity_id'];
+
+            $productId = $product['entity_id'];
+            $collectedProductIds[] = $productId;
+
+            $productLinkProductIds = $this->productLinkProductIdsProvider->provide($productId);
+
+            $collectedProductLinkProductIds = array_merge(
+                $collectedProductLinkProductIds,
+                $productLinkProductIds
+            );
+
             if ($output) {
                 $output->writeln(
                     sprintf(
@@ -98,7 +119,17 @@ class AutoPathsProvider
             }
         }
 
-        return [$paths, $collectedProductTypes, $collectedProductIds];
+        return [
+            $paths,
+            $collectedProductTypes,
+            array_unique(
+                array_merge(
+                    $homepageProductIds,
+                    $collectedProductIds,
+                    $collectedProductLinkProductIds
+                )
+            ),
+        ];
     }
 
     /**
@@ -115,6 +146,7 @@ class AutoPathsProvider
         $productType,
         array $homepageProductIds,
         array $collectedProductIds,
+        array $collectedProductLinkProductIds,
         ?int $seed = null
     ) {
         $candidates = $this->getAutoProductsProvider()->provide(
@@ -122,8 +154,18 @@ class AutoPathsProvider
             $productType,
             1,
             $seed,
-            $homepageProductIds,
-            $collectedProductIds
+            array_unique(
+                array_merge(
+                    $homepageProductIds,
+                    $collectedProductLinkProductIds
+                )
+            ),
+            array_unique(
+                array_merge(
+                    $homepageProductIds,
+                    $collectedProductIds
+                )
+            )
         );
 
         if (!$candidates) {
