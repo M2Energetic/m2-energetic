@@ -58,7 +58,7 @@ class AutoProductsProvider
      * @param int $limit
      * @param int|null $seed
      * @param array|null $excludeProductIDs
-     * @param int[] $excludeLinkProductIds
+     * @param array|null $excludeLinkProductIds
      *
      * @return array
      */
@@ -68,7 +68,7 @@ class AutoProductsProvider
         $limit = 1,
         ?int $seed = null,
         ?array $excludeProductIDs = null,
-        array $excludeLinkProductIds = []
+        ?array $excludeLinkProductIds = null
     ) {
         $payload = $this->autoProductsPayloadProvider->provide(
             $storeId,
@@ -76,7 +76,7 @@ class AutoProductsProvider
             $limit,
             $seed,
             $excludeProductIDs ?: [],
-            $excludeLinkProductIds
+            $excludeLinkProductIds ?: []
         );
         $payload[MessageTypeMetadataInterface::FIELD_NAME] = MessageTypeMetadataInterface::AUTO_PRODUCTS_PROVIDER;
 

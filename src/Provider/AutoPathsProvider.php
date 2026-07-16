@@ -101,9 +101,13 @@ class AutoPathsProvider
 
             $productLinkProductIds = $this->productLinkProductIdsProvider->provide($productId);
 
-            $collectedProductLinkProductIds = array_merge(
-                $collectedProductLinkProductIds,
-                $productLinkProductIds
+            $collectedProductLinkProductIds = array_values(
+                array_unique(
+                    array_merge(
+                        $collectedProductLinkProductIds,
+                        $productLinkProductIds
+                    )
+                )
             );
 
             if ($output) {
@@ -154,16 +158,20 @@ class AutoPathsProvider
             $productType,
             1,
             $seed,
-            array_unique(
-                array_merge(
-                    $homepageProductIds,
-                    $collectedProductLinkProductIds
+            array_values(
+                array_unique(
+                    array_merge(
+                        $homepageProductIds,
+                        $collectedProductLinkProductIds
+                    )
                 )
             ),
-            array_unique(
-                array_merge(
-                    $homepageProductIds,
-                    $collectedProductIds
+            array_values(
+                array_unique(
+                    array_merge(
+                        $homepageProductIds,
+                        $collectedProductIds
+                    )
                 )
             )
         );
