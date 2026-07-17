@@ -35,7 +35,7 @@ inputs:
   value: 47
 - name: store.store_ids.current_and_0
   value:
-  - 2
+  - 3
   - '0'
 - name: any.attributes_ids.current_product_text_attributes_ids
   value:
@@ -102,7 +102,7 @@ inputs:
   - '134'
   - '149'
 - name: any.current_store_id
-  value: 2
+  value: 3
 - name: any.store_id.0
   value: 0
 - name: any.attribute_id.product_media_gallery
@@ -110,9 +110,9 @@ inputs:
 - name: any.value.0
   value: 0
 - name: any.current_website_id
-  value: 2
+  value: 3
 - name: any.current_website_code
-  value: energetic_cz
+  value: energetic_de
 - name: any.stock_id.1
   value: 1
 - name: any.entity_code.product
@@ -120,7 +120,7 @@ inputs:
 - name: any.current_customer_group_id
   value: 1
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: any.is_active.1
   value: 1
 - name: eav_attribute.entity_type_code.catalog_product
@@ -1440,7 +1440,7 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 - index: 42
   input_index: 51
@@ -1464,7 +1464,7 @@ queries:
   - is_active
   - title
   - update_time
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchRow
 - index: 43
   input_index: 52
@@ -1486,7 +1486,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 queries_periods_templates: []
 queries_attributes:
@@ -1517,12 +1517,12 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 4
-  processing_time: 40.111
+  processing_time: 70.123
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
-  value_index_shadow_actual_query_matches: 752
-  value_index_shadow_candidate_checks_per_mille: 82
-  value_index_shadow_candidate_query_checks: 1104
+  value_index_shadow_actual_query_matches: 720
+  value_index_shadow_candidate_checks_per_mille: 78
+  value_index_shadow_candidate_query_checks: 1045
   value_index_shadow_distinct_value_keys: 144
   value_index_shadow_indexed_queries: 168
   value_index_shadow_items_checked: 93
@@ -1530,7 +1530,7 @@ stats:
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
   value_index_shadow_previous_query_checks: 13371
-  value_index_shadow_prunable_checks_per_mille: 917
-  value_index_shadow_prunable_query_checks: 12267
+  value_index_shadow_prunable_checks_per_mille: 921
+  value_index_shadow_prunable_query_checks: 12326
   value_index_shadow_unsupported_queries: 2
   value_position_match_index_enabled: 1

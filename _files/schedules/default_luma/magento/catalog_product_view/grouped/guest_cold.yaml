@@ -34,12 +34,12 @@ inputs:
 - name: any.entity_id.current_product
   value: 45
 - name: any.current_store_id
-  value: 2
+  value: 3
 - name: any.entity_type_id.4
   value: 4
 - name: store.store_ids.current_and_0
   value:
-  - 2
+  - 3
   - '0'
 - name: any.attributes_ids.current_product_text_attributes_ids
   value:
@@ -120,16 +120,13 @@ inputs:
 - name: any.value.0
   value: 0
 - name: any.current_website_code
-  value: energetic_cz
+  value: energetic_de
 - name: any.stock_id.1
   value: 1
-- name: any.categories_ids.current_product_category_0_paths
-  value:
-  - '3'
 - name: any.entity_code.product
   value: product
 - name: any.current_website_id
-  value: 2
+  value: 3
 - name: any.catalog_product_link.link_type_id.up_sell
   value: 4
 - name: any.catalog_product_link.link_type_id.cross_sell
@@ -146,9 +143,9 @@ inputs:
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: any.ip.client
-  value: 172.141.0.19
+  value: 172.133.0.19
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
 queries:
@@ -708,7 +705,7 @@ queries:
   bind_template:
     theme_id:
       type: input
-      value: '%[input_multiple:any.categories_ids.current_product_category_0_paths]'
+      value: '%[input:any.current_store_id]'
     store_id:
       type: input
       value: '%[input:any.current_store_id]'
@@ -722,9 +719,9 @@ queries:
   - placeholder: '%[input:any.current_store_id]'
     type: input
     name: any.current_store_id
-  - placeholder: '%[input_multiple:any.categories_ids.current_product_category_0_paths]'
+  - placeholder: '%[input:any.current_store_id]'
     type: input
-    name: any.categories_ids.current_product_category_0_paths
+    name: any.current_store_id
   constants: []
   all_tables:
   - abclayout_link
@@ -806,12 +803,12 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_link_attribute`.`product_link_attribute_id` AS `id`, `abccatalog_product_link_attribute`.`product_link_attribute_code` AS `code`, `abccatalog_product_link_attribute`.`data_type` AS `type` FROM `abccatalog_product_link_attribute` WHERE (link_type_id = %[input_multiple:any.categories_ids.current_product_category_0_paths])
+    SELECT `abccatalog_product_link_attribute`.`product_link_attribute_id` AS `id`, `abccatalog_product_link_attribute`.`product_link_attribute_code` AS `code`, `abccatalog_product_link_attribute`.`data_type` AS `type` FROM `abccatalog_product_link_attribute` WHERE (link_type_id = %[input:any.current_store_id])
   bind_template: {}
   placeholders:
-  - placeholder: '%[input_multiple:any.categories_ids.current_product_category_0_paths]'
+  - placeholder: '%[input:any.current_store_id]'
     type: input
-    name: any.categories_ids.current_product_category_0_paths
+    name: any.current_store_id
   constants: []
   all_tables:
   - abccatalog_product_link_attribute
@@ -826,7 +823,7 @@ queries:
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
-    SELECT `e`.*, `stock_status_index`.`stock_status` AS `is_salable`, IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) AS `status`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position`, `link_attribute_qty_decimal`.`value` AS `qty` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `abccatalog_product_website` AS `product_website` ON product_website.product_id = e.entity_id AND product_website.website_id = %[input:any.current_website_id] INNER JOIN `abccatalog_product_entity_int` AS `at_status_default` ON (`at_status_default`.`entity_id` = `e`.`entity_id`) AND (`at_status_default`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND `at_status_default`.`store_id` = %[input:any.store_id.0] LEFT JOIN `abccatalog_product_entity_int` AS `at_status` ON (`at_status`.`entity_id` = `e`.`entity_id`) AND (`at_status`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND (`at_status`.`store_id` = %[input:any.current_store_id]) INNER JOIN `abccatalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input_multiple:any.categories_ids.current_product_category_0_paths] LEFT JOIN `abccatalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.up_sell]' LEFT JOIN `abccatalog_product_link_attribute_decimal` AS `link_attribute_qty_decimal` ON link_attribute_qty_decimal.link_id = links.link_id AND link_attribute_qty_decimal.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.cross_sell]' INNER JOIN `abccatalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (((`e`.`required_options` <> %[input:any.is_active.1]) OR (`e`.`required_options` IS NULL))) AND (IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) IN (%[input:any.is_active.1])) AND (links.product_id IN (%[input:any.entity_id.current_product])) AND (`e`.`entity_id` <> '%[input:any.entity_id.current_product]') ORDER BY `position` ASC
+    SELECT `e`.*, `stock_status_index`.`stock_status` AS `is_salable`, IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) AS `status`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position`, `link_attribute_qty_decimal`.`value` AS `qty` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `abccatalog_product_website` AS `product_website` ON product_website.product_id = e.entity_id AND product_website.website_id = %[input:any.current_website_id] INNER JOIN `abccatalog_product_entity_int` AS `at_status_default` ON (`at_status_default`.`entity_id` = `e`.`entity_id`) AND (`at_status_default`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND `at_status_default`.`store_id` = %[input:any.store_id.0] LEFT JOIN `abccatalog_product_entity_int` AS `at_status` ON (`at_status`.`entity_id` = `e`.`entity_id`) AND (`at_status`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND (`at_status`.`store_id` = %[input:any.current_store_id]) INNER JOIN `abccatalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.current_store_id] LEFT JOIN `abccatalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.up_sell]' LEFT JOIN `abccatalog_product_link_attribute_decimal` AS `link_attribute_qty_decimal` ON link_attribute_qty_decimal.link_id = links.link_id AND link_attribute_qty_decimal.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.cross_sell]' INNER JOIN `abccatalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.entity_id WHERE (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (((`e`.`required_options` <> %[input:any.is_active.1]) OR (`e`.`required_options` IS NULL))) AND (IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) IN (%[input:any.is_active.1])) AND (links.product_id IN (%[input:any.entity_id.current_product])) AND (`e`.`entity_id` <> '%[input:any.entity_id.current_product]') ORDER BY `position` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.value.0]'
@@ -838,9 +835,9 @@ queries:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[input_multiple:any.categories_ids.current_product_category_0_paths]'
+  - placeholder: '%[input:any.current_store_id]'
     type: input
-    name: any.categories_ids.current_product_category_0_paths
+    name: any.current_store_id
   - placeholder: '%[input:any.catalog_product_link.link_type_id.up_sell]'
     type: input
     name: any.catalog_product_link.link_type_id.up_sell
@@ -1860,7 +1857,7 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 - index: 65
   input_index: 76
@@ -1884,7 +1881,7 @@ queries:
   - is_active
   - title
   - update_time
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchRow
 - index: 66
   input_index: 77
@@ -1906,7 +1903,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 queries_periods_templates:
 - period: 2
@@ -1949,12 +1946,12 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 7
-  processing_time: 35.623
+  processing_time: 66.71
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
-  value_index_shadow_actual_query_matches: 1179
-  value_index_shadow_candidate_checks_per_mille: 79
-  value_index_shadow_candidate_query_checks: 1947
+  value_index_shadow_actual_query_matches: 1207
+  value_index_shadow_candidate_checks_per_mille: 82
+  value_index_shadow_candidate_query_checks: 2024
   value_index_shadow_distinct_value_keys: 455
   value_index_shadow_indexed_queries: 191
   value_index_shadow_items_checked: 158
@@ -1962,7 +1959,7 @@ stats:
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
   value_index_shadow_previous_query_checks: 24469
-  value_index_shadow_prunable_checks_per_mille: 920
-  value_index_shadow_prunable_query_checks: 22522
+  value_index_shadow_prunable_checks_per_mille: 917
+  value_index_shadow_prunable_query_checks: 22445
   value_index_shadow_unsupported_queries: 2
   value_position_match_index_enabled: 1

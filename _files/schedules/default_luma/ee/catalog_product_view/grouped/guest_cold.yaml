@@ -162,7 +162,7 @@ inputs:
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: any.ip.client
   value: 172.137.0.22
 - name: eav_attribute.entity_type_code.catalog_product
@@ -2320,7 +2320,7 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: AlSpJ4zmMuyoHE85nwrVrk3HzOAiC3qq
+  html_block: zIFltS0E24vn2LMuNdn61vBfgy9DY7qn
   result_type: fetchCol
 - index: 69
   input_index: 79
@@ -2353,7 +2353,7 @@ queries:
   - title
   - update_time
   - updated_in
-  html_block: AlSpJ4zmMuyoHE85nwrVrk3HzOAiC3qq
+  html_block: zIFltS0E24vn2LMuNdn61vBfgy9DY7qn
   result_type: fetchRow
 - index: 70
   input_index: 80
@@ -2381,7 +2381,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: AlSpJ4zmMuyoHE85nwrVrk3HzOAiC3qq
+  html_block: zIFltS0E24vn2LMuNdn61vBfgy9DY7qn
   result_type: fetchCol
 queries_periods_templates:
 - period: 2
@@ -2422,7 +2422,7 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 16
-  processing_time: 39.485
+  processing_time: 74.982
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
   value_index_shadow_actual_query_matches: 2415

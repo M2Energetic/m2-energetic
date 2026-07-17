@@ -34,12 +34,12 @@ inputs:
 - name: any.entity_id.current_product
   value: 47
 - name: any.current_store_id
-  value: 2
+  value: 3
 - name: any.entity_type_id.4
   value: 4
 - name: store.store_ids.current_and_0
   value:
-  - 2
+  - 3
   - '0'
 - name: any.attributes_ids.current_product_text_attributes_ids
   value:
@@ -112,21 +112,19 @@ inputs:
 - name: any.value.0
   value: 0
 - name: any.current_website_id
-  value: 2
+  value: 3
 - name: any.current_website_code
-  value: energetic_cz
+  value: energetic_de
 - name: any.stock_id.1
   value: 1
-- name: any.catalog_product_link.link_type_id.super
-  value: 3
 - name: any.entity_code.product
   value: product
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: any.ip.client
-  value: 172.141.0.19
+  value: 172.133.0.19
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
 - name: any.is_active.1
@@ -815,7 +813,7 @@ queries:
   bind_template:
     theme_id:
       type: input
-      value: '%[input:any.catalog_product_link.link_type_id.super]'
+      value: '%[input:any.current_store_id]'
     store_id:
       type: input
       value: '%[input:any.current_store_id]'
@@ -829,9 +827,9 @@ queries:
   - placeholder: '%[input:any.current_store_id]'
     type: input
     name: any.current_store_id
-  - placeholder: '%[input:any.catalog_product_link.link_type_id.super]'
+  - placeholder: '%[input:any.current_store_id]'
     type: input
-    name: any.catalog_product_link.link_type_id.super
+    name: any.current_store_id
   constants: []
   all_tables:
   - abclayout_link
@@ -1623,7 +1621,7 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 - index: 47
   input_index: 56
@@ -1647,7 +1645,7 @@ queries:
   - is_active
   - title
   - update_time
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchRow
 - index: 48
   input_index: 57
@@ -1669,7 +1667,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: tzW0AdhkbJZDuYKv1tPvXY9E7QnVJYx2
+  html_block: unAWqhay0OhLog4JzE6wcjgCrdPngA41
   result_type: fetchCol
 queries_periods_templates: []
 queries_attributes:
@@ -1700,12 +1698,12 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 4
-  processing_time: 30.719
+  processing_time: 81.649
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
-  value_index_shadow_actual_query_matches: 862
-  value_index_shadow_candidate_checks_per_mille: 83
-  value_index_shadow_candidate_query_checks: 1282
+  value_index_shadow_actual_query_matches: 790
+  value_index_shadow_candidate_checks_per_mille: 79
+  value_index_shadow_candidate_query_checks: 1222
   value_index_shadow_distinct_value_keys: 399
   value_index_shadow_indexed_queries: 173
   value_index_shadow_items_checked: 105
@@ -1713,7 +1711,7 @@ stats:
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
   value_index_shadow_previous_query_checks: 15401
-  value_index_shadow_prunable_checks_per_mille: 916
-  value_index_shadow_prunable_query_checks: 14119
+  value_index_shadow_prunable_checks_per_mille: 920
+  value_index_shadow_prunable_query_checks: 14179
   value_index_shadow_unsupported_queries: 2
   value_position_match_index_enabled: 1

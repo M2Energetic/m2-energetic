@@ -179,7 +179,7 @@ inputs:
 - name: any.current_customer_group_id
   value: 1
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: any.catalog_product_link.link_type_id.relation
   value: 1
 - name: any.current_customer_id
@@ -5906,7 +5906,7 @@ queries:
   - abccms_block_store
   all_columns:
   - block_id
-  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
+  html_block: Dw3awiOOqKYSVtMnLjpmDZltBnLSLtpI
   result_type: fetchCol
 - index: 127
   input_index: 140
@@ -5930,7 +5930,7 @@ queries:
   - is_active
   - title
   - update_time
-  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
+  html_block: Dw3awiOOqKYSVtMnLjpmDZltBnLSLtpI
   result_type: fetchRow
 - index: 128
   input_index: 141
@@ -5952,7 +5952,7 @@ queries:
   - abccms_block_store
   all_columns:
   - store_id
-  html_block: Bx9XBw7gA7isXHwY0F2LKhcfiK6w2yjE
+  html_block: Dw3awiOOqKYSVtMnLjpmDZltBnLSLtpI
   result_type: fetchCol
 queries_periods_templates: []
 queries_attributes:
@@ -5983,13 +5983,13 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 31
-  processing_time: 99.214
+  processing_time: 164.995
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
   value_index_shadow_actual_query_matches: 8306
   value_index_shadow_candidate_checks_per_mille: 149
   value_index_shadow_candidate_query_checks: 18145
-  value_index_shadow_distinct_value_keys: 508
+  value_index_shadow_distinct_value_keys: 507
   value_index_shadow_indexed_queries: 253
   value_index_shadow_items_checked: 675
   value_index_shadow_items_supported: 675

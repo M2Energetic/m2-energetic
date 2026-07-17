@@ -2,7 +2,7 @@ system_config:
   magento_metadata:
     name: Magento
     edition: Community
-    version: 2.4.9
+    version: 2.4.8-p3
     is_hyva: true
   table_prefix: abc
   schema_type: magento
@@ -23,6 +23,7 @@ system_config:
     full_page: 0
     config_webservice: 1
     translate: 1
+    magewire: 1
 request_attributes:
   uri: /beginner-s-yoga.html
   full_action_name: catalog_product_view
@@ -47,7 +48,7 @@ inputs:
   - '76'
   - '85'
   - '103'
-  - '136'
+  - '135'
 - name: any.attributes_ids.current_product_datetime_attributes_ids
   value:
   - '79'
@@ -64,7 +65,7 @@ inputs:
   - '82'
   - '92'
   - '98'
-  - '127'
+  - '123'
 - name: any.attributes_ids.current_product_varchar_attributes_ids
   value:
   - '73'
@@ -86,9 +87,9 @@ inputs:
   - '121'
   - '122'
   - '124'
-  - '125'
-  - '128'
-  - '135'
+  - '131'
+  - '132'
+  - '148'
   - '156'
 - name: any.attributes_ids.current_product_int_attributes_ids
   value:
@@ -96,12 +97,12 @@ inputs:
   - '97'
   - '99'
   - '115'
-  - '123'
+  - '125'
   - '126'
+  - '127'
+  - '128'
   - '129'
   - '130'
-  - '131'
-  - '132'
   - '133'
   - '134'
   - '149'
@@ -117,20 +118,18 @@ inputs:
   value: energetic_de
 - name: any.stock_id.1
   value: 1
+- name: any.is_active.1
+  value: 1
+- name: any.current_customer_id
+  value: 3
 - name: any.entity_code.product
   value: product
 - name: any.current_customer_group_id
   value: 1
 - name: any.date.current
-  value: '2026-06-15'
+  value: '2026-07-17'
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
-- name: any.catalog_product_link.link_type_id.relation
-  value: 1
-- name: any.current_customer_id
-  value: 1
-- name: any.is_active.1
-  value: 1
 - name: translation.locale.en_us
   value: en_US
 queries:
@@ -813,6 +812,106 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
+    SELECT `abcquote`.* FROM `abcquote` WHERE (`abcquote`.`customer_id` = %[input:any.current_customer_id]) AND (store_id IN ('%[input:any.current_store_id]')) AND (is_active = %[input:any.is_active.1]) ORDER BY `updated_at` DESC LIMIT 1
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.is_active.1]'
+    type: input
+    name: any.is_active.1
+  - placeholder: '%[input:any.current_customer_id]'
+    type: input
+    name: any.current_customer_id
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  constants:
+  - is_limit: true
+    value: '1'
+  all_tables:
+  - abcquote
+  all_columns:
+  - applied_rule_ids
+  - base_currency_code
+  - base_grand_total
+  - base_mollie_payment_fee
+  - base_mollie_payment_fee_tax
+  - base_subtotal
+  - base_subtotal_with_discount
+  - base_to_global_rate
+  - base_to_quote_rate
+  - checkout_method
+  - converted_at
+  - coupon_code
+  - created_at
+  - customer_dob
+  - customer_email
+  - customer_firstname
+  - customer_gender
+  - customer_group_id
+  - customer_id
+  - customer_is_guest
+  - customer_lastname
+  - customer_middlename
+  - customer_note
+  - customer_note_notify
+  - customer_prefix
+  - customer_suffix
+  - customer_tax_class_id
+  - customer_taxvat
+  - entity_id
+  - ext_shipping_info
+  - gift_message_id
+  - global_currency_code
+  - grand_total
+  - is_active
+  - is_changed
+  - is_multi_shipping
+  - is_persistent
+  - is_virtual
+  - items_count
+  - items_qty
+  - mollie_payment_fee
+  - mollie_payment_fee_tax
+  - orig_order_id
+  - password_hash
+  - quote_currency_code
+  - remote_ip
+  - reserved_order_id
+  - store_currency_code
+  - store_id
+  - store_to_base_rate
+  - store_to_quote_rate
+  - subtotal
+  - subtotal_with_discount
+  - trigger_recollect
+  - updated_at
+  html_block: null
+  result_type: fetchRow
+- index: 21
+  input_index: 24
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
+    SELECT `abcmollie_payment_customer`.* FROM `abcmollie_payment_customer` WHERE (`abcmollie_payment_customer`.`customer_id` = '%[input:any.current_customer_id]')
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.current_customer_id]'
+    type: input
+    name: any.current_customer_id
+  constants: []
+  all_tables:
+  - abcmollie_payment_customer
+  all_columns:
+  - customer_id
+  - entity_id
+  - mollie_customer_id
+  html_block: null
+  result_type: fetchRow
+- index: 22
+  input_index: 25
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
     SELECT `layout_update`.`xml`, `layout_update`.`handle` FROM `abclayout_update` AS `layout_update` INNER JOIN `abclayout_link` AS `link` ON link.layout_update_id = layout_update.layout_update_id WHERE (link.store_id IN (%[input:any.store_id.0], :store_id)) AND (link.theme_id = :theme_id) AND (link.is_temporary = %[input:any.store_id.0]) ORDER BY `layout_update`.`sort_order` ASC
   bind_template:
     theme_id:
@@ -843,8 +942,8 @@ queries:
   - handle
   html_block: null
   result_type: fetchAll
-- index: 21
-  input_index: 24
+- index: 23
+  input_index: 26
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -880,8 +979,8 @@ queries:
   - url_rewrite_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 22
-  input_index: 25
+- index: 24
+  input_index: 27
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -908,8 +1007,8 @@ queries:
   - rule_price
   html_block: opengraph.general
   result_type: fetchPairs
-- index: 23
-  input_index: 26
+- index: 25
+  input_index: 28
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -939,56 +1038,8 @@ queries:
   - store_id
   html_block: product.info.review
   result_type: fetchAll
-- index: 24
-  input_index: 27
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `main_table`.*, `cp_table`.`type_id` FROM `abccataloginventory_stock_item` AS `main_table` INNER JOIN `abccatalog_product_entity` AS `cp_table` ON main_table.product_id = cp_table.entity_id WHERE (product_id IN (%[input:any.entity_id.current_product])) AND (stock_id = %[input:any.stock_id.1])
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.entity_id.current_product]'
-    type: input
-    name: any.entity_id.current_product
-  - placeholder: '%[input:any.stock_id.1]'
-    type: input
-    name: any.stock_id.1
-  constants: []
-  all_tables:
-  - abccatalog_product_entity
-  - abccataloginventory_stock_item
-  all_columns:
-  - backorders
-  - enable_qty_increments
-  - is_decimal_divided
-  - is_in_stock
-  - is_qty_decimal
-  - item_id
-  - low_stock_date
-  - manage_stock
-  - max_sale_qty
-  - min_qty
-  - min_sale_qty
-  - notify_stock_qty
-  - product_id
-  - qty
-  - qty_increments
-  - stock_id
-  - stock_status_changed_auto
-  - type_id
-  - use_config_backorders
-  - use_config_enable_qty_inc
-  - use_config_manage_stock
-  - use_config_max_sale_qty
-  - use_config_min_qty
-  - use_config_min_sale_qty
-  - use_config_notify_stock_qty
-  - use_config_qty_increments
-  - website_id
-  html_block: product.info.simple.extra.catalog_inventory_stockqty_default
-  result_type: fetchAll
-- index: 25
-  input_index: 28
+- index: 26
+  input_index: 29
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1026,8 +1077,8 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 26
-  input_index: 29
+- index: 27
+  input_index: 30
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1047,21 +1098,21 @@ queries:
   - additional_attribute_table
   html_block: null
   result_type: fetchOne
-- index: 27
-  input_index: 30
+- index: 28
+  input_index: 31
   parent_indexes:
-  - 25
+  - 26
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:25 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:26 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:25 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:26 row:0 column:attribute_id]'
     type: row
-    index: 25
+    index: 26
     row: 0
     column: attribute_id
   constants: []
@@ -1095,21 +1146,21 @@ queries:
   - used_in_product_listing
   html_block: null
   result_type: fetchRow
-- index: 28
-  input_index: 32
+- index: 29
+  input_index: 33
   parent_indexes:
-  - 25
+  - 26
   has_children: false
   sql_template: !sql |-
     SELECT `abceav_attribute_label`.`store_id`, `abceav_attribute_label`.`value` FROM `abceav_attribute_label` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:25 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:26 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:25 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:26 row:0 column:attribute_id]'
     type: row
-    index: 25
+    index: 26
     row: 0
     column: attribute_id
   constants: []
@@ -1120,8 +1171,8 @@ queries:
   - value
   html_block: null
   result_type: fetchPairs
-- index: 29
-  input_index: 33
+- index: 30
+  input_index: 34
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1159,21 +1210,21 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 30
-  input_index: 34
+- index: 31
+  input_index: 35
   parent_indexes:
-  - 29
+  - 30
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:29 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:30 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:29 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:30 row:0 column:attribute_id]'
     type: row
-    index: 29
+    index: 30
     row: 0
     column: attribute_id
   constants: []
@@ -1207,21 +1258,21 @@ queries:
   - used_in_product_listing
   html_block: null
   result_type: fetchRow
-- index: 31
-  input_index: 36
+- index: 32
+  input_index: 37
   parent_indexes:
-  - 29
+  - 30
   has_children: false
   sql_template: !sql |-
     SELECT `abceav_attribute_label`.`store_id`, `abceav_attribute_label`.`value` FROM `abceav_attribute_label` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:29 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:30 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:29 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:30 row:0 column:attribute_id]'
     type: row
-    index: 29
+    index: 30
     row: 0
     column: attribute_id
   constants: []
@@ -1232,8 +1283,8 @@ queries:
   - value
   html_block: null
   result_type: fetchPairs
-- index: 32
-  input_index: 37
+- index: 33
+  input_index: 38
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1271,21 +1322,21 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 33
-  input_index: 38
+- index: 34
+  input_index: 39
   parent_indexes:
-  - 32
+  - 33
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:32 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:33 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:32 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:33 row:0 column:attribute_id]'
     type: row
-    index: 32
+    index: 33
     row: 0
     column: attribute_id
   constants: []
@@ -1319,21 +1370,21 @@ queries:
   - used_in_product_listing
   html_block: null
   result_type: fetchRow
-- index: 34
-  input_index: 40
+- index: 35
+  input_index: 41
   parent_indexes:
-  - 32
+  - 33
   has_children: false
   sql_template: !sql |-
     SELECT `abceav_attribute_label`.`store_id`, `abceav_attribute_label`.`value` FROM `abceav_attribute_label` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:32 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:33 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:32 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:33 row:0 column:attribute_id]'
     type: row
-    index: 32
+    index: 33
     row: 0
     column: attribute_id
   constants: []
@@ -1344,8 +1395,8 @@ queries:
   - value
   html_block: null
   result_type: fetchPairs
-- index: 35
-  input_index: 41
+- index: 36
+  input_index: 42
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1383,21 +1434,21 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 36
-  input_index: 42
+- index: 37
+  input_index: 43
   parent_indexes:
-  - 35
+  - 36
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:35 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:36 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:35 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:36 row:0 column:attribute_id]'
     type: row
-    index: 35
+    index: 36
     row: 0
     column: attribute_id
   constants: []
@@ -1431,21 +1482,21 @@ queries:
   - used_in_product_listing
   html_block: null
   result_type: fetchRow
-- index: 37
-  input_index: 44
+- index: 38
+  input_index: 45
   parent_indexes:
-  - 35
+  - 36
   has_children: false
   sql_template: !sql |-
     SELECT `abceav_attribute_label`.`store_id`, `abceav_attribute_label`.`value` FROM `abceav_attribute_label` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:35 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:36 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:35 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:36 row:0 column:attribute_id]'
     type: row
-    index: 35
+    index: 36
     row: 0
     column: attribute_id
   constants: []
@@ -1456,8 +1507,8 @@ queries:
   - value
   html_block: null
   result_type: fetchPairs
-- index: 38
-  input_index: 45
+- index: 39
+  input_index: 46
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1495,21 +1546,21 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 39
-  input_index: 46
+- index: 40
+  input_index: 47
   parent_indexes:
-  - 38
+  - 39
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:38 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:39 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:38 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:39 row:0 column:attribute_id]'
     type: row
-    index: 38
+    index: 39
     row: 0
     column: attribute_id
   constants: []
@@ -1543,21 +1594,21 @@ queries:
   - used_in_product_listing
   html_block: null
   result_type: fetchRow
-- index: 40
-  input_index: 48
+- index: 41
+  input_index: 49
   parent_indexes:
-  - 38
+  - 39
   has_children: false
   sql_template: !sql |-
     SELECT `abceav_attribute_label`.`store_id`, `abceav_attribute_label`.`value` FROM `abceav_attribute_label` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:38 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:39 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:38 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:39 row:0 column:attribute_id]'
     type: row
-    index: 38
+    index: 39
     row: 0
     column: attribute_id
   constants: []
@@ -1568,8 +1619,8 @@ queries:
   - value
   html_block: null
   result_type: fetchPairs
-- index: 41
-  input_index: 49
+- index: 42
+  input_index: 50
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
@@ -1601,8 +1652,8 @@ queries:
   - value_table_prefix
   html_block: product.info.price
   result_type: fetchRow
-- index: 42
-  input_index: 50
+- index: 43
+  input_index: 51
   parent_indexes: []
   has_children: true
   sql_template: !sql |-
@@ -1640,21 +1691,21 @@ queries:
   - source_model
   html_block: product.info.price
   result_type: fetchRow
-- index: 43
-  input_index: 51
+- index: 44
+  input_index: 52
   parent_indexes:
-  - 42
+  - 43
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:42 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:43 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:42 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:43 row:0 column:attribute_id]'
     type: row
-    index: 42
+    index: 43
     row: 0
     column: attribute_id
   constants: []
@@ -1688,84 +1739,17 @@ queries:
   - used_in_product_listing
   html_block: product.info.price
   result_type: fetchRow
-- index: 44
-  input_index: 54
-  parent_indexes: []
-  has_children: false
-  sql_template: !sql |-
-    SELECT `main_table`.*, `additional_table`.*, IF(NOT al.value IS NULL, al.value, main_table.frontend_label) AS `store_label` FROM `abceav_attribute` AS `main_table` INNER JOIN `abccatalog_eav_attribute` AS `additional_table` ON main_table.attribute_id = additional_table.attribute_id LEFT JOIN `abceav_attribute_label` AS `al` ON al.attribute_id = main_table.attribute_id AND al.store_id = %[input:any.current_store_id] WHERE (main_table.entity_type_id = %[input:any.entity_type_id.4]) AND (additional_table.used_in_product_listing = %[input:any.catalog_product_link.link_type_id.relation])
-  bind_template: {}
-  placeholders:
-  - placeholder: '%[input:any.current_store_id]'
-    type: input
-    name: any.current_store_id
-  - placeholder: '%[input:any.entity_type_id.4]'
-    type: input
-    name: any.entity_type_id.4
-  - placeholder: '%[input:any.catalog_product_link.link_type_id.relation]'
-    type: input
-    name: any.catalog_product_link.link_type_id.relation
-  constants: []
-  all_tables:
-  - abccatalog_eav_attribute
-  - abceav_attribute
-  - abceav_attribute_label
-  all_columns:
-  - additional_data
-  - apply_to
-  - attribute_code
-  - attribute_id
-  - attribute_model
-  - backend_model
-  - backend_table
-  - backend_type
-  - default_value
-  - entity_type_id
-  - frontend_class
-  - frontend_input
-  - frontend_input_renderer
-  - frontend_label
-  - frontend_model
-  - is_comparable
-  - is_filterable
-  - is_filterable_in_grid
-  - is_filterable_in_search
-  - is_global
-  - is_html_allowed_on_front
-  - is_pagebuilder_enabled
-  - is_required
-  - is_required_in_admin_store
-  - is_searchable
-  - is_unique
-  - is_used_for_price_rules
-  - is_used_for_promo_rules
-  - is_used_in_grid
-  - is_user_defined
-  - is_visible
-  - is_visible_in_advanced_search
-  - is_visible_in_grid
-  - is_visible_on_front
-  - is_wysiwyg_enabled
-  - note
-  - position
-  - search_weight
-  - source_model
-  - store_label
-  - used_for_sort_by
-  - used_in_product_listing
-  html_block: related
-  result_type: fetchAll
 - index: 45
   input_index: 55
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_link_attribute`.`product_link_attribute_id` AS `id`, `abccatalog_product_link_attribute`.`product_link_attribute_code` AS `code`, `abccatalog_product_link_attribute`.`data_type` AS `type` FROM `abccatalog_product_link_attribute` WHERE (link_type_id = %[input:any.current_customer_id])
+    SELECT `abccatalog_product_link_attribute`.`product_link_attribute_id` AS `id`, `abccatalog_product_link_attribute`.`product_link_attribute_code` AS `code`, `abccatalog_product_link_attribute`.`data_type` AS `type` FROM `abccatalog_product_link_attribute` WHERE (link_type_id = %[input:any.stock_id.1])
   bind_template: {}
   placeholders:
-  - placeholder: '%[input:any.current_customer_id]'
+  - placeholder: '%[input:any.stock_id.1]'
     type: input
-    name: any.current_customer_id
+    name: any.stock_id.1
   constants: []
   all_tables:
   - abccatalog_product_link_attribute
@@ -3237,20 +3221,20 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 12
-  processing_time: 32.306
+  processing_time: 83.496
   value_index_filter_enabled: 0
   value_index_filter_previous_query_checks: 0
-  value_index_shadow_actual_query_matches: 1302
-  value_index_shadow_candidate_checks_per_mille: 91
-  value_index_shadow_candidate_query_checks: 2389
-  value_index_shadow_distinct_value_keys: 3708
+  value_index_shadow_actual_query_matches: 1257
+  value_index_shadow_candidate_checks_per_mille: 89
+  value_index_shadow_candidate_query_checks: 2329
+  value_index_shadow_distinct_value_keys: 3706
   value_index_shadow_indexed_queries: 202
-  value_index_shadow_items_checked: 161
-  value_index_shadow_items_supported: 161
+  value_index_shadow_items_checked: 160
+  value_index_shadow_items_supported: 160
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
-  value_index_shadow_previous_query_checks: 26080
-  value_index_shadow_prunable_checks_per_mille: 908
-  value_index_shadow_prunable_query_checks: 23691
+  value_index_shadow_previous_query_checks: 25912
+  value_index_shadow_prunable_checks_per_mille: 910
+  value_index_shadow_prunable_query_checks: 23583
   value_index_shadow_unsupported_queries: 1
   value_position_match_index_enabled: 1
