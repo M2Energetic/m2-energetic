@@ -129,8 +129,9 @@ class AutoPathsProvider
             array_unique(
                 array_merge(
                     $homepageProductIds,
-                    $collectedProductIds,
-                    $collectedProductLinkProductIds
+                    $collectedProductIds
+                    // TODO: remove
+                    // $collectedProductLinkProductIds
                 )
             ),
         ];
@@ -153,7 +154,7 @@ class AutoPathsProvider
         array $collectedProductLinkProductIds,
         ?int $seed = null
     ) {
-        $candidates = $this->getAutoProductsProvider()->provide(
+        $rows = $this->getAutoProductsProvider()->provide(
             $storeId,
             $productType,
             1,
@@ -176,10 +177,10 @@ class AutoPathsProvider
             )
         );
 
-        if (!$candidates) {
+        if (!$rows) {
             return null;
         }
 
-        return $candidates[0];
+        return $rows[0];
     }
 }

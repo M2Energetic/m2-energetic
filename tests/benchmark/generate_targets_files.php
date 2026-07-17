@@ -13,8 +13,9 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\AutoProductsProvider;
+use PCODE\M2Energetic\Provider\CustomerCookieProvider;
+use PCODE\M2Energetic\Provider\ProductLinkProductIdsProvider;
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This script must be run from CLI.\n");
@@ -109,12 +110,14 @@ function main(array $argv): int
 
     /** @var AutoProductsProvider $autoProductsProvider */
     $autoProductsProvider = $objectManager->get(AutoProductsProvider::class);
+    $productLinkProductIdsProvider = $objectManager->get(ProductLinkProductIdsProvider::class);
     /** @var CustomerCookieProvider $customerCookieProvider */
     $customerCookieProvider = $objectManager->get(CustomerCookieProvider::class);
 
     $targets = generateTargets(
         $storeManager,
         $autoProductsProvider,
+        $productLinkProductIdsProvider,
         $customerCookieProvider,
         $samplesInfo,
         $maxUrls,
@@ -314,6 +317,7 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
 function generateTargets(
     StoreManagerInterface $storeManager,
     AutoProductsProvider $autoProductsProvider,
+    ProductLinkProductIdsProvider $productLinkProductIdsProvider,
     CustomerCookieProvider $customerCookieProvider,
     array $samplesInfo,
     int $maxUrlsPerProductType,
@@ -339,6 +343,7 @@ function generateTargets(
 
         $requestPaths = fetchProductRequestPaths(
             $autoProductsProvider,
+            $productLinkProductIdsProvider,
             $storeId,
             $samplesInfo['product_types'],
             $samplesInfo['product_ids'],
@@ -402,33 +407,60 @@ function generateTargets(
  */
 function fetchProductRequestPaths(
     AutoProductsProvider $autoProductsProvider,
+    ProductLinkProductIdsProvider $productLinkProductIdsProvider,
     int $storeId,
     array $productTypes,
-    array $productIds,
+    array $excludeProductIds,
     int $limit,
     ?int $seed
 ): array {
     $requestPaths = [];
 
     foreach ($productTypes as $productType) {
-        $rows = $autoProductsProvider->provide(
-            $storeId,
-            $productType,
-            $limit,
-            $seed,
-            $productIds,
-            $productIds
-        );
-        if (!$rows) {
-            continue;
-        }
+        for ($i = 0; $i < $limit; $i++) {
+            $rows = $autoProductsProvider->provide(
+                $storeId,
+                $productType,
+                1,
+                $seed,
+                $excludeProductIds
+            );
+            if (!$rows) {
+                // try without any exclusions
+                $rows = $autoProductsProvider->provide(
+                    $storeId,
+                    $productType,
+                    1,
+                    $seed
+                );
+                if (!$rows) {
+                    echo sprintf(
+                        "AutoProductsProvider returned emtpy result for product type '%s' in store ID %d\n",
+                        $productType,
+                        $storeId
+                    );
+                    continue;
+                }
+            }
 
-        foreach ($rows as $row) {
-            $requestPath = isset($row['request_path']) ? (string) $row['request_path'] : '';
+            $requestPath = $rows[0]['request_path'];
             if (trim($requestPath) === '') {
                 continue;
             }
             $requestPaths[] = $requestPath;
+
+            $productId = $rows[0]['entity_id'];
+            $productLinkProductIds = $productLinkProductIdsProvider->provide($productId);
+
+            $excludeProductIds = array_values(
+                array_unique(
+                    array_merge(
+                        $excludeProductIds,
+                        [$productId],
+                        $productLinkProductIds
+                    )
+                )
+            );
         }
     }
 
