@@ -724,18 +724,12 @@ class ConfigProvider
     private function ensureRedis()
     {
         $cacheBackend = $this->getFromDeploymentData(self::CACHE_BACKEND);
-
-        if ($this->isMagento249Plus()) {
-            $allowedCacheBackends = [
-                'redis', // new in Magento 2.4.9+
-            ];
-        } else {
-            $allowedCacheBackends = [
-                'Cm_Cache_Backend_Redis',
-                'Magento\Framework\Cache\Backend\Redis',
-                'Magento\\Framework\\Cache\\Backend\\Redis',
-            ];
-        }
+        $allowedCacheBackends = [
+            'redis', // new in Magento 2.4.9+
+            'Cm_Cache_Backend_Redis',
+            'Magento\Framework\Cache\Backend\Redis',
+            'Magento\\Framework\\Cache\\Backend\\Redis',
+        ];
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(
@@ -744,20 +738,8 @@ class ConfigProvider
                 $allowedCacheBackends,
                 true
             ),
-            'Non-redis cache backend is not supported'
+            "Non-redis cache backend ($cacheBackend) is not supported"
         );
         // phpcs:enable Magento2.Security.InsecureFunction.Found
-    }
-
-    /**
-     * @return bool
-     */
-    private function isMagento249Plus()
-    {
-        // TODO: this may break in the future, when Stomp will eventually be removed
-        // or backported into any earlier Magento framework version
-
-        // TODO: time it
-        return interface_exists('\Magento\Framework\Stomp\StompClientInterface', true);
     }
 }

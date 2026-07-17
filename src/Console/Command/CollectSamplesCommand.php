@@ -42,6 +42,7 @@ class CollectSamplesCommand extends Command
     private const OPTION_CUSTOMER_ID = 'customer-id';
     private const OPTION_HYVA_CUSTOMER_ID = 'hyva-customer-id';
     private const OPTION_EXCLUDE_COLD_VARIATION = 'exclude-cold-variation';
+    private const OPTION_EXCLUDE_HOT_VARIATION = 'exclude-hot-variation';
     private const OPTION_EXCLUDE_GUEST_VARIATION = 'exclude-guest-variation';
     private const OPTION_EXCLUDE_CUSTOMER_VARIATION = 'exclude-customer-variation';
     private const OPTION_AUTO = 'auto';
@@ -157,6 +158,12 @@ class CollectSamplesCommand extends Command
             'Exclude cold variation'
         );
         $this->addOption(
+            self::OPTION_EXCLUDE_HOT_VARIATION,
+            null,
+            InputOption::VALUE_NONE,
+            'Exclude hot variation'
+        );
+        $this->addOption(
             self::OPTION_EXCLUDE_GUEST_VARIATION,
             null,
             InputOption::VALUE_NONE,
@@ -214,6 +221,7 @@ class CollectSamplesCommand extends Command
             $hyvaCustomerId = (int) $hyvaCustomerId;
         }
         $excludeColdVariation = $input->getOption(self::OPTION_EXCLUDE_COLD_VARIATION);
+        $excludeHotVariation = $input->getOption(self::OPTION_EXCLUDE_HOT_VARIATION);
         $excludeGuestVariation = $input->getOption(self::OPTION_EXCLUDE_GUEST_VARIATION);
         $excludeCustomerVariation = $input->getOption(self::OPTION_EXCLUDE_CUSTOMER_VARIATION);
         $auto = (bool) $input->getOption(self::OPTION_AUTO);
@@ -239,6 +247,13 @@ class CollectSamplesCommand extends Command
             && !$basePaths
         ) {
             $output->writeln('<error>At least one --path is required when --auto is not used</error>');
+            return 1;
+        }
+
+        if ($excludeColdVariation
+            && $excludeHotVariation
+        ) {
+            $output->writeln('<error>Cold and hot variations cannot be excluded at the same time</error>');
             return 1;
         }
 
@@ -495,6 +510,7 @@ class CollectSamplesCommand extends Command
                 $paths,
                 $customerId,
                 $excludeColdVariation,
+                $excludeHotVariation,
                 $excludeGuestVariation,
                 $excludeCustomerVariation
             );
@@ -508,6 +524,7 @@ class CollectSamplesCommand extends Command
                 $hyvaPaths,
                 $hyvaCustomerId,
                 $excludeColdVariation,
+                $excludeHotVariation,
                 $excludeGuestVariation,
                 $excludeCustomerVariation
             );
@@ -525,6 +542,7 @@ class CollectSamplesCommand extends Command
             $customerId,
             $hyvaCustomerId,
             $excludeColdVariation,
+            $excludeHotVariation,
             $excludeGuestVariation,
             $excludeCustomerVariation,
             $storeId,
@@ -547,6 +565,7 @@ class CollectSamplesCommand extends Command
      * @param int|null $customerId
      * @param int|null $hyvaCustomerId
      * @param bool $excludeColdVariation
+     * @param bool $excludeHotVariation
      * @param bool $excludeGuestVariation
      * @param bool $excludeCustomerVariation
      * @param int $storeId
@@ -563,6 +582,7 @@ class CollectSamplesCommand extends Command
         $customerId,
         $hyvaCustomerId,
         $excludeColdVariation,
+        $excludeHotVariation,
         $excludeGuestVariation,
         $excludeCustomerVariation,
         $storeId,
@@ -580,6 +600,7 @@ class CollectSamplesCommand extends Command
                 $collectedProductTypes,
                 $collectedProductIds,
                 $excludeColdVariation,
+                $excludeHotVariation,
                 $excludeGuestVariation,
                 $hasCustomerVariation,
                 $hyvaHasCustomerVariation
@@ -602,6 +623,7 @@ class CollectSamplesCommand extends Command
                 $hyvaCollectedProductTypes,
                 $hyvaCollectedProductIds,
                 $excludeColdVariation,
+                $excludeHotVariation,
                 $excludeGuestVariation,
                 $hasCustomerVariation,
                 $hyvaHasCustomerVariation
@@ -624,6 +646,7 @@ class CollectSamplesCommand extends Command
      * @param string[] $collectedProductTypes
      * @param int[] $collectedProductIds
      * @param bool $excludeColdVariation
+     * @param bool $excludeHotVariation
      * @param bool $excludeGuestVariation
      * @param bool $hasCustomerVariation
      * @param bool $hyvaHasCustomerVariation
@@ -638,6 +661,7 @@ class CollectSamplesCommand extends Command
         $collectedProductTypes,
         $collectedProductIds,
         $excludeColdVariation,
+        $excludeHotVariation,
         $excludeGuestVariation,
         $hasCustomerVariation,
         $hyvaHasCustomerVariation
@@ -652,9 +676,7 @@ class CollectSamplesCommand extends Command
             'hyva_customer_id' => $hyvaHasCustomerVariation ? (int) $hyvaCustomerId : null,
             'guest' => !$excludeGuestVariation,
             'cold_requests' => !$excludeColdVariation,
-            // both branches of the iteration include $isColdRequest=false,
-            // so hot requests are always collected
-            'hot_requests' => true,
+            'hot_requests' => !$excludeHotVariation,
         ];
 
         return $info;
@@ -780,6 +802,7 @@ class CollectSamplesCommand extends Command
      * @param array $paths
      * @param int|null $customerId
      * @param bool $excludeColdVariation
+     * @param bool $excludeHotVariation
      * @param bool $excludeGuestVariation
      * @param bool $excludeCustomerVariation
      *
@@ -792,6 +815,7 @@ class CollectSamplesCommand extends Command
         $paths,
         $customerId,
         $excludeColdVariation,
+        $excludeHotVariation,
         $excludeGuestVariation,
         $excludeCustomerVariation
     ) {
@@ -805,10 +829,23 @@ class CollectSamplesCommand extends Command
         }
 
         $result = 0;
+        $isColdRequestVariations = [true, false];
+        if ($excludeColdVariation) {
+            $isColdRequestVariations = array_diff(
+                $isColdRequestVariations,
+                [true]
+            );
+        }
+        if ($excludeHotVariation) {
+            $isColdRequestVariations = array_diff(
+                $isColdRequestVariations,
+                [false]
+            );
+        }
         foreach ($paths as $requestPath) {
             $separator = false === strpos($requestPath, '?') ? '?' : '&';
             foreach (array_unique($requestCustomerIds) as $requestCustomerId) {
-                foreach ($excludeColdVariation ? [false] : [true, false] as $isColdRequest) {
+                foreach ($isColdRequestVariations as $isColdRequest) {
                     $sessionId = $this->energeticSessionIdProvider->provide();
                     $requestPathSuffix = UrlRequesterMetadataInterface::COLLECT_CACHE_BYPASS_PARAM
                         . '='
