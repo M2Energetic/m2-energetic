@@ -48,6 +48,7 @@ through `UrlRequesterTrait`).
    - add `use PCODE\M2Energetic\Provider\FooProvider;` at the top of the file,
    - add a private property with PHPDoc `@var FooProvider`,
    - add a private getter method following the style of the existing ones, e.g.:
+
      ```php
      /**
       * @return FooProvider
@@ -58,6 +59,7 @@ through `UrlRequesterTrait`).
              ?? $this->fooProvider = ObjectManager::getInstance()->get(FooProvider::class);
      }
      ```
+
    - **preserve alphabetical order** in the `use ...;` block, in the property block
      and in the getter block - match the existing ordering of the file.
 
