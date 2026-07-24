@@ -11,12 +11,12 @@ interface CollectMetadataInterface
         self::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
     ];
     public const SUPPORTED_PRODUCT_TYPES = [
+        'bundle',
         'configurable',
         'grouped',
         'downloadable',
-        'bundle',
-        'simple',
         'virtual',
+        'simple',
     ];
 
     // these must be in all lower case
