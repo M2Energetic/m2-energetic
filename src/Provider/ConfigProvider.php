@@ -151,6 +151,7 @@ class ConfigProvider
                     ConfigMetadataInterface::IS_LOG_PER_SESSION => $this->isLogPerSession(),
                     ConfigMetadataInterface::BACKEND_FRONT_NAME => $this->getBackendFrontName(),
                     ConfigMetadataInterface::CRYPT_KEY => $this->getCryptKey(),
+                    ConfigMetadataInterface::DEBUG_WAIT_AFTER_TRIGGER => $this->getDebugWaitAfterTrigger(),
                 ];
 
                 if ($isCollect) {
@@ -514,6 +515,17 @@ class ConfigProvider
     private function getCryptKey()
     {
         return $this->getFromDeploymentData('crypt/key');
+    }
+
+    /**
+     * @return bool
+     */
+    private function getDebugWaitAfterTrigger()
+    {
+        return (bool) $this->getFromDeploymentData(
+            'energetic/debug/wait_after_trigger',
+            false
+        );
     }
 
     /**

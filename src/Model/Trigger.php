@@ -206,6 +206,10 @@ class Trigger
                 );
             }
 
+            if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::DEBUG_WAIT_AFTER_TRIGGER)) {
+                sleep(3);
+            }
+
         } finally {
             if ($isLogStats) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);

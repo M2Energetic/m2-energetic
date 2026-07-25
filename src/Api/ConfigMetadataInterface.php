@@ -41,4 +41,5 @@ interface ConfigMetadataInterface
     public const MAGE_MODE = 'mage_mode';
     public const CACHE_TYPES = 'cache_types';
     public const CRYPT_KEY = 'crypt_key';
+    public const DEBUG_WAIT_AFTER_TRIGGER = 'debug_wait_after_trigger';
 }
