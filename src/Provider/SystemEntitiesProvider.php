@@ -19,11 +19,19 @@ class SystemEntitiesProvider
     private const ENTITY_TYPE_ID_PRODUCT = 4;
     public const PRODUCT_ATTRIBUTE_CODE_MANUFACTURER = 'manufacturer';
     private const PRODUCT_ATTRIBUTE_CODE_PRICE = 'price';
+    private const PRODUCT_ATTRIBUTE_CODE_SPECIAL_PRICE = 'special_price';
+    private const PRODUCT_ATTRIBUTE_CODE_SPECIAL_FROM_DATE = 'special_from_date';
+    private const PRODUCT_ATTRIBUTE_CODE_SPECIAL_TO_DATE = 'special_to_date';
     private const PRODUCT_ATTRIBUTE_CODES = [
+        'sku',
         'status',
         'visibility',
         self::PRODUCT_ATTRIBUTE_CODE_MANUFACTURER,
         'media_gallery',
+        self::PRODUCT_ATTRIBUTE_CODE_PRICE,
+        self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_PRICE,
+        self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_FROM_DATE,
+        self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_TO_DATE,
     ];
     private const CATEGORY_ATTRIBUTE_CODES = [
         'is_active',
@@ -111,6 +119,8 @@ class SystemEntitiesProvider
 
                 $productData = [];
                 $categoryData = [];
+                $priceAndSpecialPriceAttributesIds = [];
+                $specialFromDateAndSpecialToDateAttributesIds = [];
                 foreach ($data as $row) {
                     $entityTypeId = (int) $row['entity_type_id'];
                     $attributeCode = $row['attribute_code'];
@@ -120,6 +130,24 @@ class SystemEntitiesProvider
                         $categoryData[$attributeCode] = $attributeId;
                     } elseif ($entityTypeId === self::ENTITY_TYPE_ID_PRODUCT) {
                         $productData[$attributeCode] = $attributeId;
+                        if (in_array(
+                            $attributeCode,
+                            [
+                                self::PRODUCT_ATTRIBUTE_CODE_PRICE,
+                                self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_PRICE,
+                            ]
+                        )) {
+                            $priceAndSpecialPriceAttributesIds[] = $attributeId;
+                        }
+                        if (in_array(
+                            $attributeCode,
+                            [
+                                self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_FROM_DATE,
+                                self::PRODUCT_ATTRIBUTE_CODE_SPECIAL_TO_DATE,
+                            ]
+                        )) {
+                            $specialFromDateAndSpecialToDateAttributesIds[] = $attributeId;
+                        }
                     }
                 }
 
@@ -137,6 +165,10 @@ class SystemEntitiesProvider
                             self::BACKEND_TYPE_DECIMAL,
                             self::PRODUCT_ATTRIBUTE_CODE_PRICE
                         ),
+                        'price_and_special_price_attributes_ids'
+                        => $priceAndSpecialPriceAttributesIds,
+                        'special_from_date_and_special_to_date_attributes_ids'
+                        => $specialFromDateAndSpecialToDateAttributesIds,
                     ],
                     'root_category_id' => $this->getStoreRootCategoryID($storeId),
                 ];
