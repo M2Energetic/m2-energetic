@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider;
 
+use Magento\Directory\Model\Currency;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Traits\DeferredAssertTrait;
 use PCODE\M2Energetic\Model\Registry;
@@ -44,6 +46,11 @@ class SystemEntitiesProvider
     private $resourceConnection;
 
     /**
+     * @var StoreManagerInterface
+     */
+    private $storeManager;
+
+    /**
      * @var SqlUtil
      */
     private $energeticSqlUtil;
@@ -55,11 +62,13 @@ class SystemEntitiesProvider
 
     public function __construct(
         ResourceConnection $resourceConnection,
+        StoreManagerInterface $storeManager,
         Registry $energeticRegistry,
         ConfigProvider $energeticConfigProvider,
         SqlUtil $energeticSqlUtil
     ) {
         $this->resourceConnection = $resourceConnection;
+        $this->storeManager = $storeManager;
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSqlUtil = $energeticSqlUtil;
@@ -151,6 +160,14 @@ class SystemEntitiesProvider
                     }
                 }
 
+                $store = $this->storeManager->getStore($storeId);
+
+                $baseCurrency = $store->getBaseCurrency();
+                if ($baseCurrency instanceof Currency) {
+                    $baseCurrency = $baseCurrency->getCode();
+                }
+                $availableCurrencyCodes = $store->getAvailableCurrencyCodes(true);
+
                 $this->cache = [
                     'attributes' => [
                         'product' => $productData,
@@ -171,6 +188,8 @@ class SystemEntitiesProvider
                         => $specialFromDateAndSpecialToDateAttributesIds,
                     ],
                     'root_category_id' => $this->getStoreRootCategoryID($storeId),
+                    'base_currency' => $baseCurrency,
+                    'available_currency_codes' => $availableCurrencyCodes,
                 ];
 
             } finally {
