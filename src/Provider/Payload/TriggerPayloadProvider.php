@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider\Payload;
 
+use Magento\Directory\Model\Currency;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
@@ -28,6 +30,11 @@ class TriggerPayloadProvider
     private $remoteAddress;
 
     /**
+     * @var StoreManagerInterface
+     */
+    private $storeManager;
+
+    /**
      * @var ConfigProvider
      */
     private $energeticConfigProvider;
@@ -45,12 +52,14 @@ class TriggerPayloadProvider
     public function __construct(
         RequestInterface $request,
         RemoteAddress $remoteAddress,
+        StoreManagerInterface $storeManager,
         ConfigProvider $energeticConfigProvider,
         SessionIdProvider $energeticSessionIdProvider,
         BasePayloadProvider $basePayloadProvider
     ) {
         $this->request = $request;
         $this->remoteAddress = $remoteAddress;
+        $this->storeManager = $storeManager;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSessionIdProvider = $energeticSessionIdProvider;
         $this->basePayloadProvider = $basePayloadProvider;
@@ -109,10 +118,12 @@ class TriggerPayloadProvider
             $generateSessionIdCallback
         );
 
+        $storeId = (int) $store->getId();
+
         return array_merge(
             $this->basePayloadProvider->provide(
                 $mysqlConnectionConfig,
-                (int) $store->getId()
+                $storeId
             ),
             [
                 // config
@@ -151,7 +162,8 @@ class TriggerPayloadProvider
                 // overrides
                 'any.date.current' => date('Y-m-d'), // required
                 'any.ip.client' => $this->remoteAddress->getRemoteAddress(), // required
-            ]
+            ],
+            $this->getCurrencyOverrides($storeId)
         );
     }
 
@@ -169,5 +181,26 @@ class TriggerPayloadProvider
         }
 
         return $sessionId;
+    }
+
+    /**
+     * @param int $storeId
+     *
+     * @return array
+     */
+    private function getCurrencyOverrides($storeId)
+    {
+        $store = $this->storeManager->getStore($storeId);
+
+        $baseCurrency = $store->getBaseCurrency();
+        if ($baseCurrency instanceof Currency) {
+            $baseCurrency = $baseCurrency->getCode();
+        }
+        $availableCurrencyCodes = $store->getAvailableCurrencyCodes(true);
+
+        return [
+            'any.currency.base_currency' => $baseCurrency,
+            'any.currency.available_currency_codes' => $availableCurrencyCodes,
+        ];
     }
 }

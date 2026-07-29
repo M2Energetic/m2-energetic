@@ -160,15 +160,7 @@ class SystemEntitiesProvider
                     }
                 }
 
-                $store = $this->storeManager->getStore($storeId);
-
-                $baseCurrency = $store->getBaseCurrency();
-                if ($baseCurrency instanceof Currency) {
-                    $baseCurrency = $baseCurrency->getCode();
-                }
-                $availableCurrencyCodes = $store->getAvailableCurrencyCodes(true);
-
-                $this->cache = [
+                $cacheData = [
                     'attributes' => [
                         'product' => $productData,
                         'category' => $categoryData,
@@ -188,9 +180,12 @@ class SystemEntitiesProvider
                         => $specialFromDateAndSpecialToDateAttributesIds,
                     ],
                     'root_category_id' => $this->getStoreRootCategoryID($storeId),
-                    'base_currency' => $baseCurrency,
-                    'available_currency_codes' => $availableCurrencyCodes,
                 ];
+
+                $this->cache = array_merge(
+                    $cacheData,
+                    $this->getCurrencyData($storeId)
+                );
 
             } finally {
                 $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, false);
@@ -288,5 +283,26 @@ class SystemEntitiesProvider
                 ':store_id' => (int) $storeId,
             ]
         );
+    }
+
+    /**
+     * @param int $storeId
+     *
+     * @return array
+     */
+    private function getCurrencyData($storeId)
+    {
+        $store = $this->storeManager->getStore($storeId);
+
+        $baseCurrency = $store->getBaseCurrency();
+        if ($baseCurrency instanceof Currency) {
+            $baseCurrency = $baseCurrency->getCode();
+        }
+        $availableCurrencyCodes = $store->getAvailableCurrencyCodes(true);
+
+        return [
+            'base_currency' => $baseCurrency,
+            'available_currency_codes' => $availableCurrencyCodes,
+        ];
     }
 }
