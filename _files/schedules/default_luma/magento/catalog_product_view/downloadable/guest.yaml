@@ -120,7 +120,15 @@ inputs:
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-07-17'
+  value: '2026-07-29'
+- name: any.currency.available_currency_codes
+  value:
+  - USD
+  - EUR
+- name: any.currency.base_currency
+  value: USD
+- name: any.catalog_product_link.link_type_id.relation
+  value: 1
 - name: any.ip.client
   value: 172.133.0.19
 - name: any.is_active.1
@@ -735,12 +743,12 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `url_rewrite`.*, `relation`.* FROM `abcurl_rewrite` AS `url_rewrite` LEFT JOIN `abccatalog_url_rewrite_product_category` AS `relation` ON url_rewrite.url_rewrite_id = relation.url_rewrite_id WHERE (url_rewrite.entity_id IN ('%[input:any.entity_id.current_product]')) AND (url_rewrite.entity_type IN ('%[input:any.entity_code.product]')) AND (url_rewrite.store_id IN (%[input:any.current_store_id])) AND (url_rewrite.redirect_type IN (%[input:any.store_id.0])) AND (relation.category_id IS NULL)
+    SELECT `url_rewrite`.*, `relation`.* FROM `abcurl_rewrite` AS `url_rewrite` LEFT JOIN `abccatalog_url_rewrite_product_category` AS `relation` ON url_rewrite.url_rewrite_id = relation.url_rewrite_id WHERE (url_rewrite.entity_id IN ('%[input:any.entity_id.current_product]')) AND (url_rewrite.entity_type IN ('%[input:any.entity_code.product]')) AND (url_rewrite.store_id IN (%[input:any.current_store_id])) AND (url_rewrite.redirect_type IN (%[input:any.value.0])) AND (relation.category_id IS NULL)
   bind_template: {}
   placeholders:
-  - placeholder: '%[input:any.store_id.0]'
+  - placeholder: '%[input:any.value.0]'
     type: input
-    name: any.store_id.0
+    name: any.value.0
   - placeholder: '%[input:any.current_store_id]'
     type: input
     name: any.current_store_id
@@ -798,21 +806,21 @@ queries:
 - index: 21
   input_index: 24
   parent_indexes: []
-  has_children: true
+  has_children: false
   sql_template: !sql |-
-    SELECT `abcdirectory_currency_rate`.`currency_to`, `abcdirectory_currency_rate`.`rate` FROM `abcdirectory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN ('USD', 'EUR'))
+    SELECT `abcdirectory_currency_rate`.`currency_to`, `abcdirectory_currency_rate`.`rate` FROM `abcdirectory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN (%[input_multiple:any.currency.available_currency_codes]))
   bind_template:
     currency_from:
-      type: constant
-      value: USD
-  placeholders: []
-  constants:
-  - is_limit: false
-    value:
-    - USD
-    - EUR
-  - is_limit: false
-    value: USD
+      type: input
+      value: '%[input:any.currency.base_currency]'
+  placeholders:
+  - placeholder: '%[input_multiple:any.currency.available_currency_codes]'
+    type: input
+    name: any.currency.available_currency_codes
+  - placeholder: '%[input:any.currency.base_currency]'
+    type: input
+    name: any.currency.base_currency
+  constants: []
   all_tables:
   - abcdirectory_currency_rate
   all_columns:
@@ -825,12 +833,12 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `abccaptcha_log`.`count` FROM `abccaptcha_log` WHERE (type = %[input:any.stock_id.1]) AND (value = '%[input:any.ip.client]')
+    SELECT `abccaptcha_log`.`count` FROM `abccaptcha_log` WHERE (type = %[input:any.catalog_product_link.link_type_id.relation]) AND (value = '%[input:any.ip.client]')
   bind_template: {}
   placeholders:
-  - placeholder: '%[input:any.stock_id.1]'
+  - placeholder: '%[input:any.catalog_product_link.link_type_id.relation]'
     type: input
-    name: any.stock_id.1
+    name: any.catalog_product_link.link_type_id.relation
   - placeholder: '%[input:any.ip.client]'
     type: input
     name: any.ip.client
@@ -846,12 +854,12 @@ queries:
   parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `abccaptcha_log`.`count` FROM `abccaptcha_log` WHERE (type = %[input:any.stock_id.1]) AND (value = '%[input:any.ip.client]')
+    SELECT `abccaptcha_log`.`count` FROM `abccaptcha_log` WHERE (type = %[input:any.catalog_product_link.link_type_id.relation]) AND (value = '%[input:any.ip.client]')
   bind_template: {}
   placeholders:
-  - placeholder: '%[input:any.stock_id.1]'
+  - placeholder: '%[input:any.catalog_product_link.link_type_id.relation]'
     type: input
-    name: any.stock_id.1
+    name: any.catalog_product_link.link_type_id.relation
   - placeholder: '%[input:any.ip.client]'
     type: input
     name: any.ip.client
@@ -864,25 +872,21 @@ queries:
   result_type: fetchOne
 - index: 24
   input_index: 28
-  parent_indexes:
-  - 21
+  parent_indexes: []
   has_children: false
   sql_template: !sql |-
-    SELECT `abcdirectory_currency_rate`.`currency_to`, `abcdirectory_currency_rate`.`rate` FROM `abcdirectory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN ('%[item_index:0 index:21 column:currency_to]'))
+    SELECT `abcdirectory_currency_rate`.`currency_to`, `abcdirectory_currency_rate`.`rate` FROM `abcdirectory_currency_rate` WHERE (currency_from = :currency_from) AND (currency_to IN (%[input_multiple:any.currency.available_currency_codes]))
   bind_template:
     currency_from:
-      type: row
-      value: '%[item_index:1 index:21 row:1 column:currency_to]'
+      type: input
+      value: '%[input:any.currency.base_currency]'
   placeholders:
-  - placeholder: '%[item_index:0 index:21 column:currency_to]'
-    type: rows
-    index: 21
-    column: currency_to
-  - placeholder: '%[item_index:1 index:21 row:1 column:currency_to]'
-    type: row
-    index: 21
-    row: 1
-    column: currency_to
+  - placeholder: '%[input_multiple:any.currency.available_currency_codes]'
+    type: input
+    name: any.currency.available_currency_codes
+  - placeholder: '%[input:any.currency.base_currency]'
+    type: input
+    name: any.currency.base_currency
   constants: []
   all_tables:
   - abcdirectory_currency_rate
@@ -1537,20 +1541,20 @@ queries_attributes:
   has_categories_breadcrumb_html_block: false
   categories_breadcrumb_html_block_sql_template_id: null
 parameters:
-  ENABLE_VALUE_INDEX_MATCH_FILTER: false
+  ENABLE_VALUE_INDEX_MATCH_FILTER: true
   ENABLE_VALUE_POSITION_MATCH_INDEX: true
   PRUNE_ROW_TYPE_PLACEHOLDERS: true
   ALLOW_FOUND_MULTIPLE_DRIVERS: true
-  COLUMN_NAME_SIMILARITY_THRESHOLD: 0.0
-  TABLE_NAME_SIMILARITY_THRESHOLD: 0.0
-  SINGLE_VALUE_MAX_MATCH_SCORE_TRESHOLD: 20
+  COLUMN_NAME_SIMILARITY_THRESHOLD: 0.15521773483183918
+  TABLE_NAME_SIMILARITY_THRESHOLD: 0.058069596251433646
+  SINGLE_VALUE_MAX_MATCH_SCORE_TRESHOLD: 0
   MULTIPLE_VALUES_MAX_MATCH_SCORE_TRESHOLD: 2
   MAX_MATCH_TABLE_NAME_SCORE_TRESHOLD: 2
-  SEGMENT_MATCH_SCORE_TRESHOLD: 40
-  BOOST_MATCHES_POWER: 2
+  SEGMENT_MATCH_SCORE_TRESHOLD: 0
+  BOOST_MATCHES_POWER: 0
   DRIVER_ALMOST_MONOTONICAL_ROW_INDEXES_MAX_RATIO: 0.3
   ANY_TABLE_BOOST: 10
-  ROWS_REFERENCED_BY_CHILDREN_RATIO: 0.9
+  ROWS_REFERENCED_BY_CHILDREN_RATIO: 0.0001
   MATCH_IN_GROUP_BEHAVIOR_BOOST:
     row_index_monotonic_from_zero: 40
     row_index_monotonic: 30
@@ -1558,21 +1562,28 @@ parameters:
     row_index_is_zero: 10
     undefined: 0
 stats:
-  non_limit_constants: 4
-  processing_time: 61.934
-  value_index_filter_enabled: 0
-  value_index_filter_previous_query_checks: 0
-  value_index_shadow_actual_query_matches: 722
-  value_index_shadow_candidate_checks_per_mille: 75
-  value_index_shadow_candidate_query_checks: 1059
-  value_index_shadow_distinct_value_keys: 143
-  value_index_shadow_indexed_queries: 170
+  non_limit_constants: 2
+  processing_time: 104.106
+  value_index_filter_candidate_checks_per_mille: 676
+  value_index_filter_candidate_query_checks: 11899
+  value_index_filter_enabled: 1
+  value_index_filter_fallback_queries: 7
+  value_index_filter_filtered_queries: 39
+  value_index_filter_no_filterable_item_queries: 142
+  value_index_filter_previous_query_checks: 17578
+  value_index_filter_pruned_checks_per_mille: 323
+  value_index_filter_pruned_query_checks: 5679
+  value_index_shadow_actual_query_matches: 710
+  value_index_shadow_candidate_checks_per_mille: 67
+  value_index_shadow_candidate_query_checks: 1063
+  value_index_shadow_distinct_value_keys: 144
+  value_index_shadow_indexed_queries: 188
   value_index_shadow_items_checked: 97
   value_index_shadow_items_supported: 97
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
-  value_index_shadow_previous_query_checks: 14041
-  value_index_shadow_prunable_checks_per_mille: 924
-  value_index_shadow_prunable_query_checks: 12982
+  value_index_shadow_previous_query_checks: 15787
+  value_index_shadow_prunable_checks_per_mille: 932
+  value_index_shadow_prunable_query_checks: 14724
   value_index_shadow_unsupported_queries: 2
   value_position_match_index_enabled: 1
