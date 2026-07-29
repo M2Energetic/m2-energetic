@@ -141,9 +141,9 @@ class SqlCacheIdProvider
             }
 
             // replace all newlines, spaces, single quotes, double quotes and slashes with empty string
-            $cacheId = str_replace(
-                [" ", "\t", "\n", "\r", "\f", "\0", "\x0B", "'", '"', "\\"],
-                "",
+            $cacheId = preg_replace(
+                '~(?:[\x00\x09-\x0D\x20\x22\x27\x{0085}\p{Z}]|\\\\)+~u',
+                '',
                 $cacheId
             );
 
