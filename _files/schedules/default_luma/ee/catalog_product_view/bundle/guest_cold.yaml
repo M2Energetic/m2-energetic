@@ -204,7 +204,7 @@ inputs:
 - name: any.customer_group_id.0
   value: 0
 - name: any.date.current
-  value: '2026-07-29'
+  value: '2026-07-30'
 - name: any.attribute_id.product_special_price
   value: 78
 - name: any.attributes_ids.special_from_date_and_special_to_date_attributes_ids
@@ -225,6 +225,10 @@ inputs:
   value: 3
 - name: eav_attribute.entity_type_code.catalog_product
   value: catalog_product
+- name: store.visibilities.2_and_4
+  value:
+  - '2'
+  - '4'
 queries:
 - index: 0
   input_index: 0
@@ -2828,6 +2832,30 @@ queries:
   html_block: null
   result_type: fetchOne
 - index: 96
+  input_index: 96
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
+    SELECT `abccatalog_category_product_index_store%[input:any.current_store_id]`.`product_id` FROM `abccatalog_category_product_index_store%[input:any.current_store_id]` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.store_id.0])
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.entity_id.current_product]'
+    type: input
+    name: any.entity_id.current_product
+  - placeholder: '%[input:any.store_id.0]'
+    type: input
+    name: any.store_id.0
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  constants: []
+  all_tables:
+  - abccatalog_category_product_index_store3
+  all_columns:
+  - product_id
+  html_block: null
+  result_type: fetchOne
+- index: 97
   input_index: 97
   parent_indexes: []
   has_children: true
@@ -2873,7 +2901,7 @@ queries:
   - updated_in
   html_block: null
   result_type: fetchAll
-- index: 97
+- index: 98
   input_index: 98
   parent_indexes: []
   has_children: false
@@ -2912,13 +2940,13 @@ queries:
   - source_model
   html_block: null
   result_type: fetchRow
-- index: 98
+- index: 99
   input_index: 99
   parent_indexes:
-  - 96
+  - 97
   has_children: true
   sql_template: !sql |-
-    SELECT `e`.*, IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) AS `status` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccatalog_product_entity_int` AS `at_status_default` ON (`at_status_default`.`row_id` = `e`.`row_id`) AND (`at_status_default`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND `at_status_default`.`store_id` = %[input:any.store_id.0] LEFT JOIN `abccatalog_product_entity_int` AS `at_status` ON (`at_status`.`row_id` = `e`.`row_id`) AND (`at_status`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND (`at_status`.`store_id` = '%[input:any.current_store_id]') INNER JOIN `abccatalog_product_website` AS `product_website` ON product_website.product_id = e.entity_id AND product_website.website_id = %[input:any.current_website_id] WHERE ((`e`.`entity_id` IN ('%[item_index:8 index:96 column:product_id]'))) AND (e.created_in <= %[input:any.stock_id.1]) AND (e.updated_in > %[input:any.stock_id.1])
+    SELECT `e`.*, IF(at_status.value_id > %[input:any.value.0], at_status.value, at_status_default.value) AS `status` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccatalog_product_entity_int` AS `at_status_default` ON (`at_status_default`.`row_id` = `e`.`row_id`) AND (`at_status_default`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND `at_status_default`.`store_id` = %[input:any.store_id.0] LEFT JOIN `abccatalog_product_entity_int` AS `at_status` ON (`at_status`.`row_id` = `e`.`row_id`) AND (`at_status`.`attribute_id` = '%[input:any.attribute_id.product_status]') AND (`at_status`.`store_id` = '%[input:any.current_store_id]') INNER JOIN `abccatalog_product_website` AS `product_website` ON product_website.product_id = e.entity_id AND product_website.website_id = %[input:any.current_website_id] WHERE ((`e`.`entity_id` IN ('%[item_index:8 index:97 column:product_id]'))) AND (e.created_in <= %[input:any.stock_id.1]) AND (e.updated_in > %[input:any.stock_id.1])
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.value.0]'
@@ -2942,9 +2970,9 @@ queries:
   - placeholder: '%[input:any.stock_id.1]'
     type: input
     name: any.stock_id.1
-  - placeholder: '%[item_index:8 index:96 column:product_id]'
+  - placeholder: '%[item_index:8 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   constants: []
   all_tables:
@@ -2966,18 +2994,18 @@ queries:
   - updated_in
   html_block: null
   result_type: fetchAll
-- index: 99
+- index: 100
   input_index: 100
   parent_indexes:
-  - 96
+  - 97
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:96 column:product_id]))
+    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:97 column:product_id]))
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:96 column:product_id]'
+  - placeholder: '%[item_index:0 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   constants: []
   all_tables:
@@ -2987,7 +3015,7 @@ queries:
   - category_id
   html_block: null
   result_type: fetchAll
-- index: 100
+- index: 101
   input_index: 101
   parent_indexes: []
   has_children: true
@@ -3062,7 +3090,7 @@ queries:
   - source_model
   html_block: null
   result_type: fetchAll
-- index: 101
+- index: 102
   input_index: 102
   parent_indexes: []
   has_children: false
@@ -3108,7 +3136,7 @@ queries:
   - event_id
   html_block: null
   result_type: fetchAssoc
-- index: 102
+- index: 103
   input_index: 103
   parent_indexes: []
   has_children: false
@@ -3126,7 +3154,31 @@ queries:
   - website_id
   html_block: null
   result_type: fetchCol
-- index: 103
+- index: 104
+  input_index: 104
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
+    SELECT `abccatalog_category_product_index_store%[input:any.current_store_id]`.`product_id` FROM `abccatalog_category_product_index_store%[input:any.current_store_id]` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.store_id.0])
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.entity_id.current_product]'
+    type: input
+    name: any.entity_id.current_product
+  - placeholder: '%[input:any.store_id.0]'
+    type: input
+    name: any.store_id.0
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  constants: []
+  all_tables:
+  - abccatalog_category_product_index_store3
+  all_columns:
+  - product_id
+  html_block: null
+  result_type: fetchOne
+- index: 105
   input_index: 105
   parent_indexes: []
   has_children: false
@@ -3158,7 +3210,7 @@ queries:
   - segment_id
   html_block: null
   result_type: fetchAll
-- index: 104
+- index: 106
   input_index: 106
   parent_indexes: []
   has_children: false
@@ -3188,7 +3240,31 @@ queries:
   - segment_id
   html_block: null
   result_type: fetchCol
-- index: 105
+- index: 107
+  input_index: 107
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
+    SELECT `abccatalog_category_product_index_store%[input:any.current_store_id]`.`product_id` FROM `abccatalog_category_product_index_store%[input:any.current_store_id]` WHERE (product_id = %[input:any.entity_id.current_product]) AND (category_id = %[input:any.store_id.0])
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.entity_id.current_product]'
+    type: input
+    name: any.entity_id.current_product
+  - placeholder: '%[input:any.store_id.0]'
+    type: input
+    name: any.store_id.0
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  constants: []
+  all_tables:
+  - abccatalog_category_product_index_store3
+  all_columns:
+  - product_id
+  html_block: null
+  result_type: fetchOne
+- index: 108
   input_index: 108
   parent_indexes: []
   has_children: false
@@ -3223,7 +3299,7 @@ queries:
   - handle
   html_block: null
   result_type: fetchAll
-- index: 106
+- index: 109
   input_index: 109
   parent_indexes: []
   has_children: false
@@ -3253,7 +3329,7 @@ queries:
   - COUNT(*)
   html_block: null
   result_type: fetchOne
-- index: 107
+- index: 110
   input_index: 110
   parent_indexes: []
   has_children: false
@@ -3290,7 +3366,7 @@ queries:
   - url_rewrite_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 108
+- index: 111
   input_index: 111
   parent_indexes: []
   has_children: false
@@ -3318,7 +3394,7 @@ queries:
   - rule_price
   html_block: opengraph.general
   result_type: fetchPairs
-- index: 109
+- index: 112
   input_index: 112
   parent_indexes: []
   has_children: false
@@ -3353,7 +3429,7 @@ queries:
   - COUNT(*)
   html_block: opengraph.general
   result_type: fetchOne
-- index: 110
+- index: 113
   input_index: 113
   parent_indexes:
   - 15
@@ -3474,7 +3550,7 @@ queries:
   - updated_in
   html_block: opengraph.general
   result_type: fetchAll
-- index: 111
+- index: 114
   input_index: 114
   parent_indexes:
   - 3
@@ -3533,7 +3609,7 @@ queries:
   - value
   html_block: opengraph.general
   result_type: fetchAll
-- index: 112
+- index: 115
   input_index: 115
   parent_indexes: []
   has_children: false
@@ -3552,7 +3628,7 @@ queries:
   - category_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 113
+- index: 116
   input_index: 116
   parent_indexes:
   - 15
@@ -3673,14 +3749,14 @@ queries:
   - updated_in
   html_block: opengraph.general
   result_type: fetchAll
-- index: 114
+- index: 117
   input_index: 117
   parent_indexes:
   - 15
-  - 111
+  - 114
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -3697,9 +3773,9 @@ queries:
     index: 15
     row: 0
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:15 row:0 column:entity_id]'
@@ -3732,7 +3808,7 @@ queries:
   - value
   html_block: opengraph.general
   result_type: fetchAll
-- index: 115
+- index: 118
   input_index: 118
   parent_indexes: []
   has_children: false
@@ -3751,7 +3827,7 @@ queries:
   - category_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 116
+- index: 119
   input_index: 119
   parent_indexes:
   - 15
@@ -3872,14 +3948,14 @@ queries:
   - updated_in
   html_block: opengraph.general
   result_type: fetchAll
-- index: 117
+- index: 120
   input_index: 120
   parent_indexes:
   - 18
-  - 111
+  - 114
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:18 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -3896,9 +3972,9 @@ queries:
     index: 18
     row: 0
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:18 row:0 column:entity_id]'
@@ -3931,7 +4007,7 @@ queries:
   - value
   html_block: opengraph.general
   result_type: fetchAll
-- index: 118
+- index: 121
   input_index: 121
   parent_indexes: []
   has_children: false
@@ -3950,7 +4026,7 @@ queries:
   - category_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 119
+- index: 122
   input_index: 122
   parent_indexes:
   - 15
@@ -4071,14 +4147,14 @@ queries:
   - updated_in
   html_block: opengraph.general
   result_type: fetchAll
-- index: 120
+- index: 123
   input_index: 123
   parent_indexes:
   - 21
-  - 111
+  - 114
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -4095,9 +4171,9 @@ queries:
     index: 21
     row: 0
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:21 row:0 column:entity_id]'
@@ -4130,7 +4206,7 @@ queries:
   - value
   html_block: opengraph.general
   result_type: fetchAll
-- index: 121
+- index: 124
   input_index: 124
   parent_indexes:
   - 21
@@ -4152,7 +4228,7 @@ queries:
   - category_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 122
+- index: 125
   input_index: 125
   parent_indexes:
   - 12
@@ -4183,7 +4259,7 @@ queries:
   - product_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 123
+- index: 126
   input_index: 126
   parent_indexes:
   - 15
@@ -4214,7 +4290,7 @@ queries:
   - product_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 124
+- index: 127
   input_index: 127
   parent_indexes:
   - 18
@@ -4245,7 +4321,7 @@ queries:
   - product_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 125
+- index: 128
   input_index: 128
   parent_indexes:
   - 21
@@ -4276,7 +4352,7 @@ queries:
   - product_id
   html_block: opengraph.general
   result_type: fetchAll
-- index: 126
+- index: 129
   input_index: 129
   parent_indexes: []
   has_children: false
@@ -4301,7 +4377,36 @@ queries:
   - rate
   html_block: currency
   result_type: fetchAll
-- index: 127
+- index: 130
+  input_index: 130
+  parent_indexes: []
+  has_children: false
+  sql_template: !sql |-
+    SELECT `main_table`.* FROM `abccheckout_agreement` AS `main_table` INNER JOIN `abccheckout_agreement_store` AS `store_table_3` ON main_table.agreement_id = store_table_3.agreement_id WHERE (store_table_3.store_id IN (%[input_multiple:store.store_ids.current_and_0])) AND ((`is_active` = %[input:any.is_active.1])) GROUP BY `main_table`.`agreement_id`
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input_multiple:store.store_ids.current_and_0]'
+    type: input
+    name: store.store_ids.current_and_0
+  - placeholder: '%[input:any.is_active.1]'
+    type: input
+    name: any.is_active.1
+  constants: []
+  all_tables:
+  - abccheckout_agreement
+  - abccheckout_agreement_store
+  all_columns:
+  - agreement_id
+  - checkbox_text
+  - content
+  - content_height
+  - is_active
+  - is_html
+  - mode
+  - name
+  html_block: null
+  result_type: fetchAll
+- index: 131
   input_index: 131
   parent_indexes: []
   has_children: false
@@ -4322,7 +4427,7 @@ queries:
   - count
   html_block: null
   result_type: fetchOne
-- index: 128
+- index: 132
   input_index: 132
   parent_indexes: []
   has_children: false
@@ -4343,7 +4448,7 @@ queries:
   - count
   html_block: null
   result_type: fetchOne
-- index: 129
+- index: 133
   input_index: 133
   parent_indexes: []
   has_children: false
@@ -4378,7 +4483,7 @@ queries:
   - updated_in
   html_block: catalog.topnav
   result_type: fetchRow
-- index: 130
+- index: 134
   input_index: 134
   parent_indexes: []
   has_children: false
@@ -4413,13 +4518,13 @@ queries:
   - updated_in
   html_block: catalog.topnav
   result_type: fetchRow
-- index: 131
+- index: 135
   input_index: 135
   parent_indexes:
-  - 100
+  - 101
   has_children: false
   sql_template: !sql |-
-    SELECT `u`.* FROM ((SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_varchar` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (45, 119, 48, 49, 52, 60, 165, 120, 63, 68, 118)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_int` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (46, 70, 71, 69, 53, 54)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_text` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (47, 50, 51, 57, 58, 59, 67, 64)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_datetime` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (%[item_index:6 index:100 segment_column:backend_type segment_value:datetime column:attribute_id])) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_decimal` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (%[item_index:3 index:100 row:13 column:attribute_id])) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0])))) AS `u` ORDER BY `store_id` ASC
+    SELECT `u`.* FROM ((SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_varchar` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (45, 119, 48, 49, 52, 60, 165, 120, 63, 68, 118)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_int` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (46, 70, 71, 69, 53, 54)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_text` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (47, 50, 51, 57, 58, 59, 67, 64)) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_datetime` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (%[item_index:6 index:101 segment_column:backend_type segment_value:datetime column:attribute_id])) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0]))) UNION ALL (SELECT `t`.`value`, `t`.`attribute_id`, `t`.`store_id` FROM `abccatalog_category_entity_decimal` AS `t` WHERE (row_id = '%[input:any.category_id.default_root]') AND (attribute_id IN (%[item_index:3 index:101 row:13 column:attribute_id])) AND (`store_id` IN (%[input_multiple:store.store_ids.current_and_0])))) AS `u` ORDER BY `store_id` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input_multiple:store.store_ids.current_and_0]'
@@ -4431,9 +4536,9 @@ queries:
   - placeholder: '%[input:any.category_id.default_root]'
     type: input
     name: any.category_id.default_root
-  - placeholder: '%[item_index:3 index:100 row:13 column:attribute_id]'
+  - placeholder: '%[item_index:3 index:101 row:13 column:attribute_id]'
     type: row
-    index: 100
+    index: 101
     row: 13
     column: attribute_id
   - placeholder: '%[input_multiple:store.store_ids.current_and_0]'
@@ -4442,10 +4547,10 @@ queries:
   - placeholder: '%[input:any.category_id.default_root]'
     type: input
     name: any.category_id.default_root
-  - placeholder: '%[item_index:6 index:100 segment_column:backend_type segment_value:datetime
+  - placeholder: '%[item_index:6 index:101 segment_column:backend_type segment_value:datetime
       column:attribute_id]'
     type: segment
-    index: 100
+    index: 101
     segment_column: backend_type
     segment_value: datetime
     column: attribute_id
@@ -4508,7 +4613,7 @@ queries:
   - value
   html_block: catalog.topnav
   result_type: fetchAll
-- index: 132
+- index: 136
   input_index: 136
   parent_indexes: []
   has_children: false
@@ -4534,7 +4639,7 @@ queries:
   - entity_id
   html_block: catalog.topnav
   result_type: fetchOne
-- index: 133
+- index: 137
   input_index: 137
   parent_indexes: []
   has_children: false
@@ -4559,7 +4664,7 @@ queries:
   - rate
   html_block: store.settings.currency
   result_type: fetchAll
-- index: 134
+- index: 138
   input_index: 138
   parent_indexes: []
   has_children: false
@@ -4590,7 +4695,7 @@ queries:
   - store_id
   html_block: product.info.review
   result_type: fetchAll
-- index: 135
+- index: 139
   input_index: 139
   parent_indexes:
   - 15
@@ -4711,14 +4816,14 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 136
+- index: 140
   input_index: 140
   parent_indexes:
   - 12
-  - 111
+  - 114
   has_children: true
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:12 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -4735,9 +4840,9 @@ queries:
     index: 12
     row: 2
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:12 row:2 column:entity_id]'
@@ -4770,7 +4875,7 @@ queries:
   - value
   html_block: product.price.final
   result_type: fetchAll
-- index: 137
+- index: 141
   input_index: 141
   parent_indexes: []
   has_children: false
@@ -4789,7 +4894,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 138
+- index: 142
   input_index: 142
   parent_indexes:
   - 15
@@ -4910,14 +5015,14 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 139
+- index: 143
   input_index: 143
   parent_indexes:
   - 15
-  - 111
+  - 114
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:15 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -4934,9 +5039,9 @@ queries:
     index: 15
     row: 0
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:15 row:0 column:entity_id]'
@@ -4969,7 +5074,7 @@ queries:
   - value
   html_block: product.price.final
   result_type: fetchAll
-- index: 140
+- index: 144
   input_index: 144
   parent_indexes: []
   has_children: false
@@ -4988,7 +5093,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 141
+- index: 145
   input_index: 145
   parent_indexes:
   - 15
@@ -5109,14 +5214,14 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 142
+- index: 146
   input_index: 146
   parent_indexes:
   - 18
-  - 111
+  - 114
   has_children: true
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:18 row:2 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -5133,9 +5238,9 @@ queries:
     index: 18
     row: 2
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:18 row:2 column:entity_id]'
@@ -5168,7 +5273,7 @@ queries:
   - value
   html_block: product.price.final
   result_type: fetchAll
-- index: 143
+- index: 147
   input_index: 147
   parent_indexes:
   - 14
@@ -5190,7 +5295,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 144
+- index: 148
   input_index: 148
   parent_indexes:
   - 15
@@ -5311,14 +5416,14 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 145
+- index: 149
   input_index: 149
   parent_indexes:
   - 21
-  - 111
+  - 114
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:111 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:9 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input:any.attribute_id.product_special_price])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:13 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.special_from_date_and_special_to_date_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:21 row:0 column:entity_id])) AND (t_d.attribute_id IN (%[item_index:6 index:114 row:0 column:attribute_id])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -5335,9 +5440,9 @@ queries:
     index: 21
     row: 0
     column: entity_id
-  - placeholder: '%[item_index:6 index:111 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:6 index:114 row:0 column:attribute_id]'
     type: row
-    index: 111
+    index: 114
     row: 0
     column: attribute_id
   - placeholder: '%[item_index:9 index:21 row:0 column:entity_id]'
@@ -5370,7 +5475,7 @@ queries:
   - value
   html_block: product.price.final
   result_type: fetchAll
-- index: 146
+- index: 150
   input_index: 150
   parent_indexes:
   - 21
@@ -5392,21 +5497,21 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 147
+- index: 151
   input_index: 151
   parent_indexes:
-  - 136
+  - 140
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:136 row:0 column:entity_id]') ORDER BY `qty` ASC
+    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:140 row:0 column:entity_id]') ORDER BY `qty` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[item_index:1 index:136 row:0 column:entity_id]'
+  - placeholder: '%[item_index:1 index:140 row:0 column:entity_id]'
     type: row
-    index: 136
+    index: 140
     row: 0
     column: entity_id
   constants: []
@@ -5423,7 +5528,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 148
+- index: 152
   input_index: 152
   parent_indexes:
   - 15
@@ -5454,21 +5559,21 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 149
+- index: 153
   input_index: 153
   parent_indexes:
-  - 142
+  - 146
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:142 row:0 column:entity_id]') ORDER BY `qty` ASC
+    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:146 row:0 column:entity_id]') ORDER BY `qty` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[item_index:1 index:142 row:0 column:entity_id]'
+  - placeholder: '%[item_index:1 index:146 row:0 column:entity_id]'
     type: row
-    index: 142
+    index: 146
     row: 0
     column: entity_id
   constants: []
@@ -5485,7 +5590,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 150
+- index: 154
   input_index: 154
   parent_indexes:
   - 21
@@ -5516,7 +5621,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 151
+- index: 155
   input_index: 155
   parent_indexes:
   - 15
@@ -5626,7 +5731,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 152
+- index: 156
   input_index: 156
   parent_indexes: []
   has_children: false
@@ -5645,7 +5750,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 153
+- index: 157
   input_index: 157
   parent_indexes:
   - 15
@@ -5755,7 +5860,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 154
+- index: 158
   input_index: 158
   parent_indexes: []
   has_children: false
@@ -5774,7 +5879,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 155
+- index: 159
   input_index: 159
   parent_indexes:
   - 15
@@ -5884,7 +5989,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 156
+- index: 160
   input_index: 160
   parent_indexes:
   - 14
@@ -5906,7 +6011,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 157
+- index: 161
   input_index: 161
   parent_indexes:
   - 15
@@ -6016,7 +6121,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 158
+- index: 162
   input_index: 162
   parent_indexes:
   - 21
@@ -6038,7 +6143,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 159
+- index: 163
   input_index: 163
   parent_indexes: []
   has_children: false
@@ -6073,7 +6178,7 @@ queries:
   - COUNT(*)
   html_block: product.price.final
   result_type: fetchOne
-- index: 160
+- index: 164
   input_index: 164
   parent_indexes:
   - 15
@@ -6183,7 +6288,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 161
+- index: 165
   input_index: 165
   parent_indexes: []
   has_children: false
@@ -6202,7 +6307,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 162
+- index: 166
   input_index: 166
   parent_indexes:
   - 15
@@ -6312,7 +6417,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 163
+- index: 167
   input_index: 167
   parent_indexes: []
   has_children: false
@@ -6331,7 +6436,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 164
+- index: 168
   input_index: 168
   parent_indexes:
   - 15
@@ -6441,7 +6546,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 165
+- index: 169
   input_index: 169
   parent_indexes: []
   has_children: false
@@ -6460,7 +6565,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 166
+- index: 170
   input_index: 170
   parent_indexes:
   - 15
@@ -6570,7 +6675,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 167
+- index: 171
   input_index: 171
   parent_indexes:
   - 21
@@ -6592,7 +6697,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 168
+- index: 172
   input_index: 172
   parent_indexes: []
   has_children: false
@@ -6625,7 +6730,7 @@ queries:
   - value_table_prefix
   html_block: product.price.final
   result_type: fetchRow
-- index: 169
+- index: 173
   input_index: 173
   parent_indexes:
   - 1
@@ -6668,7 +6773,7 @@ queries:
   - source_model
   html_block: product.price.final
   result_type: fetchRow
-- index: 170
+- index: 174
   input_index: 174
   parent_indexes: []
   has_children: false
@@ -6689,21 +6794,21 @@ queries:
   - additional_attribute_table
   html_block: product.price.final
   result_type: fetchOne
-- index: 171
+- index: 175
   input_index: 175
   parent_indexes:
-  - 169
+  - 173
   has_children: false
   sql_template: !sql |-
     SELECT `abccatalog_eav_attribute`.* FROM `abccatalog_eav_attribute` WHERE (attribute_id = :attribute_id)
   bind_template:
     attribute_id:
       type: row
-      value: '%[item_index:0 index:169 row:0 column:attribute_id]'
+      value: '%[item_index:0 index:173 row:0 column:attribute_id]'
   placeholders:
-  - placeholder: '%[item_index:0 index:169 row:0 column:attribute_id]'
+  - placeholder: '%[item_index:0 index:173 row:0 column:attribute_id]'
     type: row
-    index: 169
+    index: 173
     row: 0
     column: attribute_id
   constants: []
@@ -6737,7 +6842,7 @@ queries:
   - used_in_product_listing
   html_block: product.price.final
   result_type: fetchRow
-- index: 172
+- index: 176
   input_index: 176
   parent_indexes: []
   has_children: false
@@ -6769,7 +6874,7 @@ queries:
   - option_id
   html_block: product.price.final
   result_type: fetchCol
-- index: 173
+- index: 177
   input_index: 177
   parent_indexes:
   - 8
@@ -6834,13 +6939,13 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 174
+- index: 178
   input_index: 178
   parent_indexes:
-  - 96
+  - 97
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:19 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_text` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_text` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:23 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:15 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:11 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:19 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_text` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_text` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:23 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:15 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:11 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -6855,37 +6960,37 @@ queries:
   - placeholder: '%[input:any.stock_id.1]'
     type: input
     name: any.stock_id.1
-  - placeholder: '%[item_index:5 index:96 column:product_id]'
+  - placeholder: '%[item_index:5 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_int_attributes_ids
-  - placeholder: '%[item_index:11 index:96 column:product_id]'
+  - placeholder: '%[item_index:11 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_datetime_attributes_ids
-  - placeholder: '%[item_index:15 index:96 column:product_id]'
+  - placeholder: '%[item_index:15 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_decimal_attributes_ids
-  - placeholder: '%[item_index:19 index:96 column:product_id]'
+  - placeholder: '%[item_index:19 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_varchar_attributes_ids
-  - placeholder: '%[item_index:23 index:96 column:product_id]'
+  - placeholder: '%[item_index:23 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids]'
     type: input
@@ -6906,18 +7011,18 @@ queries:
   - value
   html_block: product.price.final
   result_type: fetchAll
-- index: 175
+- index: 179
   input_index: 179
   parent_indexes:
-  - 173
+  - 177
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:173 column:selection_id]))
+    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:177 column:selection_id]))
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:173 column:selection_id]'
+  - placeholder: '%[item_index:0 index:177 column:selection_id]'
     type: rows
-    index: 173
+    index: 177
     column: selection_id
   constants: []
   all_tables:
@@ -6927,7 +7032,7 @@ queries:
   - category_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 176
+- index: 180
   input_index: 180
   parent_indexes:
   - 12
@@ -6958,7 +7063,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 177
+- index: 181
   input_index: 181
   parent_indexes:
   - 12
@@ -6989,7 +7094,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 178
+- index: 182
   input_index: 182
   parent_indexes:
   - 12
@@ -7020,7 +7125,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 179
+- index: 183
   input_index: 183
   parent_indexes:
   - 12
@@ -7051,21 +7156,21 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 180
+- index: 184
   input_index: 184
   parent_indexes:
-  - 136
+  - 140
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:136 row:0 column:entity_id]') ORDER BY `qty` ASC
+    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:140 row:0 column:entity_id]') ORDER BY `qty` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[item_index:1 index:136 row:0 column:entity_id]'
+  - placeholder: '%[item_index:1 index:140 row:0 column:entity_id]'
     type: row
-    index: 136
+    index: 140
     row: 0
     column: entity_id
   constants: []
@@ -7082,18 +7187,18 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 181
+- index: 185
   input_index: 185
   parent_indexes:
-  - 136
+  - 140
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalogrule_product_price`.`product_id`, `abccatalogrule_product_price`.`rule_price` FROM `abccatalogrule_product_price` WHERE (rule_date = '%[input:any.date.current]') AND (website_id = '%[input:any.current_website_id]') AND (customer_group_id = %[input:any.customer_group_id.0]) AND (product_id IN (%[item_index:0 index:136 row:0 column:entity_id]))
+    SELECT `abccatalogrule_product_price`.`product_id`, `abccatalogrule_product_price`.`rule_price` FROM `abccatalogrule_product_price` WHERE (rule_date = '%[input:any.date.current]') AND (website_id = '%[input:any.current_website_id]') AND (customer_group_id = %[input:any.customer_group_id.0]) AND (product_id IN (%[item_index:0 index:140 row:0 column:entity_id]))
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:136 row:0 column:entity_id]'
+  - placeholder: '%[item_index:0 index:140 row:0 column:entity_id]'
     type: row
-    index: 136
+    index: 140
     row: 0
     column: entity_id
   - placeholder: '%[input:any.customer_group_id.0]'
@@ -7113,7 +7218,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 182
+- index: 186
   input_index: 186
   parent_indexes:
   - 15
@@ -7144,7 +7249,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 183
+- index: 187
   input_index: 187
   parent_indexes:
   - 15
@@ -7175,7 +7280,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 184
+- index: 188
   input_index: 188
   parent_indexes:
   - 18
@@ -7206,7 +7311,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 185
+- index: 189
   input_index: 189
   parent_indexes:
   - 18
@@ -7237,7 +7342,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 186
+- index: 190
   input_index: 190
   parent_indexes:
   - 18
@@ -7268,7 +7373,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 187
+- index: 191
   input_index: 191
   parent_indexes:
   - 18
@@ -7299,21 +7404,21 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 188
+- index: 192
   input_index: 192
   parent_indexes:
-  - 142
+  - 146
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:142 row:0 column:entity_id]') ORDER BY `qty` ASC
+    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id = '%[item_index:1 index:146 row:0 column:entity_id]') ORDER BY `qty` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[item_index:1 index:142 row:0 column:entity_id]'
+  - placeholder: '%[item_index:1 index:146 row:0 column:entity_id]'
     type: row
-    index: 142
+    index: 146
     row: 0
     column: entity_id
   constants: []
@@ -7330,18 +7435,18 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 189
+- index: 193
   input_index: 193
   parent_indexes:
-  - 142
+  - 146
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalogrule_product_price`.`product_id`, `abccatalogrule_product_price`.`rule_price` FROM `abccatalogrule_product_price` WHERE (rule_date = '%[input:any.date.current]') AND (website_id = '%[input:any.current_website_id]') AND (customer_group_id = %[input:any.customer_group_id.0]) AND (product_id IN (%[item_index:0 index:142 row:0 column:entity_id]))
+    SELECT `abccatalogrule_product_price`.`product_id`, `abccatalogrule_product_price`.`rule_price` FROM `abccatalogrule_product_price` WHERE (rule_date = '%[input:any.date.current]') AND (website_id = '%[input:any.current_website_id]') AND (customer_group_id = %[input:any.customer_group_id.0]) AND (product_id IN (%[item_index:0 index:146 row:0 column:entity_id]))
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:142 row:0 column:entity_id]'
+  - placeholder: '%[item_index:0 index:146 row:0 column:entity_id]'
     type: row
-    index: 142
+    index: 146
     row: 0
     column: entity_id
   - placeholder: '%[input:any.customer_group_id.0]'
@@ -7361,7 +7466,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 190
+- index: 194
   input_index: 194
   parent_indexes:
   - 21
@@ -7392,7 +7497,7 @@ queries:
   - product_id
   html_block: product.price.final
   result_type: fetchAll
-- index: 191
+- index: 195
   input_index: 195
   parent_indexes:
   - 21
@@ -7423,7 +7528,7 @@ queries:
   - rule_price
   html_block: product.price.final
   result_type: fetchPairs
-- index: 192
+- index: 196
   input_index: 196
   parent_indexes: []
   has_children: false
@@ -7448,7 +7553,7 @@ queries:
   - parent_product_id
   html_block: product.price.final
   result_type: fetchCol
-- index: 193
+- index: 197
   input_index: 197
   parent_indexes: []
   has_children: false
@@ -7494,7 +7599,7 @@ queries:
   - updated_in
   html_block: product.price.final
   result_type: fetchAll
-- index: 194
+- index: 198
   input_index: 198
   parent_indexes:
   - 15
@@ -7584,7 +7689,7 @@ queries:
   - updated_in
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 195
+- index: 199
   input_index: 199
   parent_indexes:
   - 12
@@ -7621,7 +7726,7 @@ queries:
   - value
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 196
+- index: 200
   input_index: 200
   parent_indexes:
   - 7
@@ -7642,7 +7747,7 @@ queries:
   - category_id
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 197
+- index: 201
   input_index: 201
   parent_indexes:
   - 15
@@ -7732,7 +7837,7 @@ queries:
   - updated_in
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 198
+- index: 202
   input_index: 202
   parent_indexes:
   - 15
@@ -7770,7 +7875,7 @@ queries:
   - value
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 199
+- index: 203
   input_index: 203
   parent_indexes: []
   has_children: false
@@ -7789,7 +7894,7 @@ queries:
   - category_id
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 200
+- index: 204
   input_index: 204
   parent_indexes:
   - 15
@@ -7879,7 +7984,7 @@ queries:
   - updated_in
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 201
+- index: 205
   input_index: 205
   parent_indexes:
   - 18
@@ -7916,7 +8021,7 @@ queries:
   - value
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 202
+- index: 206
   input_index: 206
   parent_indexes:
   - 18
@@ -7937,7 +8042,7 @@ queries:
   - category_id
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 203
+- index: 207
   input_index: 207
   parent_indexes:
   - 15
@@ -8027,7 +8132,7 @@ queries:
   - updated_in
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 204
+- index: 208
   input_index: 208
   parent_indexes:
   - 21
@@ -8065,7 +8170,7 @@ queries:
   - value
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 205
+- index: 209
   input_index: 209
   parent_indexes:
   - 21
@@ -8087,7 +8192,7 @@ queries:
   - category_id
   html_block: product.info.bundle
   result_type: fetchAll
-- index: 206
+- index: 210
   input_index: 210
   parent_indexes:
   - 8
@@ -8127,7 +8232,7 @@ queries:
   - COUNT(DISTINCT e.entity_id)
   html_block: customize.button
   result_type: fetchOne
-- index: 207
+- index: 211
   input_index: 211
   parent_indexes:
   - 8
@@ -8167,7 +8272,7 @@ queries:
   - COUNT(DISTINCT e.entity_id)
   html_block: product.info
   result_type: fetchOne
-- index: 208
+- index: 212
   input_index: 212
   parent_indexes:
   - 8
@@ -8207,7 +8312,7 @@ queries:
   - COUNT(DISTINCT e.entity_id)
   html_block: product.info
   result_type: fetchOne
-- index: 209
+- index: 213
   input_index: 213
   parent_indexes:
   - 8
@@ -8283,13 +8388,13 @@ queries:
   - updated_in
   html_block: product.info.bundle.options
   result_type: fetchAll
-- index: 210
+- index: 214
   input_index: 214
   parent_indexes:
-  - 96
+  - 97
   has_children: false
   sql_template: !sql |-
-    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:19 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_text` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_text` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:23 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:15 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:11 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:96 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
+    SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_varchar` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_varchar` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:19 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_text` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_text` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:23 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_decimal` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_decimal` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.store_id.0] WHERE (e.entity_id IN (%[item_index:15 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_datetime` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_datetime` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:11 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0)) UNION ALL SELECT `t_d`.`attribute_id`, `e`.`entity_id`, `t_d`.`value` AS `default_value`, `t_s`.`value` AS `store_value`, IF(t_s.value_id IS NULL, t_d.value, t_s.value) AS `value` FROM `abccatalog_product_entity_int` AS `t_d` INNER JOIN `abccatalog_product_entity` AS `e` ON e.row_id = t_d.row_id AND (e.created_in <= %[input:any.stock_id.1] AND e.updated_in > %[input:any.stock_id.1]) LEFT JOIN `abccatalog_product_entity_int` AS `t_s` ON t_s.attribute_id = t_d.attribute_id AND t_s.row_id = t_d.row_id AND t_s.store_id = %[input:any.current_store_id] WHERE (e.entity_id IN (%[item_index:5 index:97 column:product_id])) AND (t_d.attribute_id IN (%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids])) AND (t_d.store_id = COALESCE(t_s.store_id, 0))
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.current_store_id]'
@@ -8304,37 +8409,37 @@ queries:
   - placeholder: '%[input:any.stock_id.1]'
     type: input
     name: any.stock_id.1
-  - placeholder: '%[item_index:5 index:96 column:product_id]'
+  - placeholder: '%[item_index:5 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_int_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_int_attributes_ids
-  - placeholder: '%[item_index:11 index:96 column:product_id]'
+  - placeholder: '%[item_index:11 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_datetime_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_datetime_attributes_ids
-  - placeholder: '%[item_index:15 index:96 column:product_id]'
+  - placeholder: '%[item_index:15 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_decimal_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_decimal_attributes_ids
-  - placeholder: '%[item_index:19 index:96 column:product_id]'
+  - placeholder: '%[item_index:19 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_varchar_attributes_ids]'
     type: input
     name: any.attributes_ids.used_in_product_listing_varchar_attributes_ids
-  - placeholder: '%[item_index:23 index:96 column:product_id]'
+  - placeholder: '%[item_index:23 index:97 column:product_id]'
     type: rows
-    index: 96
+    index: 97
     column: product_id
   - placeholder: '%[input_multiple:any.attributes_ids.used_in_product_listing_text_attributes_ids]'
     type: input
@@ -8355,18 +8460,18 @@ queries:
   - value
   html_block: product.info.bundle.options
   result_type: fetchAll
-- index: 211
+- index: 215
   input_index: 215
   parent_indexes:
-  - 173
+  - 177
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:173 column:selection_id]))
+    SELECT `abccatalog_category_product`.`product_id`, `abccatalog_category_product`.`category_id` FROM `abccatalog_category_product` WHERE (product_id IN (%[item_index:0 index:177 column:selection_id]))
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:173 column:selection_id]'
+  - placeholder: '%[item_index:0 index:177 column:selection_id]'
     type: rows
-    index: 173
+    index: 177
     column: selection_id
   constants: []
   all_tables:
@@ -8376,21 +8481,21 @@ queries:
   - category_id
   html_block: product.info.bundle.options
   result_type: fetchAll
-- index: 212
+- index: 216
   input_index: 216
   parent_indexes:
-  - 98
+  - 99
   has_children: false
   sql_template: !sql |-
-    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id IN ('%[item_index:1 index:98 column:entity_id]')) ORDER BY `qty` ASC
+    SELECT `abccatalog_product_entity_tier_price`.`value_id` AS `price_id`, `abccatalog_product_entity_tier_price`.`website_id`, `abccatalog_product_entity_tier_price`.`all_groups`, `abccatalog_product_entity_tier_price`.`customer_group_id` AS `cust_group`, `abccatalog_product_entity_tier_price`.`value` AS `price`, `abccatalog_product_entity_tier_price`.`qty` AS `price_qty`, `abccatalog_product_entity_tier_price`.`percentage_value`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id`, `abccatalog_product_entity_tier_price`.`row_id` AS `product_id` FROM `abccatalog_product_entity_tier_price` WHERE (website_id = %[input:any.store_id.0]) AND (row_id IN ('%[item_index:1 index:99 column:entity_id]')) ORDER BY `qty` ASC
   bind_template: {}
   placeholders:
   - placeholder: '%[input:any.store_id.0]'
     type: input
     name: any.store_id.0
-  - placeholder: '%[item_index:1 index:98 column:entity_id]'
+  - placeholder: '%[item_index:1 index:99 column:entity_id]'
     type: rows
-    index: 98
+    index: 99
     column: entity_id
   constants: []
   all_tables:
@@ -8406,7 +8511,7 @@ queries:
   - product_id
   html_block: product.info.bundle.options
   result_type: fetchAll
-- index: 213
+- index: 217
   input_index: 217
   parent_indexes:
   - 8
@@ -8446,7 +8551,7 @@ queries:
   - COUNT(DISTINCT e.entity_id)
   html_block: bundle.summary
   result_type: fetchOne
-- index: 214
+- index: 218
   input_index: 218
   parent_indexes:
   - 8
@@ -8486,7 +8591,7 @@ queries:
   - COUNT(DISTINCT e.entity_id)
   html_block: null
   result_type: fetchOne
-- index: 215
+- index: 219
   input_index: 219
   parent_indexes:
   - 0
@@ -8515,7 +8620,7 @@ queries:
   - group_sort_order
   html_block: product.attributes
   result_type: fetchAll
-- index: 216
+- index: 220
   input_index: 224
   parent_indexes: []
   has_children: true
@@ -8550,18 +8655,18 @@ queries:
   - rating_id
   html_block: null
   result_type: fetchAll
-- index: 217
+- index: 221
   input_index: 225
   parent_indexes:
-  - 216
+  - 220
   has_children: false
   sql_template: !sql |-
-    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:216 column:rating_id]')) ORDER BY main_table.position ASC
+    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:220 column:rating_id]')) ORDER BY main_table.position ASC
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:216 column:rating_id]'
+  - placeholder: '%[item_index:0 index:220 column:rating_id]'
     type: rows
-    index: 216
+    index: 220
     column: rating_id
   constants: []
   all_tables:
@@ -8574,7 +8679,7 @@ queries:
   - value
   html_block: null
   result_type: fetchAll
-- index: 218
+- index: 222
   input_index: 226
   parent_indexes: []
   has_children: false
@@ -8609,18 +8714,18 @@ queries:
   - rating_id
   html_block: null
   result_type: fetchAll
-- index: 219
+- index: 223
   input_index: 227
   parent_indexes:
-  - 216
+  - 220
   has_children: false
   sql_template: !sql |-
-    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:216 column:rating_id]')) ORDER BY main_table.position ASC
+    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:220 column:rating_id]')) ORDER BY main_table.position ASC
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:216 column:rating_id]'
+  - placeholder: '%[item_index:0 index:220 column:rating_id]'
     type: rows
-    index: 216
+    index: 220
     column: rating_id
   constants: []
   all_tables:
@@ -8633,7 +8738,7 @@ queries:
   - value
   html_block: null
   result_type: fetchAll
-- index: 220
+- index: 224
   input_index: 228
   parent_indexes: []
   has_children: false
@@ -8663,7 +8768,7 @@ queries:
   - COUNT(*)
   html_block: null
   result_type: fetchOne
-- index: 221
+- index: 225
   input_index: 229
   parent_indexes: []
   has_children: false
@@ -8698,18 +8803,18 @@ queries:
   - rating_id
   html_block: null
   result_type: fetchAll
-- index: 222
+- index: 226
   input_index: 230
   parent_indexes:
-  - 216
+  - 220
   has_children: false
   sql_template: !sql |-
-    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:216 column:rating_id]')) ORDER BY main_table.position ASC
+    SELECT `main_table`.* FROM `abcrating_option` AS `main_table` WHERE (rating_id IN ('%[item_index:0 index:220 column:rating_id]')) ORDER BY main_table.position ASC
   bind_template: {}
   placeholders:
-  - placeholder: '%[item_index:0 index:216 column:rating_id]'
+  - placeholder: '%[item_index:0 index:220 column:rating_id]'
     type: rows
-    index: 216
+    index: 220
     column: rating_id
   constants: []
   all_tables:
@@ -8722,7 +8827,7 @@ queries:
   - value
   html_block: null
   result_type: fetchAll
-- index: 223
+- index: 227
   input_index: 231
   parent_indexes:
   - 15
@@ -8785,7 +8890,7 @@ queries:
   - updated_in
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 224
+- index: 228
   input_index: 232
   parent_indexes:
   - 12
@@ -8857,7 +8962,7 @@ queries:
   - value
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 225
+- index: 229
   input_index: 233
   parent_indexes:
   - 7
@@ -8878,7 +8983,7 @@ queries:
   - category_id
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 226
+- index: 230
   input_index: 234
   parent_indexes:
   - 15
@@ -8941,7 +9046,7 @@ queries:
   - updated_in
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 227
+- index: 231
   input_index: 235
   parent_indexes:
   - 12
@@ -9013,7 +9118,7 @@ queries:
   - value
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 228
+- index: 232
   input_index: 236
   parent_indexes:
   - 7
@@ -9034,7 +9139,7 @@ queries:
   - category_id
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 229
+- index: 233
   input_index: 237
   parent_indexes: []
   has_children: false
@@ -9065,7 +9170,7 @@ queries:
   - store_id
   html_block: product_viewed_counter
   result_type: fetchAll
-- index: 230
+- index: 234
   input_index: 238
   parent_indexes: []
   has_children: false
@@ -9085,7 +9190,113 @@ queries:
   - type
   html_block: catalog.product.related
   result_type: fetchAll
-- index: 231
+- index: 235
+  input_index: 239
+  parent_indexes:
+  - 0
+  - 15
+  has_children: false
+  sql_template: !sql |-
+    SELECT `e`.*, `at_inventory_in_stock`.`is_in_stock` AS `inventory_in_stock`, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `stock_status_index`.`stock_status` AS `is_salable`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccataloginventory_stock_item` AS `at_inventory_in_stock` ON (at_inventory_in_stock.`product_id` = e.entity_id) AND ((at_inventory_in_stock.use_config_manage_stock = %[input:any.value.0] AND at_inventory_in_stock.manage_stock = %[input:any.stock_id.1] AND at_inventory_in_stock.is_in_stock = %[input:any.stock_id.1]) OR (at_inventory_in_stock.use_config_manage_stock = %[input:any.value.0] AND at_inventory_in_stock.manage_stock = %[input:any.store_id.0]) OR (at_inventory_in_stock.use_config_manage_stock = %[input:any.stock_id.1] AND at_inventory_in_stock.is_in_stock = %[input:any.stock_id.1])) INNER JOIN `abccatalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = %[input:any.customer_group_id.0] AND price_index.website_id = '%[input:any.current_website_id]' INNER JOIN `abccatalog_category_product_index_store%[input:any.current_store_id]` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = %[input:any.current_store_id] AND cat_index.visibility IN (%[input_multiple:store.visibilities.2_and_4]) AND cat_index.category_id = %[input:any.category_id.default_root] INNER JOIN `abccataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `abccatalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.stock_id.1] LEFT JOIN `abccatalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.catalog_product_link.link_type_id.relation]' INNER JOIN `abccatalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.row_id AND (product_entity_table.created_in <= %[input:any.stock_id.1] AND product_entity_table.updated_in > %[input:any.stock_id.1]) WHERE ((NOT `e`.`entity_id` IN ('%[input:any.entity_id.current_product]')) AND (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (links.product_id IN (%[item_index:18 index:15 row:0 column:parent_product_id])) AND (`e`.`row_id` <> '%[item_index:14 index:0 row:0 column:row_id]')) AND (e.created_in <= %[input:any.stock_id.1]) AND (e.updated_in > %[input:any.stock_id.1]) ORDER BY `link_attribute_position_int`.`value` ASC LIMIT 20
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.current_website_id]'
+    type: input
+    name: any.current_website_id
+  - placeholder: '%[input:any.category_id.default_root]'
+    type: input
+    name: any.category_id.default_root
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.catalog_product_link.link_type_id.relation]'
+    type: input
+    name: any.catalog_product_link.link_type_id.relation
+  - placeholder: '%[input:any.customer_group_id.0]'
+    type: input
+    name: any.customer_group_id.0
+  - placeholder: '%[input_multiple:store.visibilities.2_and_4]'
+    type: input
+    name: store.visibilities.2_and_4
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[item_index:14 index:0 row:0 column:row_id]'
+    type: row
+    index: 0
+    row: 0
+    column: row_id
+  - placeholder: '%[input:any.value.0]'
+    type: input
+    name: any.value.0
+  - placeholder: '%[input:any.store_id.0]'
+    type: input
+    name: any.store_id.0
+  - placeholder: '%[item_index:18 index:15 row:0 column:parent_product_id]'
+    type: row
+    index: 15
+    row: 0
+    column: parent_product_id
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.entity_id.current_product]'
+    type: input
+    name: any.entity_id.current_product
+  constants:
+  - is_limit: true
+    value: '20'
+  all_tables:
+  - abccatalog_category_product_index_store3
+  - abccatalog_product_entity
+  - abccatalog_product_index_price
+  - abccatalog_product_link
+  - abccatalog_product_link_attribute_int
+  - abccataloginventory_stock_item
+  - abccataloginventory_stock_status
+  all_columns:
+  - _linked_to_product_id
+  - attribute_set_id
+  - cat_index_position
+  - created_at
+  - created_in
+  - entity_id
+  - final_price
+  - has_options
+  - inventory_in_stock
+  - is_salable
+  - link_id
+  - max_price
+  - min_price
+  - minimal_price
+  - position
+  - price
+  - required_options
+  - row_id
+  - sku
+  - tax_class_id
+  - tier_price
+  - type_id
+  - updated_at
+  - updated_in
+  html_block: catalog.product.related
+  result_type: fetchAll
+- index: 236
   input_index: 240
   parent_indexes: []
   has_children: false
@@ -9119,7 +9330,7 @@ queries:
   - url_rewrite_id
   html_block: catalog.product.related
   result_type: fetchAll
-- index: 232
+- index: 237
   input_index: 241
   parent_indexes: []
   has_children: false
@@ -9156,7 +9367,7 @@ queries:
   - to_date
   html_block: catalog.product.related
   result_type: fetchAll
-- index: 233
+- index: 238
   input_index: 242
   parent_indexes: []
   has_children: false
@@ -9176,7 +9387,113 @@ queries:
   - type
   html_block: product.info.upsell
   result_type: fetchAll
-- index: 234
+- index: 239
+  input_index: 243
+  parent_indexes:
+  - 0
+  - 15
+  has_children: false
+  sql_template: !sql |-
+    SELECT `e`.*, `at_inventory_in_stock`.`is_in_stock` AS `inventory_in_stock`, `price_index`.`price`, `price_index`.`tax_class_id`, `price_index`.`final_price`, IF(NOT price_index.tier_price IS NULL, LEAST(price_index.min_price, price_index.tier_price), price_index.min_price) AS `minimal_price`, `price_index`.`min_price`, `price_index`.`max_price`, `price_index`.`tier_price`, `cat_index`.`position` AS `cat_index_position`, `stock_status_index`.`stock_status` AS `is_salable`, `links`.`link_id`, `links`.`product_id` AS `_linked_to_product_id`, `link_attribute_position_int`.`value` AS `position` FROM `abccatalog_product_entity` AS `e` INNER JOIN `abccataloginventory_stock_item` AS `at_inventory_in_stock` ON (at_inventory_in_stock.`product_id` = e.entity_id) AND ((at_inventory_in_stock.use_config_manage_stock = %[input:any.value.0] AND at_inventory_in_stock.manage_stock = %[input:any.stock_id.1] AND at_inventory_in_stock.is_in_stock = %[input:any.stock_id.1]) OR (at_inventory_in_stock.use_config_manage_stock = %[input:any.value.0] AND at_inventory_in_stock.manage_stock = %[input:any.store_id.0]) OR (at_inventory_in_stock.use_config_manage_stock = %[input:any.stock_id.1] AND at_inventory_in_stock.is_in_stock = %[input:any.stock_id.1])) INNER JOIN `abccatalog_product_index_price` AS `price_index` ON price_index.entity_id = e.entity_id AND price_index.customer_group_id = %[input:any.customer_group_id.0] AND price_index.website_id = '%[input:any.current_website_id]' INNER JOIN `abccatalog_category_product_index_store%[input:any.current_store_id]` AS `cat_index` ON cat_index.product_id = e.entity_id AND cat_index.store_id = %[input:any.current_store_id] AND cat_index.visibility IN (%[input_multiple:store.visibilities.2_and_4]) AND cat_index.category_id = %[input:any.category_id.default_root] INNER JOIN `abccataloginventory_stock_status` AS `stock_status_index` ON e.entity_id = stock_status_index.product_id INNER JOIN `abccatalog_product_link` AS `links` ON links.linked_product_id = e.entity_id AND links.link_type_id = %[input:any.entity_type_id.4] LEFT JOIN `abccatalog_product_link_attribute_int` AS `link_attribute_position_int` ON link_attribute_position_int.link_id = links.link_id AND link_attribute_position_int.product_link_attribute_id = '%[input:any.category_id.default_root]' INNER JOIN `abccatalog_product_entity` AS `product_entity_table` ON links.product_id = product_entity_table.row_id AND (product_entity_table.created_in <= %[input:any.stock_id.1] AND product_entity_table.updated_in > %[input:any.stock_id.1]) WHERE ((NOT `e`.`entity_id` IN ('%[input:any.entity_id.current_product]')) AND (stock_status_index.stock_status = %[input:any.stock_id.1]) AND (links.product_id IN (%[item_index:18 index:15 row:0 column:parent_product_id])) AND (`e`.`row_id` <> '%[item_index:14 index:0 row:0 column:row_id]')) AND (e.created_in <= %[input:any.stock_id.1]) AND (e.updated_in > %[input:any.stock_id.1]) ORDER BY `link_attribute_position_int`.`value` ASC LIMIT 20
+  bind_template: {}
+  placeholders:
+  - placeholder: '%[input:any.current_website_id]'
+    type: input
+    name: any.current_website_id
+  - placeholder: '%[input:any.category_id.default_root]'
+    type: input
+    name: any.category_id.default_root
+  - placeholder: '%[input:any.entity_type_id.4]'
+    type: input
+    name: any.entity_type_id.4
+  - placeholder: '%[input:any.category_id.default_root]'
+    type: input
+    name: any.category_id.default_root
+  - placeholder: '%[input:any.customer_group_id.0]'
+    type: input
+    name: any.customer_group_id.0
+  - placeholder: '%[input_multiple:store.visibilities.2_and_4]'
+    type: input
+    name: store.visibilities.2_and_4
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.current_store_id]'
+    type: input
+    name: any.current_store_id
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[item_index:14 index:0 row:0 column:row_id]'
+    type: row
+    index: 0
+    row: 0
+    column: row_id
+  - placeholder: '%[input:any.value.0]'
+    type: input
+    name: any.value.0
+  - placeholder: '%[input:any.store_id.0]'
+    type: input
+    name: any.store_id.0
+  - placeholder: '%[item_index:18 index:15 row:0 column:parent_product_id]'
+    type: row
+    index: 15
+    row: 0
+    column: parent_product_id
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.stock_id.1]'
+    type: input
+    name: any.stock_id.1
+  - placeholder: '%[input:any.entity_id.current_product]'
+    type: input
+    name: any.entity_id.current_product
+  constants:
+  - is_limit: true
+    value: '20'
+  all_tables:
+  - abccatalog_category_product_index_store3
+  - abccatalog_product_entity
+  - abccatalog_product_index_price
+  - abccatalog_product_link
+  - abccatalog_product_link_attribute_int
+  - abccataloginventory_stock_item
+  - abccataloginventory_stock_status
+  all_columns:
+  - _linked_to_product_id
+  - attribute_set_id
+  - cat_index_position
+  - created_at
+  - created_in
+  - entity_id
+  - final_price
+  - has_options
+  - inventory_in_stock
+  - is_salable
+  - link_id
+  - max_price
+  - min_price
+  - minimal_price
+  - position
+  - price
+  - required_options
+  - row_id
+  - sku
+  - tax_class_id
+  - tier_price
+  - type_id
+  - updated_at
+  - updated_in
+  html_block: product.info.upsell
+  result_type: fetchAll
+- index: 240
   input_index: 244
   parent_indexes: []
   has_children: false
@@ -9210,7 +9527,7 @@ queries:
   - url_rewrite_id
   html_block: product.info.upsell
   result_type: fetchAll
-- index: 235
+- index: 241
   input_index: 245
   parent_indexes: []
   has_children: false
@@ -9247,7 +9564,7 @@ queries:
   - to_date
   html_block: product.info.upsell
   result_type: fetchAll
-- index: 236
+- index: 242
   input_index: 246
   parent_indexes: []
   has_children: false
@@ -9280,7 +9597,7 @@ queries:
   - block_id
   html_block: zIFltS0E24vn2LMuNdn61vBfgy9DY7qn
   result_type: fetchCol
-- index: 237
+- index: 243
   input_index: 247
   parent_indexes: []
   has_children: false
@@ -9313,7 +9630,7 @@ queries:
   - updated_in
   html_block: zIFltS0E24vn2LMuNdn61vBfgy9DY7qn
   result_type: fetchRow
-- index: 238
+- index: 244
   input_index: 248
   parent_indexes: []
   has_children: false
@@ -9396,27 +9713,27 @@ parameters:
     undefined: 0
 stats:
   non_limit_constants: 9
-  processing_time: 377.914
-  value_index_filter_candidate_checks_per_mille: 494
-  value_index_filter_candidate_query_checks: 35800
+  processing_time: 134.78
+  value_index_filter_candidate_checks_per_mille: 497
+  value_index_filter_candidate_query_checks: 37144
   value_index_filter_enabled: 1
-  value_index_filter_fallback_queries: 49
-  value_index_filter_filtered_queries: 190
+  value_index_filter_fallback_queries: 52
+  value_index_filter_filtered_queries: 193
   value_index_filter_no_filterable_item_queries: 142
-  value_index_filter_previous_query_checks: 72390
-  value_index_filter_pruned_checks_per_mille: 505
-  value_index_filter_pruned_query_checks: 36590
-  value_index_shadow_actual_query_matches: 22982
-  value_index_shadow_candidate_checks_per_mille: 184
-  value_index_shadow_candidate_query_checks: 61065
+  value_index_filter_previous_query_checks: 74691
+  value_index_filter_pruned_checks_per_mille: 502
+  value_index_filter_pruned_query_checks: 37547
+  value_index_shadow_actual_query_matches: 24098
+  value_index_shadow_candidate_checks_per_mille: 185
+  value_index_shadow_candidate_query_checks: 65126
   value_index_shadow_distinct_value_keys: 689
-  value_index_shadow_indexed_queries: 381
-  value_index_shadow_items_checked: 1237
-  value_index_shadow_items_supported: 1237
+  value_index_shadow_indexed_queries: 387
+  value_index_shadow_items_checked: 1286
+  value_index_shadow_items_supported: 1286
   value_index_shadow_items_with_missed_matches: 0
   value_index_shadow_missed_query_matches: 0
-  value_index_shadow_previous_query_checks: 330084
-  value_index_shadow_prunable_checks_per_mille: 815
-  value_index_shadow_prunable_query_checks: 269019
+  value_index_shadow_previous_query_checks: 350997
+  value_index_shadow_prunable_checks_per_mille: 814
+  value_index_shadow_prunable_query_checks: 285871
   value_index_shadow_unsupported_queries: 2
   value_position_match_index_enabled: 1
