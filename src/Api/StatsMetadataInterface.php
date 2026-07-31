@@ -8,6 +8,7 @@ interface StatsMetadataInterface
 {
     public const QUERY = 'query';
     public const QUERY_COUNT = 'query_count';
+    public const CACHEABLE_QUERY_COUNT = 'cacheable_query_count';
     public const ENERGETIC = 'energetic';
     public const ENERGETIC_COUNT = 'energetic_count';
     public const SQL_CACHE_ID = 'sql_cache_id';

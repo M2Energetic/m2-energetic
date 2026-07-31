@@ -357,7 +357,8 @@ class Mysql extends CoreMysql
                 $resultType,
                 $sql,
                 $bind,
-                $fetchMode
+                $fetchMode,
+                $cacheId
             );
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES)) {
@@ -396,6 +397,7 @@ class Mysql extends CoreMysql
      * @param string|Zend_Db_Select $sql
      * @param mixed $bind
      * @param mixed $fetchMode
+     * @param string|null $cacheId
      *
      * @return mixed
      */
@@ -403,7 +405,8 @@ class Mysql extends CoreMysql
         $resultType,
         $sql,
         $bind = [],
-        $fetchMode = null
+        $fetchMode = null,
+        $cacheId = null
     ) {
         $shouldDoStats = $this->shouldDoStats();
 
@@ -429,10 +432,14 @@ class Mysql extends CoreMysql
             return parent::$resultType($sql, $bind, $fetchMode);
         } finally {
             if ($shouldDoStats) {
+                $hasRequestAttributes = $this
+                    ->energeticRegistry
+                    ->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES);
+
                 if (!$this->isCollect()
                     // during collect we count queries only from
                     // the moment we have captured request attributes
-                    || $this->energeticRegistry->has(RegistryMetadataInterface::REQUEST_ATTRIBUTES)
+                    || $hasRequestAttributes
                 ) {
                     $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
 
@@ -445,6 +452,19 @@ class Mysql extends CoreMysql
                         $stats[StatsMetadataInterface::QUERY_COUNT] = 0;
                     }
                     $stats[StatsMetadataInterface::QUERY_COUNT] += 1;
+
+                    if ($cacheId) {
+                        $isCacheable = EnergeticSqlCacheIdProvider::UNCACHEABLE_MARKER !== $cacheId;
+                        if ($isCacheable
+                            && $hasRequestAttributes
+                            && !$this->energeticRegistry->get(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY)
+                        ) {
+                            if (!isset($stats[StatsMetadataInterface::CACHEABLE_QUERY_COUNT])) {
+                                $stats[StatsMetadataInterface::CACHEABLE_QUERY_COUNT] = 0;
+                            }
+                            $stats[StatsMetadataInterface::CACHEABLE_QUERY_COUNT] += 1;
+                        }
+                    }
 
                     $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
                 }

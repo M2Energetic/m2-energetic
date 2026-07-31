@@ -22,6 +22,7 @@ trait StatsTrait
             [
                 StatsMetadataInterface::QUERY => 0,
                 StatsMetadataInterface::QUERY_COUNT => 0,
+                StatsMetadataInterface::CACHEABLE_QUERY_COUNT => 0,
                 StatsMetadataInterface::ENERGETIC => 0,
                 StatsMetadataInterface::ENERGETIC_COUNT => 0,
                 StatsMetadataInterface::SQL_CACHE_ID => 0,

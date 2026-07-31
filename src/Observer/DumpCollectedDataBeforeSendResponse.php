@@ -145,6 +145,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
                 'stats' => [
                     StatsMetadataInterface::QUERY => $stats[StatsMetadataInterface::QUERY],
                     StatsMetadataInterface::QUERY_COUNT => $stats[StatsMetadataInterface::QUERY_COUNT],
+                    StatsMetadataInterface::CACHEABLE_QUERY_COUNT => $stats[StatsMetadataInterface::CACHEABLE_QUERY_COUNT],
                     StatsMetadataInterface::SQL_CACHE_ID => $stats[StatsMetadataInterface::SQL_CACHE_ID],
                     StatsMetadataInterface::DEPLOYMENT_CONFIG_GET => $stats[StatsMetadataInterface::DEPLOYMENT_CONFIG_GET],
                     StatsMetadataInterface::GENERATE_CACHED_CONFIG => $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG],
