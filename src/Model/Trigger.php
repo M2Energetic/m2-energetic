@@ -281,9 +281,10 @@ class Trigger
      */
     private function getCurrentProductId($storeId, $uri)
     {
-        // if $uri contains /catalog/product/view/ then get ID from /id/NNNN/ part
+        // if $uri contains /catalog/product/view/ then get ID from /id/NNNN part
+        // (with or without trailing slash)
         if (0 === strpos($uri, '/catalog/product/view/')) {
-            preg_match('/\/id\/(\d+)\//', $uri, $matches);
+            preg_match('#/id/(\d+)(?=/|$)#', $uri, $matches);
             if (isset($matches[1])) {
                 return (int) $matches[1];
             }
