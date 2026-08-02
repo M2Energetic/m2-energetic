@@ -416,6 +416,11 @@ function fetchProductRequestPaths(
 ): array {
     $requestPaths = [];
 
+    echo sprintf(
+        "Getting results from AutoProductsProvider in store ID %d\n",
+        $storeId
+    );
+
     foreach ($productTypes as $productType) {
         for ($i = 0; $i < $limit; $i++) {
             $rows = $autoProductsProvider->provide(
@@ -435,7 +440,7 @@ function fetchProductRequestPaths(
                 );
                 if (!$rows) {
                     echo sprintf(
-                        "AutoProductsProvider returned emtpy result for product type '%s' in store ID %d\n",
+                        "AutoProductsProvider returned empty result for product type '%s' in store ID %d\n",
                         $productType,
                         $storeId
                     );
@@ -445,8 +450,19 @@ function fetchProductRequestPaths(
 
             $requestPath = $rows[0]['request_path'];
             if (trim($requestPath) === '') {
+                echo sprintf(
+                    "AutoProductsProvider returned empty requestPath for product type '%s' in store ID %d\n",
+                    $productType,
+                    $storeId
+                );
                 continue;
             }
+            echo sprintf(
+                "AutoProductsProvider returned request path '%s' for product type '%s' in store ID %d\n",
+                $requestPath,
+                $productType,
+                $storeId
+            );
             $requestPaths[] = $requestPath;
 
             $productId = $rows[0]['entity_id'];
@@ -464,7 +480,15 @@ function fetchProductRequestPaths(
         }
     }
 
-    return array_values(array_unique($requestPaths));
+    $result = array_values(array_unique($requestPaths));
+
+    echo sprintf(
+        "AutoProductsProvider returned %d request paths in store ID %d\n",
+        count($result),
+        $storeId
+    );
+
+    return $result;
 }
 
 /**
