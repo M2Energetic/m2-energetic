@@ -12,6 +12,8 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Api\ConceptDTOInterface;
+use PCODE\M2Energetic\Provider\ConceptsProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
@@ -33,12 +35,19 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
      */
     private $energeticConfigProvider;
 
+    /**
+     * @var ConceptsProvider
+     */
+    private $conceptsProvider;
+
     public function __construct(
         Registry $energeticRegistry,
-        ConfigProvider $energeticConfigProvider
+        ConfigProvider $energeticConfigProvider,
+        ConceptsProvider $conceptsProvider
     ) {
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
+        $this->conceptsProvider = $conceptsProvider;
     }
 
     /**
@@ -136,6 +145,16 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
                 'system_entities' => $this->getSystemEntitiesProvider()->provide(
                     $requestAttributes['store_id']
                 ),
+                'concepts' => array_map(
+                    function (ConceptDTOInterface $c) { return $c->toArray(); },
+                    $this->getConcepts(
+                        $systemConfig['table_prefix'],
+                        $requestAttributes['website_id'],
+                        $requestAttributes['store_id'],
+                        $requestAttributes['current_customer']['entity_id'] ?? null,
+                        $requestAttributes['current_product']['entity_id'] ?? null
+                    )
+                ),
 
                 'collected_queries' => $collectedQueriesYaml,
                 'db_schema' => [
@@ -200,6 +219,34 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             $requestAttributes['current_product']['product_type'],
             $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',
             $fileNameSuffix
+        );
+    }
+
+    /**
+     * @param string $tablePrefix
+     * @param int $currentWebsiteId
+     * @param int $currentStoreId
+     * @param int|null $currentCustomerId
+     * @param int|null $currentProductId
+     *
+     * @return ConceptDTOInterface[]
+     */
+    private function getConcepts(
+        $tablePrefix,
+        $currentWebsiteId,
+        $currentStoreId,
+        $currentCustomerId,
+        $currentProductId
+    ) {
+        $currentCustomerId = $currentCustomerId ? (int) $currentCustomerId : null;
+        $currentProductId = $currentProductId ? (int) $currentProductId : null;
+
+        return $this->conceptsProvider->provide(
+            $tablePrefix,
+            (int) $currentWebsiteId,
+            (int) $currentStoreId,
+            $currentCustomerId,
+            $currentProductId
         );
     }
 }

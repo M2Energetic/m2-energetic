@@ -158,6 +158,9 @@ class TriggerPayloadProvider
                 'current_product_id' => $currentProductId, // optional
                 'cookie_header' => (string) $this->request->getServerValue('HTTP_COOKIE', ''), // required
                 'is_cold_request' => $isColdRequest, // required
+                'is_log_missed_queries' => $this->energeticConfigProvider->getConfig(
+                    ConfigMetadataInterface::IS_LOG_MISSED_QUERIES
+                ), // required
 
                 // overrides
                 'any.date.current' => date('Y-m-d'), // required

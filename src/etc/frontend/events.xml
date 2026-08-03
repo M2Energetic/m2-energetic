@@ -7,5 +7,6 @@
     <event name="controller_front_send_response_before">
         <observer name="PCODE_M2Energetic::dump_collected_data_before_send_response" instance="PCODE\M2Energetic\Observer\DumpCollectedDataBeforeSendResponse"/>
         <observer name="PCODE_M2Energetic::dump_stats_before_send_response" instance="PCODE\M2Energetic\Observer\DumpStatsBeforeSendResponse"/>
+        <observer name="PCODE_M2Energetic::dump_missed_queries_before_send_response" instance="PCODE\M2Energetic\Observer\DumpMissedQueriesBeforeSendResponse"/>
     </event>
 </config>

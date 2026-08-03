@@ -3,6 +3,8 @@
     <!-- has to be declared in main scope -->
     <preference for="Magento\Framework\App\ResourceConnection\ConnectionAdapterInterface" type="PCODE\M2Energetic\Model\ResourceModel\Type\Db\Pdo\Mysql"/>
 
+    <preference for="PCODE\M2Energetic\Api\ConceptDTOInterface" type="PCODE\M2Energetic\Model\ConceptDTO"/>
+
     <!-- has to be declared in main scope -->
     <type name="Magento\Framework\App\Http">
         <plugin name="PCODE_M2Energetic::trigger" type="PCODE\M2Energetic\Plugin\TriggerPlugin"/>
@@ -35,6 +37,14 @@
     <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCurlService">
         <arguments>
             <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+
+    <type name="PCODE\M2Energetic\Provider\ConceptsProvider">
+        <arguments>
+            <argument name="pool" xsi:type="array">
+                <item name="any_current_theme_id" xsi:type="object">PCODE\M2Energetic\Provider\Concepts\AnyCurrentThemeId</item>
+            </argument>
         </arguments>
     </type>
 

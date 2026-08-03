@@ -8,6 +8,7 @@ use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
 
 trait LoggerTrait
 {
@@ -15,12 +16,19 @@ trait LoggerTrait
     use DeferredDependenciesTrait;
     use HtmlBlockExclusionTrait;
 
+    /**
+     * @var SqlResultFromRedisProvider
+     */
+    private $sqlResultFromRedisProvider;
+
     public function __construct(
         ConfigProvider $configProvider,
-        Registry $energeticRegistry
+        Registry $energeticRegistry,
+        SqlResultFromRedisProvider $sqlResultFromRedisProvider
     ) {
         $this->energeticConfigProvider = $configProvider;
         $this->energeticRegistry = $energeticRegistry;
+        $this->sqlResultFromRedisProvider = $sqlResultFromRedisProvider;
 
         // phpcs:disable Magento2.Security.InsecureFunction.Found
         assert(

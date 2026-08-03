@@ -31,6 +31,7 @@ interface ConfigMetadataInterface
     public const IS_LOG_UNCACHED_QUERIES = 'is_log_uncached_queries';
     public const IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE = 'is_log_uncached_queries_only_cacheable';
     public const IS_LOG_CACHED_QUERIES = 'is_log_cached_queries';
+    public const IS_LOG_MISSED_QUERIES = 'is_log_missed_queries';
     public const IS_LOG_TRIGGER_TIME = 'is_log_trigger_time';
     public const IS_LOG_STATS = 'is_log_stats';
     public const IS_LOG_ENABLE_BACKTRACE = 'is_log_enable_backtrace';

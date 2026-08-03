@@ -32,6 +32,7 @@ trait DeferredAssertTrait
             ConfigMetadataInterface::IS_LOG_CACHED_QUERIES,
             ConfigMetadataInterface::IS_LOG_TRIGGER_TIME,
             ConfigMetadataInterface::IS_LOG_STATS,
+            ConfigMetadataInterface::IS_LOG_MISSED_QUERIES,
         ];
         foreach ($configKeys as $configKey) {
             if ($this->energeticConfigProvider->getConfig($configKey)) {

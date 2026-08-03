@@ -149,7 +149,9 @@ class SqlResultFromRedisProvider
             if (null !== $this->allData
                 && array_key_exists($cacheId, $this->allData)
             ) {
-                if ($shouldDoStats) {
+                if ($shouldDoStats
+                   || $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_MISSED_QUERIES)
+                ) {
                     $cacheSeenHitCacheIds = $this->energeticRegistry->get(
                         RegistryMetadataInterface::CACHE_SEEN_HIT_CACHE_IDS
                     ) ?? [];
@@ -175,6 +177,14 @@ class SqlResultFromRedisProvider
     }
 
     /**
+     * @return array
+     */
+    public function getAllData()
+    {
+        return $this->allData;
+    }
+
+    /**
      * @param string $cacheId
      *
      * @return mixed|false
@@ -183,18 +193,22 @@ class SqlResultFromRedisProvider
     {
         $data = $this->allData[$cacheId];
 
-        if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
-            $blacklistedTables = $this->energeticRegistry->get(
-                RegistryMetadataInterface::BLACKLISTED_TABLES
-            ) ?? [];
-
-            if (array_intersect($data['all_tables'], $blacklistedTables)) {
-                return false;
+        if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED)) {
+            if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_MISSED_QUERIES)) {
+                return $data;
             }
 
             return $data['cache_value'];
         }
 
-        return $data;
+        $blacklistedTables = $this->energeticRegistry->get(
+            RegistryMetadataInterface::BLACKLISTED_TABLES
+        ) ?? [];
+
+        if (array_intersect($data['all_tables'], $blacklistedTables)) {
+            return false;
+        }
+
+        return $data['cache_value'];
     }
 }

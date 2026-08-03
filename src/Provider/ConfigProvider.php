@@ -144,6 +144,7 @@ class ConfigProvider
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES => $this->isLogUncachedQueries(),
                     ConfigMetadataInterface::IS_LOG_UNCACHED_QUERIES_ONLY_CACHEABLE => $this->isLogUncachedQueriesOnlyCacheable(),
                     ConfigMetadataInterface::IS_LOG_CACHED_QUERIES => $this->isLogCachedQueries(),
+                    ConfigMetadataInterface::IS_LOG_MISSED_QUERIES => $this->isLogMissedQueries(),
                     ConfigMetadataInterface::IS_LOG_TRIGGER_TIME => $this->isLogTriggerTime(),
                     ConfigMetadataInterface::IS_LOG_STATS => $this->isLogStats(),
                     ConfigMetadataInterface::IS_LOG_ENABLE_BACKTRACE => $this->isLogEnableBacktrace(),
@@ -418,7 +419,7 @@ class ConfigProvider
      */
     private function isLogUncachedQueries()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/uncached_queries',
             false
         );
@@ -429,7 +430,7 @@ class ConfigProvider
      */
     private function isLogUncachedQueriesOnlyCacheable()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/uncached_queries_only_cacheable',
             true
         );
@@ -440,8 +441,19 @@ class ConfigProvider
      */
     private function isLogCachedQueries()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/cached_queries',
+            false
+        );
+    }
+
+    /**
+     * @return bool
+     */
+    private function isLogMissedQueries()
+    {
+        return (bool) $this->getFromDeploymentData(
+            'energetic/log/missed_queries',
             false
         );
     }
@@ -451,7 +463,7 @@ class ConfigProvider
      */
     private function isLogTriggerTime()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/trigger_time',
             false
         );
@@ -462,7 +474,7 @@ class ConfigProvider
      */
     private function isLogStats()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/stats',
             false
         );
@@ -473,7 +485,7 @@ class ConfigProvider
      */
     private function isLogEnableBacktrace()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/enable_backtrace',
             false
         );
@@ -495,7 +507,7 @@ class ConfigProvider
      */
     private function isLogPerSession()
     {
-        return $this->getFromDeploymentData(
+        return (bool) $this->getFromDeploymentData(
             'energetic/log/per_session',
             false
         );
