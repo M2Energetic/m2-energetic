@@ -23,9 +23,11 @@ use PCODE\M2Energetic\Provider\HomePageUrlProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
 use PCODE\M2Energetic\Provider\IsHyvaProvider;
 use PCODE\M2Energetic\Provider\IsHtmlProvider;
-use PCODE\M2Energetic\Provider\HomepageProductIdsProvider;
-use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
 use PCODE\M2Energetic\Provider\AutoProductsProvider;
+use PCODE\M2Energetic\Provider\ConceptsProvider;
+use PCODE\M2Energetic\Provider\HomepageProductIdsProvider;
+use PCODE\M2Energetic\Provider\MetadataTablesDataProvider;
+use PCODE\M2Energetic\Provider\ProductsDataByPathsProvider;
 use PCODE\M2Energetic\Provider\SystemConfigProvider;
 use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use PCODE\M2Energetic\Service\FlushCachesService;
@@ -176,6 +178,16 @@ trait DeferredDependenciesTrait
      * @var AutoPathsProvider
      */
     private $autoPathsProvider;
+
+    /**
+     * @var ConceptsProvider
+     */
+    private $conceptsProvider;
+
+    /**
+     * @var MetadataTablesDataProvider
+     */
+    private $metadataTablesDataProvider;
 
     /**
      * @return QueryLogger
@@ -540,5 +552,31 @@ trait DeferredDependenciesTrait
         }
 
         return $this->autoPathsProvider;
+    }
+
+    /**
+     * @return ConceptsProvider
+     */
+    private function getConceptsProvider()
+    {
+        if (null === $this->conceptsProvider) {
+            $this->conceptsProvider = ObjectManager::getInstance()
+                ->get(ConceptsProvider::class);
+        }
+
+        return $this->conceptsProvider;
+    }
+
+    /**
+     * @return MetadataTablesDataProvider
+     */
+    private function getMetadataTablesDataProvider()
+    {
+        if (null === $this->metadataTablesDataProvider) {
+            $this->metadataTablesDataProvider = ObjectManager::getInstance()
+                ->get(MetadataTablesDataProvider::class);
+        }
+
+        return $this->metadataTablesDataProvider;
     }
 }

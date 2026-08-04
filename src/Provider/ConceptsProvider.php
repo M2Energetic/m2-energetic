@@ -13,12 +13,12 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
 use PCODE\M2Energetic\Model\Util\Sql as EnergeticSqlUtil;
 use PCODE\M2Energetic\Traits\CollectTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+// use PCODE\M2Energetic\Traits\DeferredDependenciesTrait; // TODO: remove
 
 class ConceptsProvider
 {
     use CollectTrait;
-    use DeferredDependenciesTrait;
+    // use DeferredDependenciesTrait; // TODO: remove
 
     /**
      * @var ResourceConnection

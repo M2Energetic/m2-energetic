@@ -27,6 +27,7 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Yaml\Yaml;
 use Zend_Db_Expr;
 
 class CollectSamplesCommand extends Command
@@ -548,6 +549,8 @@ class CollectSamplesCommand extends Command
             $storeId,
             $hyvaStoreId
         );
+
+        $this->writeMetadataTablesInfo();
 
         return $result;
     }
@@ -1091,5 +1094,45 @@ EOT
                 . 'review rating option queries may be absent from samples.</comment>'
             );
         }
+    }
+
+    private function writeMetadataTablesInfo()
+    {
+        $systemConfig = $this->getSystemConfigProvider()->provide();
+
+        $data = $this->getMetadataTablesDataProvider()->provide(
+            $systemConfig['table_prefix']
+        );
+
+        $yamlDumpArgs = [
+            $data,
+            90,
+            4,
+        ];
+
+        // ReflectionUtil is used only during collect
+        // pull it from deferred dependencies
+        $yamlDumpHasFlagsParam = $this->getReflectionUtil()->methodHasParameter(
+            Yaml::class,
+            'dump',
+            'flags'
+        );
+        if ($yamlDumpHasFlagsParam) {
+            $yamlDumpArgs[] = 128; // Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
+        }
+
+        // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
+        $yaml = call_user_func_array([Yaml::class, 'dump'], $yamlDumpArgs);
+        // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
+
+        $relativePath = sprintf(
+            '%s/metadata_tables.txt',
+            CollectMetadataInterface::OUTPUT_DIRECTORY
+        );
+
+        $this->getFilesystem()->saveVarFile(
+            $relativePath,
+            $yaml
+        );
     }
 }

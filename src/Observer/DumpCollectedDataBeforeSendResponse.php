@@ -13,7 +13,6 @@ use PCODE\M2Energetic\Api\StatsMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Api\ConceptDTOInterface;
-use PCODE\M2Energetic\Provider\ConceptsProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
 use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
@@ -35,19 +34,12 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
      */
     private $energeticConfigProvider;
 
-    /**
-     * @var ConceptsProvider
-     */
-    private $conceptsProvider;
-
     public function __construct(
         Registry $energeticRegistry,
-        ConfigProvider $energeticConfigProvider,
-        ConceptsProvider $conceptsProvider
+        ConfigProvider $energeticConfigProvider
     ) {
         $this->energeticRegistry = $energeticRegistry;
         $this->energeticConfigProvider = $energeticConfigProvider;
-        $this->conceptsProvider = $conceptsProvider;
     }
 
     /**
@@ -134,6 +126,8 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
             ->provide($requestAttributes['store_id']);
         $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
 
+        $tablePrefix = $systemConfig['table_prefix'];
+
         $yamlDumpArgs = [
             [
                 'system_config' => $systemConfig,
@@ -148,7 +142,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
                 'concepts' => array_map(
                     function (ConceptDTOInterface $c) { return $c->toArray(); },
                     $this->getConcepts(
-                        $systemConfig['table_prefix'],
+                        $tablePrefix,
                         $requestAttributes['website_id'],
                         $requestAttributes['store_id'],
                         $requestAttributes['current_customer']['entity_id'] ?? null,
@@ -241,7 +235,7 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         $currentCustomerId = $currentCustomerId ? (int) $currentCustomerId : null;
         $currentProductId = $currentProductId ? (int) $currentProductId : null;
 
-        return $this->conceptsProvider->provide(
+        return $this->getConceptsProvider()->provide(
             $tablePrefix,
             (int) $currentWebsiteId,
             (int) $currentStoreId,
