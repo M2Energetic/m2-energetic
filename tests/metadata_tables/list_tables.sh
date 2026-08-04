@@ -118,7 +118,7 @@ fi
 TABLES=()
 while IFS= read -r table; do
     TABLES+=("$table")
-done < <(grep -oP "^\s+'([a-z_0-9]+)'\s*=>\s*\[" "$INTERFACE_FILE" \
+done < <(grep -oP "^\s+'(?!include_columns|exclude_columns)([a-z_0-9]+)'\s*=>\s*\[" "$INTERFACE_FILE" \
     | grep -oP "'\K[a-z_0-9]+" \
     | sort)
 
