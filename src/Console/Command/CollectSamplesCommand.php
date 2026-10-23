@@ -1126,7 +1126,7 @@ EOT
         // phpcs:enable Magento2.Functions.DiscouragedFunction.Discouraged
 
         $relativePath = sprintf(
-            '%s/metadata_tables.txt',
+            '%s/metadata_tables.yaml',
             CollectMetadataInterface::OUTPUT_DIRECTORY
         );
 

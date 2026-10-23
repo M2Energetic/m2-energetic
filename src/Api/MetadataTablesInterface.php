@@ -271,6 +271,8 @@ interface MetadataTablesInterface
         'customer_entity',
         'customer_grid_flat',
         'customer_visitor',
+        'eav_attribute_option', # added
+        'eav_attribute_option_value', # added
         'email_abandoned_cart',
         'email_automation',
         'email_campaign',

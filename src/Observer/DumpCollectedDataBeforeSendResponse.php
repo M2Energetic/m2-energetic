@@ -194,10 +194,10 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         $requestAttributes,
         $collectFullActionName
     ) {
-        $fileNameSuffix = '';
+        $cachedStatus = 'hot';
         $isColdRequest = $requestAttributes['is_cold_request'];
         if ($isColdRequest) {
-            $fileNameSuffix = '_cold';
+            $cachedStatus = 'cold';
         }
 
         $hyvaDirectory = '';
@@ -206,13 +206,13 @@ class DumpCollectedDataBeforeSendResponse implements ObserverInterface
         }
 
         return sprintf(
-            '%s/%s%s/%s/%s%s.yaml',
+            '%s/%s%s/%s/%s/%s.yaml',
             CollectMetadataInterface::OUTPUT_DIRECTORY,
             $hyvaDirectory,
             $collectFullActionName,
+            $cachedStatus,
             $requestAttributes['current_product']['product_type'],
-            $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest',
-            $fileNameSuffix
+            $requestAttributes['current_customer']['entity_id'] ? 'customer' : 'guest'
         );
     }
 
