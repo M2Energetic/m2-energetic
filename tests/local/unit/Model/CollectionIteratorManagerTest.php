@@ -90,20 +90,7 @@ final class CollectionIteratorManagerTest extends TestCase
 
         $this->iterateAndReturnEarly($subject, $collection);
 
-        $this->assertSame(0, $this->getNestingLevel($subject));
-
-        $subject->beforeGetIterator($collection, true);
-        $iterator = $subject->afterGetIterator(
-            new ArrayIterator([new stdClass()]),
-            $collection
-        );
-        $iterator->rewind();
-        $iterator->valid();
-        $iterator->current();
-
-        $this->assertSame(111, $subject->getDriverQueryIndex());
-        $this->assertSame([111, 112, 113], $subject->getDriverQueryIndexes());
-        $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+        $this->assertSame([], $subject->getIteratorContext());
     }
 
     public function testIteratorDoesNotChooseArbitraryDriverWhenThereIsNoMainDriver()
@@ -390,6 +377,196 @@ final class CollectionIteratorManagerTest extends TestCase
         }
     }
 
+    public function testSerializesOrderedActiveDriverFramesForOneLevel()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $collection, 111, 112, 113);
+        $iterator = $this->startIterator($subject, $collection);
+
+        $this->assertSame(
+            [[
+                'depth' => 0,
+                'driver_query_index' => 111,
+                'driver_query_candidate_indexes' => [111, 112, 113],
+                'main_driver_query_indexes' => [111],
+                'inside_driver_query' => false,
+                'inside_iterator' => true,
+                'driver_query_item_location' => [null],
+            ]],
+            $subject->getIteratorContext()
+        );
+    }
+
+    public function testSerializesOuterAndInnerFramesForNestedCollection()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $innerCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $outerIterator = $this->startIterator($subject, $outerCollection);
+        $outerIterator->current();
+        $subject->beforeGetIterator($innerCollection);
+        $this->loadCollectionWithDrivers($subject, $innerCollection, 219, 220);
+        $innerIterator = $this->startIterator($subject, $innerCollection);
+        $innerIterator->current();
+
+        $context = $subject->getIteratorContext();
+
+        $this->assertCount(2, $context);
+        $this->assertSame(111, $context[0]['driver_query_index']);
+        $this->assertSame(219, $context[1]['driver_query_index']);
+        $this->assertSame(0, $context[0]['depth']);
+        $this->assertSame(1, $context[1]['depth']);
+    }
+
+    public function testSerializesThreeActiveFramesInOuterToInnerOrder()
+    {
+        $subject = $this->createSubject();
+        $firstCollection = new stdClass();
+        $secondCollection = new stdClass();
+        $thirdCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $firstCollection, 111);
+        $firstIterator = $this->startIterator($subject, $firstCollection);
+        $subject->beforeGetIterator($secondCollection);
+        $this->loadCollectionWithDrivers($subject, $secondCollection, 219);
+        $secondIterator = $this->startIterator($subject, $secondCollection);
+        $subject->beforeGetIterator($thirdCollection);
+        $this->loadCollectionWithDrivers($subject, $thirdCollection, 319);
+        $thirdIterator = $this->startIterator($subject, $thirdCollection);
+
+        $this->assertSame(
+            [111, 219, 319],
+            array_column($subject->getIteratorContext(), 'driver_query_index')
+        );
+    }
+
+    public function testNestedGetItemsPreservesOuterFrame()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $innerCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $outerIterator = $this->startIterator($subject, $outerCollection);
+        $outerIterator->current();
+        $subject->beforeGetIterator($innerCollection);
+        $this->loadCollectionWithDrivers($subject, $innerCollection, 219, 220);
+        $innerIterator = $this->startIterator($subject, $innerCollection);
+        $innerIterator->current();
+        $subject->activateItemsIteration($innerCollection, [new stdClass()]);
+
+        $context = $subject->getIteratorContext();
+
+        $this->assertSame(
+            [111, 219],
+            array_column($context, 'driver_query_index')
+        );
+        $this->assertSame([111], $context[0]['driver_query_candidate_indexes']);
+        $this->assertSame([219, 220], $context[1]['driver_query_candidate_indexes']);
+    }
+
+    public function testEmptyChildCollectionDoesNotCreateSyntheticFrame()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $innerCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $outerIterator = $this->startIterator($subject, $outerCollection);
+        $outerIterator->current();
+        $subject->beforeCollectionLoad($innerCollection);
+        $subject->afterCollectionLoad();
+        $subject->activateItemsIteration($innerCollection, []);
+
+        $this->assertCount(1, $subject->getIteratorContext());
+        $this->assertSame(111, $subject->getIteratorContext()[0]['driver_query_index']);
+    }
+
+    public function testEarlyReturnRestoresPreviousContext()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $collection, 111);
+        $this->iterateAndReturnEarly($subject, $collection);
+
+        $this->assertSame([], $subject->getIteratorContext());
+    }
+
+    public function testExceptionRestoresPreviousContext()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $innerCollection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $outerIterator = $this->startIterator($subject, $outerCollection);
+        $outerIterator->current();
+        $subject->beforeCollectionLoad($innerCollection);
+        try {
+            throw new RuntimeException('stop nested collection');
+        } catch (RuntimeException $exception) {
+            $subject->afterCollectionLoad();
+        }
+
+        $this->assertSame([111], array_column($subject->getIteratorContext(), 'driver_query_index'));
+    }
+
+    public function testAmbiguousCandidatesAreNotResolvedArbitrarily()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $subject->beforeCollectionLoad($collection);
+        $subject->registerDriverQuery(112, false);
+        $subject->registerDriverQuery(113, false);
+        $subject->afterCollectionLoad();
+        $iterator = $this->startIterator($subject, $collection);
+        $iterator->current();
+
+        $this->assertNull($subject->getIteratorContext()[0]['driver_query_index']);
+        $this->assertSame([112, 113], $subject->getIteratorContext()[0]['driver_query_candidate_indexes']);
+    }
+
+    public function testSerializedContextDoesNotContainObjectHash()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $collection, 111);
+        $this->startIterator($subject, $collection);
+
+        $serializedContext = json_encode($subject->getIteratorContext());
+
+        $this->assertNotFalse($serializedContext);
+        $this->assertSame(
+            false,
+            strpos($serializedContext, spl_object_hash($collection))
+        );
+    }
+
+    public function testLegacyCollectorFieldsRemainPresent()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+
+        $this->loadCollectionWithDrivers($subject, $collection, 111, 112);
+        $iterator = $this->startIterator($subject, $collection);
+        $iterator->current();
+
+        $this->assertSame(111, $subject->getDriverQueryIndex());
+        $this->assertSame([111, 112], $subject->getDriverQueryIndexes());
+        $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+        $this->assertSame(
+            [1],
+            $subject->getIteratorContext()[0]['driver_query_item_location']
+        );
+    }
+
     private function createSubject()
     {
         $registry = new Registry();
@@ -400,6 +577,7 @@ final class CollectionIteratorManagerTest extends TestCase
 
     private function iterateAndReturnEarly($subject, $collection)
     {
+        $subject->beforeGetIterator($collection, true);
         $iterator = $subject->afterGetIterator(
             new ArrayIterator([new stdClass(), new stdClass()]),
             $collection

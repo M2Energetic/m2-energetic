@@ -69,6 +69,11 @@ class CollectionIteratorManager
     private $activeItemsCollectionIdPerNestingLevel = [];
 
     /**
+     * @var array
+     */
+    private $activeIteratorFrames = [];
+
+    /**
      * @var int
      */
     private $nonIterativeCollectionAccessNestingLevel = 0;
@@ -159,6 +164,7 @@ class CollectionIteratorManager
                 $state->incrementDriverQueryItemLocation();
                 $state->setInsideIterator(true);
                 $this->activeIteratorCollectionIdPerNestingLevel[$this->nestingLevel] = $collectionId;
+                $this->activeIteratorFrames[$this->nestingLevel] = $this->getIteratorFrame($collectionId);
             },
             function ($result) {
                 if (!$result) {
@@ -168,6 +174,7 @@ class CollectionIteratorManager
                         false
                     );
                     unset($this->activeIteratorCollectionIdPerNestingLevel[$this->nestingLevel]);
+                    unset($this->activeIteratorFrames[$this->nestingLevel]);
                     unset($this->activeItemsCollectionIdPerNestingLevel[$this->nestingLevel]);
                     unset($this->collectionIdPerNestingLevel[$this->nestingLevel]);
 
@@ -195,6 +202,7 @@ class CollectionIteratorManager
                     true
                 );
                 $this->activeIteratorCollectionIdPerNestingLevel[$this->nestingLevel] = $collectionId;
+                $this->activeIteratorFrames[$this->nestingLevel] = $this->getIteratorFrame($collectionId);
             }
         );
     }
@@ -289,6 +297,7 @@ class CollectionIteratorManager
         }
 
         unset($this->activeIteratorCollectionIdPerNestingLevel[$this->nestingLevel]);
+        unset($this->activeIteratorFrames[$this->nestingLevel]);
         unset($this->activeItemsCollectionIdPerNestingLevel[$this->nestingLevel]);
         unset($this->collectionIdPerNestingLevel[$this->nestingLevel]);
 
@@ -366,6 +375,125 @@ class CollectionIteratorManager
     public function isInsideNonIterativeCollectionAccess()
     {
         return $this->nonIterativeCollectionAccessNestingLevel > 0;
+    }
+
+    /**
+     * @return array
+     */
+    public function getIteratorContext()
+    {
+        $context = array_values($this->activeIteratorFrames);
+        foreach ($context as $depth => &$frame) {
+            $frame['depth'] = $depth;
+        }
+        unset($frame);
+
+        return $context;
+    }
+
+    /**
+     * @param string|null $collectionId
+     *
+     * @return array
+     */
+    private function getIteratorFrame($collectionId)
+    {
+        $collectionKey = null === $collectionId ? '' : $collectionId;
+        $driverQueryIndexes = $this->driverQueryIndexesByCollectionId[$collectionKey] ?? [];
+        $mainDriverQueryIndexes = $this->mainDriverQueryIndexesByCollectionId[$collectionKey] ?? [];
+        $driverQueryIndex = null;
+        if (1 === count($mainDriverQueryIndexes)) {
+            $driverQueryIndex = $mainDriverQueryIndexes[0];
+        } elseif (count($mainDriverQueryIndexes) === 0
+            && count($driverQueryIndexes) === 1
+        ) {
+            $driverQueryIndex = $driverQueryIndexes[0];
+        }
+
+        return [
+            'depth' => 0,
+            'driver_query_index' => $driverQueryIndex,
+            'driver_query_candidate_indexes' => $driverQueryIndexes,
+            'main_driver_query_indexes' => $mainDriverQueryIndexes,
+            'inside_driver_query' => $this->isInsideDriverQuery(),
+            'inside_iterator' => true,
+            'driver_query_item_location' => $this->getDriverQueryItemLocation(),
+        ];
+    }
+
+    /**
+     * @param int $level
+     *
+     * @return int|null
+     */
+    private function getDriverQueryIndexForState($level, $collectionId = null)
+    {
+        $state = $this->statePerNestingLevel[$level];
+        $driverQueryIndex = $state->getDriverQueryIndex();
+        if (null !== $driverQueryIndex) {
+            return $driverQueryIndex;
+        }
+
+        $mainDriverQueryIndexes = $this->getMainDriverQueryIndexesForState($level, $collectionId);
+        if (1 === count($mainDriverQueryIndexes)) {
+            return $mainDriverQueryIndexes[0];
+        }
+
+        $driverQueryIndexes = $this->getDriverQueryIndexesForState($level, $collectionId);
+        if (1 === count($driverQueryIndexes)) {
+            return $driverQueryIndexes[0];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param int $level
+     *
+     * @return int[]
+     */
+    private function getDriverQueryIndexesForState($level, $collectionId = null)
+    {
+        if (null !== $collectionId) {
+            return $this->driverQueryIndexesByCollectionId[$collectionId] ?? [];
+        }
+
+        return $this->driverQueryIndexesByItemLocation[
+            $this->getDriverQueryItemLocationKey($this->getDriverQueryItemLocationForState($level))
+        ] ?? [];
+    }
+
+    /**
+     * @param int $level
+     *
+     * @return int[]
+     */
+    private function getMainDriverQueryIndexesForState($level, $collectionId = null)
+    {
+        if (null !== $collectionId) {
+            return $this->mainDriverQueryIndexesByCollectionId[$collectionId] ?? [];
+        }
+
+        return $this->mainDriverQueryIndexesByItemLocation[
+            $this->getDriverQueryItemLocationKey($this->getDriverQueryItemLocationForState($level))
+        ] ?? [];
+    }
+
+    /**
+     * @param int $level
+     *
+     * @return array
+     */
+    private function getDriverQueryItemLocationForState($level)
+    {
+        $location = [];
+        foreach ($this->statePerNestingLevel as $stateLevel => $state) {
+            if ($stateLevel > 0 && $stateLevel <= $level) {
+                $location[] = $state->getDriverQueryItemLocation();
+            }
+        }
+
+        return $location;
     }
 
     /**
