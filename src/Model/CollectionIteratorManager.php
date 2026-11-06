@@ -66,6 +66,11 @@ class CollectionIteratorManager
     /**
      * @var array
      */
+    private $collectionDataContextStack = [];
+
+    /**
+     * @var array
+     */
     private $activeItemsCollectionIdPerNestingLevel = [];
 
     /**
@@ -223,6 +228,60 @@ class CollectionIteratorManager
      */
     public function beforeCollectionLoad($collection = null, $isLoaded = false)
     {
+        $this->beginCollectionLoad($collection, $isLoaded, true);
+    }
+
+    /**
+     * @param mixed $collection
+     *
+     * @return void
+     */
+    public function beforeCollectionData($collection)
+    {
+        $this->collectionDataContextStack[] = [
+            'nesting_level' => $this->nestingLevel,
+            'states' => $this->statePerNestingLevel,
+            'collection_ids' => $this->collectionIdPerNestingLevel,
+            'active_iterator_collection_ids' => $this->activeIteratorCollectionIdPerNestingLevel,
+            'active_items_collection_ids' => $this->activeItemsCollectionIdPerNestingLevel,
+            'active_iterator_frames' => $this->activeIteratorFrames,
+            'load_context_stack' => $this->loadContextStack,
+        ];
+        $collectionId = $this->getCollectionId($collection);
+        $reusesCurrentContext = null !== $collectionId
+            && $collectionId === $this->getCurrentCollectionId();
+
+        $this->beginCollectionLoad($collection, $reusesCurrentContext, false);
+    }
+
+    /**
+     * @return void
+     */
+    public function afterCollectionData()
+    {
+        $context = array_pop($this->collectionDataContextStack);
+        if (!$context) {
+            return;
+        }
+
+        $this->nestingLevel = $context['nesting_level'];
+        $this->statePerNestingLevel = $context['states'];
+        $this->collectionIdPerNestingLevel = $context['collection_ids'];
+        $this->activeIteratorCollectionIdPerNestingLevel = $context['active_iterator_collection_ids'];
+        $this->activeItemsCollectionIdPerNestingLevel = $context['active_items_collection_ids'];
+        $this->activeIteratorFrames = $context['active_iterator_frames'];
+        $this->loadContextStack = $context['load_context_stack'];
+    }
+
+    /**
+     * @param mixed $collection
+     * @param bool $isLoaded
+     * @param bool $resetDriverQueries
+     *
+     * @return void
+     */
+    private function beginCollectionLoad($collection, $isLoaded, $resetDriverQueries)
+    {
         if ($this->isInsideNonIterativeCollectionAccess()) {
             $this->loadContextStack[] = [
                 'level' => $this->nestingLevel,
@@ -256,7 +315,11 @@ class CollectionIteratorManager
             false
         );
         $this->getState()->setDriverQueryItemLocation(null);
-        $this->resetCurrentDriverQueries();
+        if ($resetDriverQueries) {
+            $this->resetCurrentDriverQueries();
+        } else {
+            $this->getState()->resetDriverQueries();
+        }
 
         $this->loadContextStack[] = [
             'level' => $this->nestingLevel,

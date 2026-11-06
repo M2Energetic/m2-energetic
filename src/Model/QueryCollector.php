@@ -171,9 +171,7 @@ class QueryCollector
             'magento_collection_main_driver_indexes' => $isMagentoCollectionIteratorQuery
                 ? $collectionIteratorManager->getMainDriverQueryIndexes()
                 : [],
-            'iterator_context' => $isMagentoCollectionIteratorQuery
-                ? $collectionIteratorManager->getIteratorContext()
-                : [],
+            'iterator_context' => $collectionIteratorManager->getIteratorContext(),
 
             'sql' => $sqlStr,
             'bind' => $bind,

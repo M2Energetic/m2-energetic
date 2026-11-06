@@ -266,6 +266,32 @@ class CollectionIteratorPlugin
 
     /**
      * @param Collection $subject
+     * @param callable $proceed
+     * @param mixed[] $arguments
+     *
+     * @return mixed
+     */
+    public function aroundGetData(Collection $subject, callable $proceed, ...$arguments)
+    {
+        if (
+            !$this->shouldProcess($subject)
+            || $this->getCollectionIteratorManager()->isInsideNonIterativeCollectionAccess()
+        ) {
+            return $proceed(...$arguments);
+        }
+
+        // A finally block is required to restore ownership after a failed raw read.
+        $collectionIteratorManager = $this->getCollectionIteratorManager();
+        $collectionIteratorManager->beforeCollectionData($subject);
+        try {
+            return $proceed(...$arguments);
+        } finally {
+            $collectionIteratorManager->afterCollectionData();
+        }
+    }
+
+    /**
+     * @param Collection $subject
      * @param Collection $result
      *
      * @return Collection

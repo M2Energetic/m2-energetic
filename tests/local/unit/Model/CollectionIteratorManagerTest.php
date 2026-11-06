@@ -275,6 +275,86 @@ final class CollectionIteratorManagerTest extends TestCase
         $this->assertSame([111], $subject->getMainDriverQueryIndexes());
     }
 
+    public function testRawDataReadRegistersDriversForItsOwnCollectionDuringAnotherLoad()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $helperCollection = new stdClass();
+
+        $subject->beforeCollectionLoad($outerCollection);
+        $subject->beforeCollectionData($helperCollection);
+        $subject->registerDriverQuery(192, true);
+        $subject->afterCollectionData();
+        $subject->beforeCollectionData($outerCollection);
+        $subject->registerDriverQuery(195, true);
+        $subject->afterCollectionData();
+        $subject->registerDriverQuery(196, false);
+        $subject->afterCollectionLoad();
+
+        $iterator = $this->startIterator($subject, $outerCollection);
+        $iterator->current();
+
+        $this->assertSame(195, $subject->getDriverQueryIndex());
+        $this->assertSame([195, 196], $subject->getDriverQueryIndexes());
+        $this->assertSame([195], $subject->getMainDriverQueryIndexes());
+        $this->assertSame(195, $subject->getIteratorContext()[0]['driver_query_index']);
+    }
+
+    public function testCachedRawDataReadDoesNotErasePreviouslyRegisteredDrivers()
+    {
+        $subject = $this->createSubject();
+        $collection = new stdClass();
+        $subject->beforeCollectionData($collection);
+        $subject->registerDriverQuery(111, true);
+        $subject->afterCollectionData();
+        $subject->beforeCollectionData($collection);
+        $subject->afterCollectionData();
+
+        $iterator = $this->startIterator($subject, $collection);
+        $iterator->current();
+
+        $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+        $this->assertSame(111, $subject->getDriverQueryIndex());
+    }
+
+    public function testCachedRawDataReadRestoresOuterGetItemsOwnership()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $helperCollection = new stdClass();
+        $this->loadCollectionWithDrivers($subject, $helperCollection, 219);
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $subject->activateItemsIteration($outerCollection, [new stdClass()]);
+
+        $subject->beforeCollectionData($helperCollection);
+        $subject->afterCollectionData();
+
+        $this->assertTrue($subject->isInsideIterator());
+        $this->assertSame(111, $subject->getDriverQueryIndex());
+        $this->assertSame([111], $subject->getMainDriverQueryIndexes());
+        $this->assertSame(0, $this->getNestingLevel($subject));
+    }
+
+    public function testRawDataReadInsideIteratorPreservesOuterFrame()
+    {
+        $subject = $this->createSubject();
+        $outerCollection = new stdClass();
+        $helperCollection = new stdClass();
+        $this->loadCollectionWithDrivers($subject, $outerCollection, 111);
+        $iterator = $this->startIterator($subject, $outerCollection);
+        $iterator->current();
+        $expectedContext = $subject->getIteratorContext();
+
+        $subject->beforeCollectionData($helperCollection);
+        $subject->registerDriverQuery(219, true);
+        $this->assertSame($expectedContext, $subject->getIteratorContext());
+        $subject->afterCollectionData();
+
+        $this->assertSame($expectedContext, $subject->getIteratorContext());
+        $this->assertSame(111, $subject->getDriverQueryIndex());
+        $this->assertSame(1, $this->getNestingLevel($subject));
+    }
+
     public function testNonIterativeCollectionLoadIsNotRegisteredAsDriver()
     {
         $subject = $this->createSubject();
