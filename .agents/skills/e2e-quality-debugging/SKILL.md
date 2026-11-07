@@ -19,9 +19,9 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
 
 - Identify `[Magento root]` for the environment under investigation.
 - Confirm that the scheduler is running and that its output directory is `[Magento root]/var/energetic/scheduler`.
-- Preserve the current diagnostic configuration:
-  - `[Magento root]/app/etc/env.php` sets `energetic.debug.wait_after_trigger = 1`.
-  - `[Magento root]/var/energetic/scheduler/config.toml` sets `debug_output_queries_yamls = true`.
+- Inspect, rather than assume, the effective diagnostic configuration before the request:
+  - `[Magento root]/app/etc/env.php` can enable `energetic.debug.wait_after_trigger`; record whether it is enabled before interpreting `trigger_execute`.
+  - `[Magento root]/var/energetic/scheduler/config.toml` must have `debug_output_queries_yamls = true` if scheduler `queries.yaml` is needed for this run.
 - Use `terminal` for commands, `read_file` for bounded log inspection, and `search_files` for targeted correlation. Do not expose secrets from `env.php`.
 
 ## Controlled Request Procedure
@@ -32,7 +32,7 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
    curl -k https://zadania-com.test/
    ```
 
-   The request must complete before continuing. This establishes the `hot` schedule condition.
+   The request must complete before continuing. This is the intended warm-up; confirm the actual selected schedule rather than assuming its cache-state segment.
 
 2. Request a configurable product as a guest from the host:
 
@@ -56,19 +56,7 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
    [Magento root]/var/energetic/scheduler/process.log
    ```
 
-   For this controlled request, the scheduler must select:
-
-   ```text
-   /var/www/html/var/energetic/schedules/default_luma/ee/catalog_product_view/hot/configurable/guest.yaml
-   ```
-
-   Its segments are significant:
-
-   - `hot`: the home page warm-up happened first;
-   - `configurable`: `carina-basic-capri.html` is a configurable product;
-   - `guest`: the requester is not authenticated.
-
-   Stop and correct the test conditions if another schedule was selected.
+   Record the actual selected path, including its hot/cold, product-type and guest/customer segments. A warmed homepage is not proof that the selected schedule is `hot`; use `process.log` as the source of truth and investigate any unexpected selection before comparing coverage. For a genericity check, request another product of the same type as the sample product when the user asks for that distinction.
 
 5. Confirm scheduler diagnostics were refreshed in:
 
@@ -77,7 +65,14 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
    [Magento root]/var/energetic/scheduler/queries_blacklisted.yaml
    ```
 
-   `queries.yaml` contains scheduler-executed queries and their `cache_id_parts`. The files represent the most recent scheduler run that wrote them; concurrent requests can replace them, so correlate their timestamps with the controlled product request.
+   `queries.yaml` contains scheduler-executed queries and their `cache_id_parts`. The files represent the most recent scheduler run that wrote them; concurrent requests can replace them, so correlate their timestamps with the controlled product request. If `debug_output_queries_yamls` is disabled, do not associate an older YAML artifact with the request; use the session trace and `process.log` only.
+
+6. Inspect the selected schedule before attributing a cache hit to native iterator execution. Count queries with a non-empty `iterator_context_driver_indexes` path:
+
+   - zero contextual queries means the run can prove normal scheduler/PHP cache transport only, not the new iterator runtime;
+   - one or more contextual queries requires matching their rendered PHP `cache_id_parts` and `cached: YES/NO` records before claiming native iterator coverage. Count unique iterator cache IDs separately from logical branch instances, physical SQL executions and repeated PHP log entries; state the matched hits, misses and unused IDs separately.
+
+7. If the selected schedule has no native paths, inspect the corresponding collector sample before assigning blame to generation. Compare the sample request URI, driver result cardinality, explicit `iterator_context` and legacy collection flags. An empty driver or a sample from a different product cannot establish that the page has no iterator opportunity. When seeking a positive scenario, scan the available schedules and samples programmatically across product types, then verify a candidate with a controlled request; distinguish a finding about the scanned artifacts from a general claim about all products or environments.
 
 ## Cache-Key Mismatch Investigation
 
@@ -109,8 +104,8 @@ Use these three artifacts together:
 The diagnosis is complete only when all of the following are recorded:
 
 - the exact per-session directory associated with the product request;
-- the selected schedule path from `process.log`;
-- the relevant `db.log`, `trigger.log`, and `queries.yaml` entries;
+- the selected schedule path from `process.log` and its count of non-empty `iterator_context_driver_indexes` paths;
+- the relevant `db.log`, `trigger.log`, and, when refreshed for the same request, `queries.yaml` entries;
 - whether PHP reported `cached: YES` or `cached: NO`;
 - a field-by-field `cache_id_parts` comparison, including the first mismatch when one exists;
 - the resulting failure class and the code path or configuration that must be investigated next.
@@ -118,6 +113,7 @@ The diagnosis is complete only when all of the following are recorded:
 ## Pitfalls
 
 - Do not treat a `trigger_execute` duration above ten seconds as the cause of reduced quality while the debug wait is enabled.
-- Do not compare artifacts from different requests. `queries.yaml` and `queries_blacklisted.yaml` are overwritten by the last scheduler run that writes them.
+- Do not compare artifacts from different requests. `queries.yaml` and `queries_blacklisted.yaml` are overwritten by the last scheduler run that writes them; with diagnostic YAML disabled, their timestamps cannot establish request correlation.
+- Do not claim that ordinary scheduler cache hits prove native iterator execution. First establish that the selected schedule contains non-empty iterator-context paths, then correlate those templates with PHP cache results.
 - Do not assume a matching SQL substring proves equivalent cache identity. Compare `cache_id_parts`, rendered binds, and runtime context.
 - Do not copy credentials or other sensitive values from `env.php` into logs, tickets, or agent responses.
