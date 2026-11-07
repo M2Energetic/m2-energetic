@@ -48,7 +48,7 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
    [Magento root]/var/energetic/
    ```
 
-   Use timestamps and the request time to select the directory created by the product request. Confirm it contains `db.log`, `trigger.log`, and `stats.log` before analysing it.
+   Use timestamps and the request time to select the directory created by the product request. Check which of `db.log`, `db_cached.log`, `trigger.log`, and `stats.log` actually exist; logging settings differ. If detailed correlation artifacts are absent, report the evidence limit rather than treating an absent log as a cache miss.
 
 4. Confirm schedule selection in:
 
@@ -67,12 +67,13 @@ Do not use this procedure for a generic scheduler unit-test failure without a st
 
    `queries.yaml` contains scheduler-executed queries and their `cache_id_parts`. The files represent the most recent scheduler run that wrote them; concurrent requests can replace them, so correlate their timestamps with the controlled product request. If `debug_output_queries_yamls` is disabled, do not associate an older YAML artifact with the request; use the session trace and `process.log` only.
 
-6. Inspect the selected schedule before attributing a cache hit to native iterator execution. Count queries with a non-empty `iterator_context_driver_indexes` path:
+6. Inspect the selected schedule before attributing a cache hit to iterator execution. Parse YAML with a `!sql` scalar constructor and count both explicit non-empty `iterator_context_driver_indexes` paths and `queries_periods_templates`. For each legacy period, map its driver and members to query indexes and HTML blocks; inspect `parent_indexes` to distinguish members expanded under the driver from members hoisted to root. Trace the actual scheduler's normalization code: in a build that supports it, expanded legacy members use the shared iterator runtime despite having no native path in the persisted YAML. Zero explicit paths therefore rules out native metadata, not legacy-period iteration or use of a newer shared runtime.
 
-   - zero contextual queries means the run can prove normal scheduler/PHP cache transport only, not the new iterator runtime;
-   - one or more contextual queries requires matching their rendered PHP `cache_id_parts` and `cached: YES/NO` records before claiming native iterator coverage. Count unique iterator cache IDs separately from logical branch instances, physical SQL executions and repeated PHP log entries; state the matched hits, misses and unused IDs separately.
+   Identify the running scheduler executable (for example via `/proc/<pid>/exe`) and compare its SHA-256 with the deployed binary. A matching hash establishes binary identity only; independently establish build/source correspondence before claiming it contains the inspected code. Correlate the selected period or native paths to concrete runtime instances and PHP hits; count unique cache IDs separately from logical instances, physical SQL executions and repeated PHP log entries.
 
-7. If the selected schedule has no native paths, inspect the corresponding collector sample before assigning blame to generation. Compare the sample request URI, driver result cardinality, explicit `iterator_context` and legacy collection flags. An empty driver or a sample from a different product cannot establish that the page has no iterator opportunity. When seeking a positive scenario, scan the available schedules and samples programmatically across product types, then verify a candidate with a controlled request; distinguish a finding about the scanned artifacts from a general claim about all products or environments.
+7. Inspect the corresponding collector sample before assigning blame to generation. Compare the sample request URI, driver result cardinality, explicit `iterator_context` and legacy collection flags. When the user means product relations broadly, examine related, up-sell, cross-sell and other applicable relation blocks separately; do not equate an empty related block with no relation opportunities. An empty driver or a sample from a different product cannot establish that the page has no iterator opportunity. Scan available schedules and samples programmatically, then verify a candidate with a controlled request and report absent or untested relation types explicitly.
+
+8. Separate cache operation from quality improvement. Parse `db_cached.log` and `db.log` into complete records at the `energetic_session_id:` boundary and count matching block entries, rather than counting lines or SQL substrings. Report log records, unique SQL+bind combinations, unique cache IDs and physical scheduler executions as distinct quantities; `stats.log`'s aggregate cache-ID ratio is not the hit ratio for a specific block. Claim an improvement only against a comparable baseline with the same product, request state, instrumentation and workload. If no baseline or correlated runtime artifacts exist, state that improvement is unmeasured rather than inferring it from schedule metadata or aggregate hits. Preserve real schedules and samples unless their regeneration is explicitly authorized.
 
 ## Cache-Key Mismatch Investigation
 
@@ -99,12 +100,14 @@ Use these three artifacts together:
    - `cache_id_parts` differ: identify the first differing part; this is the root-cause candidate, not a hash collision.
    - Both sides have the same final ID but PHP has `cached: NO`: investigate Redis publication, cache lifetime, namespace/session key, or request timing.
 
+When detailed logs are unavailable, correlate eligible legacy-period members to collector queries using their emitted `input_index`, then use `sql_fingerprints.get_fingerprint` on sample and session SQL as a secondary, shape-only check. Parse and count each log record once even when several schedule members share its fingerprint; report ambiguous groups and unparseable records separately. A matching fingerprint supports a query-family correlation, not proof of identical SQL/binds, cache ID, scheduler execution path or physical execution count.
+
 ## Verification
 
 The diagnosis is complete only when all of the following are recorded:
 
 - the exact per-session directory associated with the product request;
-- the selected schedule path from `process.log` and its count of non-empty `iterator_context_driver_indexes` paths;
+- the selected schedule path, count of explicit iterator paths, and any relevant legacy-period driver and expanded members, clearly distinguishing code capability from the running binary;
 - the relevant `db.log`, `trigger.log`, and, when refreshed for the same request, `queries.yaml` entries;
 - whether PHP reported `cached: YES` or `cached: NO`;
 - a field-by-field `cache_id_parts` comparison, including the first mismatch when one exists;
@@ -114,6 +117,6 @@ The diagnosis is complete only when all of the following are recorded:
 
 - Do not treat a `trigger_execute` duration above ten seconds as the cause of reduced quality while the debug wait is enabled.
 - Do not compare artifacts from different requests. `queries.yaml` and `queries_blacklisted.yaml` are overwritten by the last scheduler run that writes them; with diagnostic YAML disabled, their timestamps cannot establish request correlation.
-- Do not claim that ordinary scheduler cache hits prove native iterator execution. First establish that the selected schedule contains non-empty iterator-context paths, then correlate those templates with PHP cache results.
+- Do not claim that ordinary scheduler cache hits prove native iterator execution or improved quality. Correlate the selected native path or normalized legacy period, the actual running build, runtime instances and PHP results; distinguish static metadata from observed execution and a measured baseline.
 - Do not assume a matching SQL substring proves equivalent cache identity. Compare `cache_id_parts`, rendered binds, and runtime context.
 - Do not copy credentials or other sensitive values from `env.php` into logs, tickets, or agent responses.
