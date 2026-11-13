@@ -13,14 +13,14 @@ use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Trigger;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Traits\CollectTrait;
+use PCODE\M2Energetic\Traits\EnergeticHeaderTrait;
 use PCODE\M2Energetic\Traits\StatsTrait;
-use PCODE\M2Energetic\Traits\UrlRequesterTrait;
 
 class TriggerPlugin
 {
     use CollectTrait;
     use StatsTrait;
-    use UrlRequesterTrait;
+    use EnergeticHeaderTrait;
 
     /**
      * @var RequestInterface

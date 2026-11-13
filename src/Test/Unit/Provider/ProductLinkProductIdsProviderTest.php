@@ -8,7 +8,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ProductLinkProductIdsProvider;
+use PCODE\M2EnergeticCollector\Provider\ProductLinkProductIdsProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ProductLinkProductIdsProviderTest extends TestCase

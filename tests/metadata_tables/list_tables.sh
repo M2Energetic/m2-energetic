@@ -108,7 +108,7 @@ find_magento_root() {
 MAGENTO_ROOT="$(find_magento_root)"
 
 # ---- locate MetadataTablesInterface.php -----------------------------------
-INTERFACE_FILE="${MODULE_ROOT}/src/Api/MetadataTablesInterface.php"
+INTERFACE_FILE="${MODULE_ROOT}/../m2-energetic-collector/src/Api/MetadataTablesInterface.php"
 if [[ ! -f "$INTERFACE_FILE" ]]; then
     echo "Error: MetadataTablesInterface.php not found at: $INTERFACE_FILE" >&2
     exit 1

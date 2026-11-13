@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 namespace {
-    use PCODE\M2Energetic\Provider\AutoProductsProvider;
-    use PCODE\M2Energetic\Provider\ProductsDataByIdsProvider;
+    use PCODE\M2EnergeticCollector\Provider\AutoProductsProvider;
+    use PCODE\M2EnergeticCollector\Provider\ProductsDataByIdsProvider;
     use PHPUnit\Framework\TestCase;
 
     final class AutoProductsProviderTest extends TestCase

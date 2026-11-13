@@ -13,9 +13,9 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2Energetic\Provider\AutoProductsProvider;
-use PCODE\M2Energetic\Provider\CustomerCookieProvider;
-use PCODE\M2Energetic\Provider\ProductLinkProductIdsProvider;
+use PCODE\M2EnergeticCollector\Provider\AutoProductsProvider;
+use PCODE\M2EnergeticCollector\Provider\CustomerCookieProvider;
+use PCODE\M2EnergeticCollector\Provider\ProductLinkProductIdsProvider;
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This script must be run from CLI.\n");
@@ -75,17 +75,17 @@ function main(array $argv): int
     $samplesInfo = readSamplesInfo($magentoRoot, $fullActionName);
     if ($samplesInfo['product_types'] === []) {
         throw new RuntimeException(
-            'samples.txt has no product_types - run energetic:collect-samples first.'
+            'samples.txt has no product_types - run energetic-collector:collect-samples first.'
         );
     }
     if ($samplesInfo['product_ids'] === []) {
         throw new RuntimeException(
-            'samples.txt has no product_ids - run energetic:collect-samples first.'
+            'samples.txt has no product_ids - run energetic-collector:collect-samples first.'
         );
     }
     if ($samplesInfo['customer'] && $samplesInfo['customer_id'] === null && $samplesInfo['hyva_customer_id'] === null) {
         throw new RuntimeException(
-            'samples.txt has "customer: yes" but no "customer_id" or "hyva_customer_id" - re-run energetic:collect-samples '
+            'samples.txt has "customer: yes" but no "customer_id" or "hyva_customer_id" - re-run energetic-collector:collect-samples '
             . 'with --customer-id to record the customer used during collect.'
         );
     }
@@ -249,7 +249,7 @@ function readSamplesInfo(string $magentoRoot, string $fullActionName): array
         throw new RuntimeException(
             sprintf(
                 'samples.txt not found at [%s]'
-                . ' - run bin/magento energetic:collect-samples first.',
+                . ' - run bin/magento energetic-collector:collect-samples first.',
                 implode(', ', $candidateSamplesPaths)
             )
         );

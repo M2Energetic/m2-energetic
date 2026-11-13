@@ -17,9 +17,9 @@ namespace Magento\Framework\Data {
 namespace {
     use Magento\Framework\Data\Collection;
     use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-    use PCODE\M2Energetic\Model\CollectionIteratorManager;
     use PCODE\M2Energetic\Model\Registry;
-    use PCODE\M2Energetic\Plugin\CollectionIteratorPlugin;
+    use PCODE\M2EnergeticCollector\Model\CollectionIteratorManager;
+    use PCODE\M2EnergeticCollector\Plugin\CollectionIteratorPlugin;
     use PHPUnit\Framework\TestCase;
 
     final class CollectionIteratorPluginTest extends TestCase

@@ -15,7 +15,7 @@ use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Model\Registry;
 use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
 use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
+use PCODE\M2EnergeticCollector\Provider\CurrentCustomerProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CurrentCustomerProviderTest extends TestCase

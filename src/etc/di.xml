@@ -3,57 +3,8 @@
     <!-- has to be declared in main scope -->
     <preference for="Magento\Framework\App\ResourceConnection\ConnectionAdapterInterface" type="PCODE\M2Energetic\Model\ResourceModel\Type\Db\Pdo\Mysql"/>
 
-    <preference for="PCODE\M2Energetic\Api\ConceptDTOInterface" type="PCODE\M2Energetic\Model\ConceptDTO"/>
-
     <!-- has to be declared in main scope -->
     <type name="Magento\Framework\App\Http">
         <plugin name="PCODE_M2Energetic::trigger" type="PCODE\M2Energetic\Plugin\TriggerPlugin"/>
-    </type>
-
-    <!-- only for EE -->
-    <type name="Magento\TargetRule\Block\Product\AbstractProduct">
-        <plugin name="PCODE_M2Energetic::deterministic_target_rule_rotation" type="PCODE\M2Energetic\Plugin\DeterministicTargetRuleRotationPlugin"/>
-    </type>
-
-    <type name="Magento\Framework\Stdlib\DateTime\Timezone">
-        <plugin name="PCODE_M2Energetic::deterministic_scope_date" type="PCODE\M2Energetic\Plugin\DeterministicScopeDatePlugin"/>
-    </type>
-
-    <type name="Magento\Framework\Data\Collection">
-        <plugin name="PCODE_M2Energetic::collection_iterator" type="PCODE\M2Energetic\Plugin\CollectionIteratorPlugin"/>
-    </type>
-
-    <type name="PCODE\M2Energetic\Provider\CurrentCustomerProvider">
-        <arguments>
-            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
-        </arguments>
-    </type>
-
-    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterNativeService">
-        <arguments>
-            <argument name="frontController" xsi:type="object">Magento\Framework\App\FrontControllerInterface\Proxy</argument>
-        </arguments>
-    </type>
-    <type name="PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCurlService">
-        <arguments>
-            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
-        </arguments>
-    </type>
-
-    <type name="PCODE\M2Energetic\Provider\ConceptsProvider">
-        <arguments>
-            <argument name="pool" xsi:type="array">
-                <item name="any_current_theme_id" xsi:type="object">PCODE\M2Energetic\Provider\Concepts\AnyCurrentThemeId</item>
-            </argument>
-        </arguments>
-    </type>
-
-    <type name="Magento\Framework\Console\CommandList">
-        <arguments>
-            <argument name="commands" xsi:type="array">
-                <item name="energetic:url-requester" xsi:type="object">PCODE\M2Energetic\Service\UrlRequester\UrlRequesterCommand</item>
-                <item name="energetic:collect-samples" xsi:type="object">PCODE\M2Energetic\Console\Command\CollectSamplesCommand</item>
-            </argument>
-        </arguments>
     </type>
 </config>
