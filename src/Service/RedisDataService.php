@@ -120,9 +120,11 @@ class RedisDataService
             $connectionsConfig = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CONNECTIONS_CONFIG);
 
             $redis = new \Redis();
+            $host = $connectionsConfig['redis_internal']['host'];
+            $port = $connectionsConfig['redis_internal']['port'];
             $redis->connect(
-                $connectionsConfig['redis_internal']['host'],
-                $connectionsConfig['redis_internal']['port']
+                $host,
+                $port
             );
 
             $password = $connectionsConfig['redis_internal']['password'];

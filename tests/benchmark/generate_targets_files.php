@@ -13,9 +13,9 @@ use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\RegistryMetadataInterface;
 use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
 use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2EnergeticCollector\Provider\AutoProductsProvider;
-use PCODE\M2EnergeticCollector\Provider\CustomerCookieProvider;
-use PCODE\M2EnergeticCollector\Provider\ProductLinkProductIdsProvider;
+use PCODE\M2Energetic\Provider\AutoProductsProvider;
+use PCODE\M2Energetic\Provider\CustomerCookieProvider;
+use PCODE\M2Energetic\Provider\ProductLinkProductIdsProvider;
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This script must be run from CLI.\n");

@@ -1,0 +1,918 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "This script must be run from CLI.\n");
+    exit(1);
+}
+
+if (in_array('--help', $argv, true)
+    || in_array('-h', $argv, true)
+) {
+    echo "Usage: php run_benchmark.php [--debug]\n\n";
+    echo "Run from a Magento root. PHP, system curl, Vegeta and existing target files are required.\n";
+    echo "This script uses existing var/energetic/benchmark target files according to samples.txt;\n";
+    echo "it never generates or modifies them. It toggles PCODE_M2Energetic and compiles DI\n";
+    echo "after each actual module-state change, then restores the original state.\n";
+    exit(0);
+}
+
+if (count(array_diff(array_slice($argv, 1), ['--debug'])) > 0) {
+    fwrite(STDERR, "This script only accepts --debug. Use --help for usage.\n");
+    exit(2);
+}
+
+final class EnergeticBenchmarkRunner
+{
+    private const FULL_ACTION_NAME = 'catalog_product_view';
+    private const VEGETA_RATE = '1/2s';
+    private const BENCHMARK_REPEATS = 10;
+    private const VEGETA_SECONDS_PER_TARGET = 2;
+    private const VEGETA_TIMEOUT = '30s';
+    private const VEGETA_REDIRECTS = 2;
+    private const VEGETA_MAX_WORKERS = 1;
+
+    private $magentoRoot;
+    private $benchmarkDirectory;
+    private $lockHandle;
+    private $recoveryMarker;
+    private $temporaryDirectory;
+    private $objectManager;
+
+    private $debug = false;
+
+    private $homePageUrls = [];
+    private $targetFiles = [];
+    private $samples = [];
+    private $recoveryMarkerWritten = false;
+
+    public function run(bool $debug = false): void
+    {
+        $this->debug = $debug;
+        $this->magentoRoot = $this->findMagentoRoot();
+        $this->benchmarkDirectory = $this->magentoRoot . '/var/energetic/benchmark';
+        $this->recoveryMarker = $this->benchmarkDirectory . '/run_benchmark.recovery.json';
+        if (!is_dir($this->benchmarkDirectory)
+            || !is_writable($this->benchmarkDirectory)
+        ) {
+            throw new RuntimeException(
+                'Benchmark directory is missing or not writable. Generate target files first.'
+            );
+        }
+        if (!is_file($this->magentoRoot . '/bin/magento')
+            || !is_readable($this->magentoRoot . '/bin/magento')
+        ) {
+            throw new RuntimeException('Magento CLI was not found at bin/magento.');
+        }
+
+        $this->acquireLock();
+        register_shutdown_function([$this, 'recoverOnShutdown']);
+        $failure = null;
+
+        try {
+            if (is_file($this->recoveryMarker)) {
+                $this->recoverFromMarker();
+            }
+            $this->preflightExecutables();
+            $this->initializeMagento();
+            $this->samples = $this->readSamples();
+            $this->targetFiles = $this->validateTargetFiles();
+            $this->homePageUrls = $this->readHomePageUrls();
+            $initialState = ['module_enabled' => $this->readModuleEnabled()];
+            $this->temporaryDirectory = $this->createTemporaryDirectory();
+            $this->snapshotTargetFiles();
+            $initialState['temporary_directory'] = $this->temporaryDirectory;
+            $this->writeRecoveryMarker($initialState);
+
+            $coldStates = [false, true];
+            $results = ['cold' => [], 'hot' => []];
+
+            if ($this->samples['cold_requests']) {
+                foreach ($coldStates as $enabled) {
+                    $state = $enabled ? 'enabled' : 'disabled';
+                    $this->setModuleEnabled($enabled);
+                    echo sprintf("\nCold benchmark with Energetic %s\n", $state);
+                    $results['cold'][$state] = $this->runColdPhase($state);
+                }
+            }
+            if ($this->samples['hot_requests']) {
+                foreach (array_reverse($coldStates) as $enabled) {
+                    $state = $enabled ? 'enabled' : 'disabled';
+                    $this->setModuleEnabled($enabled);
+                    echo sprintf("\nHot benchmark with Energetic %s\n", $state);
+                    $results['hot'][$state] = $this->runHotPhase($state);
+                }
+            }
+            $this->printSummary($results);
+        } catch (Throwable $exception) {
+            $failure = $exception;
+        }
+
+        try {
+            if ($this->recoveryMarkerWritten
+                && is_file($this->recoveryMarker)
+            ) {
+                $this->recoverFromMarker();
+            }
+        } catch (Throwable $exception) {
+            $failure = new RuntimeException(
+                'Could not restore original module state. Recovery marker was retained. '
+                . $exception->getMessage(),
+                0,
+                $failure ?: $exception
+            );
+        }
+
+        if ($this->recoveryMarkerWritten
+            && !is_file($this->recoveryMarker)
+        ) {
+            $this->recoveryMarkerWritten = false;
+        }
+
+        if (!$this->recoveryMarkerWritten) {
+            $this->removeTemporaryDirectory();
+            $this->releaseLock();
+        }
+        if ($failure) {
+            throw $failure;
+        }
+    }
+
+    public function recoverOnShutdown(): void
+    {
+        if (!$this->recoveryMarkerWritten
+            || !is_file($this->recoveryMarker)
+        ) {
+            return;
+        }
+        try {
+            $this->recoverFromMarker();
+        } catch (Throwable $exception) {
+            fwrite(STDERR, "ERROR: Automatic module-state recovery failed; marker retained.\n");
+        }
+    }
+
+    private function preflightExecutables(): void
+    {
+        $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        if (!function_exists('exec')
+            || in_array('exec', $disabled, true)
+        ) {
+            throw new RuntimeException('PHP must allow exec() to run system curl and Vegeta.');
+        }
+        $this->executeCommand(['curl', '--version'], false, 'System curl is not installed or executable.');
+        $this->executeCommand(
+            ['vegeta', 'attack', '-help'],
+            false,
+            'Vegeta is not installed or executable.'
+        );
+        $this->executeCommand(
+            ['vegeta', 'report', '-help'],
+            false,
+            'Vegeta report command is not available.'
+        );
+        $this->executeCommand(
+            ['vegeta', 'encode', '-help'],
+            false,
+            'Vegeta per-request result encoding is not available.'
+        );
+    }
+
+    private function findMagentoRoot(): string
+    {
+        $candidates = [getcwd() ?: null, getenv('MAGE_ROOT') ?: null, __DIR__];
+        foreach ($candidates as $candidate) {
+            if ($candidate === null
+                || $candidate === ''
+            ) {
+                continue;
+            }
+            $directory = realpath($candidate) ?: $candidate;
+            while ($directory !== dirname($directory)) {
+                if (is_file($directory . '/app/bootstrap.php')) {
+                    return $directory;
+                }
+                $directory = dirname($directory);
+            }
+            if (is_file($directory . '/app/bootstrap.php')) {
+                return $directory;
+            }
+        }
+        throw new RuntimeException('Could not locate Magento root. Run from Magento root or set MAGE_ROOT.');
+    }
+
+    private function acquireLock(): void
+    {
+        $this->lockHandle = fopen($this->benchmarkDirectory . '/run_benchmark.lock', 'c');
+        if (false === $this->lockHandle
+            || !flock($this->lockHandle, LOCK_EX | LOCK_NB)
+        ) {
+            throw new RuntimeException('Another run_benchmark.php process is already running.');
+        }
+    }
+
+    private function releaseLock(): void
+    {
+        if (is_resource($this->lockHandle)) {
+            flock($this->lockHandle, LOCK_UN);
+            fclose($this->lockHandle);
+            $this->lockHandle = null;
+        }
+    }
+
+    private function initializeMagento(): void
+    {
+        require_once $this->magentoRoot . '/app/bootstrap.php';
+        $bootstrap = \Magento\Framework\App\Bootstrap::create(BP, $_SERVER);
+        $this->objectManager = $bootstrap->getObjectManager();
+
+        try {
+            $this->objectManager->get(\Magento\Framework\App\State::class)->setAreaCode('frontend');
+        } catch (\Magento\Framework\Exception\LocalizedException $exception) {
+            // Frontend area is already set.
+        }
+    }
+
+    private function readSamples(): array
+    {
+        $directory = $this->magentoRoot . '/var/energetic/samples';
+        $paths = [
+            $directory . '/' . self::FULL_ACTION_NAME . '/samples.txt',
+            $directory . '/hyva/' . self::FULL_ACTION_NAME . '/samples.txt',
+        ];
+        $samplesPath = null;
+        foreach ($paths as $path) {
+            if (is_file($path)) {
+                $samplesPath = $path;
+                break;
+            }
+        }
+        if ($samplesPath === null
+            || !is_readable($samplesPath)
+        ) {
+            throw new RuntimeException('Readable catalog_product_view samples.txt not found. Collect samples first.');
+        }
+
+        $samples = ['guest' => false, 'customer' => false, 'cold_requests' => true, 'hot_requests' => true];
+        $found = [];
+        foreach (file($samplesPath, FILE_IGNORE_NEW_LINES) as $line) {
+            $separator = strpos($line, ':');
+            if ($separator === false) {
+                continue;
+            }
+            $key = trim(substr($line, 0, $separator));
+            if (!array_key_exists($key, $samples)) {
+                continue;
+            }
+            $value = strtolower(trim(substr($line, $separator + 1)));
+            if ($value !== 'yes'
+                && $value !== 'no'
+            ) {
+                throw new RuntimeException('samples.txt has invalid value for ' . $key . '.');
+            }
+            $samples[$key] = $value === 'yes';
+            $found[$key] = true;
+        }
+        if (!isset($found['guest'])
+            || !isset($found['customer'])
+        ) {
+            throw new RuntimeException('samples.txt must define guest and customer flags.');
+        }
+        if (!$samples['guest']
+            && !$samples['customer']
+        ) {
+            throw new RuntimeException('samples.txt enables neither guest nor customer requests.');
+        }
+        if (!$samples['cold_requests']
+            && !$samples['hot_requests']
+        ) {
+            throw new RuntimeException('samples.txt enables neither cold nor hot requests.');
+        }
+        return $samples;
+    }
+
+    private function validateTargetFiles(): array
+    {
+        $paths = [];
+        if ($this->samples['guest']) {
+            $paths[] = $this->benchmarkDirectory . '/targets_guest.txt';
+        }
+        if ($this->samples['customer']) {
+            $paths[] = $this->benchmarkDirectory . '/targets_customer.txt';
+        }
+        $targets = [];
+        foreach ($paths as $path) {
+            if (!is_file($path)
+                || !is_readable($path)
+            ) {
+                throw new RuntimeException('Missing or unreadable target file ' . basename($path) . '. Generate it separately.');
+            }
+            $content = file_get_contents($path);
+            if ($content === false
+                || trim($content) === ''
+            ) {
+                throw new RuntimeException('Target file is empty: ' . basename($path));
+            }
+            $blocks = preg_split('/(?:\r?\n){2,}/', trim($content));
+            $count = 0;
+            $urls = [];
+            foreach ($blocks as $block) {
+                $lines = preg_split('/\r\n|\r|\n/', trim($block));
+                if (!$lines || !preg_match(
+                    '/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?:\/\/\S+)(?:\s+HTTP\/1\.[01])?$/i',
+                    trim($lines[0]),
+                    $targetParts
+                )) {
+                    throw new RuntimeException('Invalid target block in ' . basename($path) . '.');
+                }
+                foreach (array_slice($lines, 1) as $header) {
+                    if (!preg_match('/^[A-Za-z0-9-]+:\s*.*$/', $header)) {
+                        throw new RuntimeException('Invalid target header in ' . basename($path) . '.');
+                    }
+                }
+                $urls[] = [
+                    'method' => strtoupper($targetParts[1]),
+                    'url' => $targetParts[2],
+                ];
+                $count++;
+            }
+            if ($count === 0) {
+                throw new RuntimeException('No targets found in ' . basename($path) . '.');
+            }
+            $targets[] = ['path' => $path, 'count' => $count, 'urls' => array_values($urls)];
+        }
+        return $targets;
+    }
+
+    private function readHomePageUrls(): array
+    {
+        $manager = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
+        $urls = [];
+        foreach ($manager->getStores() as $store) {
+            $secure = $store->isUrlSecure();
+            $url = rtrim((string) $store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_LINK, $secure), '/') . '/';
+            if (!preg_match('/^https?:\/\//i', $url)) {
+                throw new RuntimeException('Magento returned an invalid home-page URL.');
+            }
+            $urls[] = $url;
+        }
+        if (!$urls) {
+            throw new RuntimeException('Magento has no store home pages to warm.');
+        }
+        return $urls;
+    }
+
+    private function readModuleEnabled(): bool
+    {
+        $output = $this->executeCommand(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'module:status', 'PCODE_M2Energetic', '--no-ansi'],
+            true,
+            'Could not read PCODE_M2Energetic module status.'
+        );
+        $statusLines = array_values(array_filter(array_map('trim', $output)));
+        foreach ($statusLines as $statusLine) {
+            if (preg_match('/^PCODE_M2Energetic\s*:\s*Module is enabled$/', $statusLine)) {
+                return true;
+            }
+            if (preg_match('/^PCODE_M2Energetic\s*:\s*Module is disabled$/', $statusLine)) {
+                return false;
+            }
+        }
+        throw new RuntimeException('Magento returned an unexpected PCODE_M2Energetic status.');
+    }
+
+    private function setModuleEnabled(bool $enabled): void
+    {
+        $action = $enabled ? 'module:enable' : 'module:disable';
+        if ($this->readModuleEnabled() === $enabled) {
+            return;
+        }
+
+        $this->executeCommandAllowNoModuleChanges(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', $action, 'PCODE_M2Energetic'],
+            'Could not run Magento ' . $action . ' for PCODE_M2Energetic.'
+        );
+        $this->executeCommand(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
+            false,
+            'Magento setup:di:compile failed after ' . $action . '.'
+        );
+        if ($this->readModuleEnabled() !== $enabled) {
+            throw new RuntimeException('Magento module status does not match the requested state.');
+        }
+    }
+
+    private function executeCommandAllowNoModuleChanges(array $arguments, string $error): void
+    {
+        $shellCommand = implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
+        $output = [];
+        $status = 0;
+        if ($this->debug) {
+            echo sprintf("Executing %s\n", $shellCommand);
+        }
+        exec($shellCommand, $output, $status);
+        if ($this->debug) {
+            echo sprintf("Finished %s\n", $shellCommand);
+        }
+        if ($status === 0) {
+            return;
+        }
+        if ($status === 1
+            && in_array('No modules were changed.', array_map('trim', $output), true)
+        ) {
+            return;
+        }
+        throw new RuntimeException($error);
+    }
+
+    private function createTemporaryDirectory(): string
+    {
+        $path = $this->benchmarkDirectory . '/run_' . bin2hex(random_bytes(8));
+        if (!mkdir($path, 0700)) {
+            throw new RuntimeException('Could not create private benchmark working directory.');
+        }
+        return $path;
+    }
+
+    private function snapshotTargetFiles(): void
+    {
+        foreach ($this->targetFiles as $index => $target) {
+            $path = $this->temporaryDirectory . '/targets_' . $index . '.txt';
+            if (!copy($target['path'], $path)
+                || !chmod($path, 0600)
+            ) {
+                @unlink($path);
+                throw new RuntimeException('Could not create a private snapshot of a target file.');
+            }
+            $this->targetFiles[$index]['path'] = $path;
+        }
+    }
+
+    private function writeRecoveryMarker(array $state): void
+    {
+        $json = json_encode($state);
+        if ($json === false) {
+            throw new RuntimeException('Could not encode recovery marker.');
+        }
+        $temp = $this->recoveryMarker . '.' . getmypid() . '.tmp';
+        if (file_put_contents($temp, $json, LOCK_EX) === false
+            || !chmod($temp, 0600)
+        ) {
+            @unlink($temp);
+            throw new RuntimeException('Could not write protected recovery marker.');
+        }
+        if (!rename($temp, $this->recoveryMarker)) {
+            @unlink($temp);
+            throw new RuntimeException('Could not install recovery marker.');
+        }
+        $this->recoveryMarkerWritten = true;
+    }
+
+    private function recoverFromMarker(): void
+    {
+        $json = file_get_contents($this->recoveryMarker);
+        $state = $json === false ? null : json_decode($json, true);
+        if (!is_array($state)
+            || !array_key_exists('module_enabled', $state)
+            || !is_bool($state['module_enabled'])
+        ) {
+            throw new RuntimeException('Invalid recovery marker; manual module-state recovery is required.');
+        }
+
+        $this->setModuleEnabled($state['module_enabled']);
+
+        if (isset($state['temporary_directory'])) {
+            $temp = $state['temporary_directory'];
+            if (realpath(dirname($temp)) !== realpath($this->benchmarkDirectory)
+                || !preg_match('/^run_[a-f0-9]{16}$/', basename($temp))
+            ) {
+                throw new RuntimeException('Recovery marker has an invalid temporary directory.');
+            }
+            $this->removeDirectoryRecursively($temp);
+        }
+        if (!unlink($this->recoveryMarker)) {
+            throw new RuntimeException('Restored module state but could not remove recovery marker.');
+        }
+        $this->recoveryMarkerWritten = false;
+    }
+
+
+    private function runColdPhase(string $state): array
+    {
+        $attackFiles = [];
+        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+            foreach ($this->targetFiles as $index => $target) {
+                $this->flushMagentoCache();
+                $this->prewarmHomePages();
+                $attackPath = $this->attackPath('cold', $state, $round, $index);
+                $this->runVegetaAttack(
+                    $target,
+                    $attackPath,
+                    sprintf(
+                        'cold-%s-r%d-t%d',
+                        $state,
+                        $round,
+                        $index
+                    )
+                );
+                $attackFiles[] = $attackPath;
+            }
+        }
+
+        return $this->summarizeAttackRounds($attackFiles, 'cold', $state);
+    }
+
+    private function runHotPhase(string $state): array
+    {
+        $this->prewarmHomePages();
+        foreach ($this->targetFiles as $index => $target) {
+            $warmPath = $this->temporaryDirectory . '/warm_' . $state . '_' . $index . '.bin';
+            $this->runVegetaAttack(
+                $target,
+                $warmPath,
+                'warm-' . $state . '-t' . $index
+            );
+        }
+
+        $attackFiles = [];
+        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+            foreach ($this->targetFiles as $index => $target) {
+                $attackPath = $this->attackPath('hot', $state, $round, $index);
+                $this->runVegetaAttack(
+                    $target,
+                    $attackPath,
+                    sprintf(
+                        'hot-%s-r%d-t%d',
+                        $state,
+                        $round,
+                        $index
+                    )
+                );
+                $attackFiles[] = $attackPath;
+            }
+        }
+
+        return $this->summarizeAttackRounds($attackFiles, 'hot', $state);
+    }
+
+    private function attackPath(string $phase, string $state, int $round, int $targetIndex): string
+    {
+        return sprintf(
+            '%s/%s_%s_r%d_target_%d.bin',
+            $this->temporaryDirectory,
+            $phase,
+            $state,
+            $round,
+            $targetIndex
+        );
+    }
+
+    private function flushMagentoCache(): void
+    {
+        $this->executeCommand(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'cache:flush'],
+            false,
+            'Magento cache:flush failed during cold benchmark.'
+        );
+    }
+
+    private function summarizeAttackRounds(array $attackFiles, string $expectedPhase, string $expectedState): array
+    {
+        $encodedPath = $this->temporaryDirectory . '/encoded-results-' . bin2hex(random_bytes(8)) . '.jsonl';
+        $command = array_merge(['vegeta', 'encode', '-to=json'], $attackFiles);
+        $shellCommand = implode(' ', array_map('escapeshellarg', $command))
+            . ' > ' . escapeshellarg($encodedPath)
+            . ' 2>/dev/null';
+        $commandOutput = [];
+        $commandStatus = 0;
+        exec($shellCommand, $commandOutput, $commandStatus);
+        if ($commandStatus !== 0
+            || !is_file($encodedPath)
+            || filesize($encodedPath) === 0
+        ) {
+            @unlink($encodedPath);
+            throw new RuntimeException('Vegeta could not decode per-request attack results.');
+        }
+
+        $encodedHandle = fopen($encodedPath, 'rb');
+        if (false === $encodedHandle) {
+            @unlink($encodedPath);
+            throw new RuntimeException('Could not read decoded Vegeta request results.');
+        }
+
+        $observations = [];
+        $roundTargetCounts = [];
+        try {
+            while (($line = fgets($encodedHandle)) !== false) {
+                $row = json_decode($line, true);
+                if (!is_array($row)
+                    || !isset($row['method'], $row['url'], $row['latency'], $row['code'], $row['attack'], $row['seq'])
+                    || !is_string($row['method'])
+                    || !is_string($row['url'])
+                    || !is_numeric($row['latency'])
+                    || !is_numeric($row['code'])
+                    || !is_numeric($row['seq'])
+                    || !is_string($row['attack'])
+                ) {
+                    throw new RuntimeException('Vegeta returned an invalid per-request JSON result.');
+                }
+                if (!preg_match('/^(cold|hot)-(enabled|disabled)-r(\d+)-t(\d+)$/', $row['attack'], $attackParts)
+                    || $attackParts[1] !== $expectedPhase
+                    || $attackParts[2] !== $expectedState
+                ) {
+                    throw new RuntimeException('Vegeta result is missing its benchmark round and target identity.');
+                }
+                $round = (int) $attackParts[3];
+                $targetIndex = (int) $attackParts[4];
+                if ($round < 1
+                    || $round > self::BENCHMARK_REPEATS
+                    || !isset($this->targetFiles[$targetIndex])
+                ) {
+                    throw new RuntimeException('Vegeta result has an out-of-range round or target index.');
+                }
+                $roundTargetCounts[$round][$targetIndex] = ($roundTargetCounts[$round][$targetIndex] ?? 0) + 1;
+
+                $key = $targetIndex . ':' . (int) $row['seq'];
+                $sequence = (int) $row['seq'];
+                $expectedTargetCount = $this->targetFiles[$targetIndex]['count'];
+                if ($sequence < 0
+                    || $sequence >= $expectedTargetCount
+                ) {
+                    throw new RuntimeException('Vegeta result sequence exceeds the target-file count.');
+                }
+                $expectedTarget = $this->targetFiles[$targetIndex]['urls'][$sequence];
+                if (strtoupper($row['method']) !== $expectedTarget['method']
+                    || $row['url'] !== $expectedTarget['url']
+                ) {
+                    throw new RuntimeException('Vegeta results do not match the private target snapshot.');
+                }
+                if (!isset($observations[$key])) {
+                    $observations[$key] = [
+                        'method' => null,
+                        'url' => null,
+                        'rounds' => [],
+                        'samples' => 0,
+                        'failed' => 0,
+                        'best_latency_ns' => null,
+                    ];
+                }
+                if (isset($observations[$key]['rounds'][$round])) {
+                    throw new RuntimeException('Vegeta produced duplicate samples for one target in a round.');
+                }
+                $observations[$key]['rounds'][$round] = true;
+                $observations[$key]['samples']++;
+                if ($observations[$key]['method'] === null) {
+                    $observations[$key]['method'] = $row['method'];
+                    $observations[$key]['url'] = $row['url'];
+                } elseif ($observations[$key]['method'] !== $row['method']
+                    || $observations[$key]['url'] !== $row['url']
+                ) {
+                    throw new RuntimeException('A target changed method or URL across benchmark rounds.');
+                }
+
+                $isSuccess = (int) $row['code'] >= 200
+                    && (int) $row['code'] < 300
+                    && empty($row['error']);
+                if (!$isSuccess) {
+                    $observations[$key]['failed']++;
+                    continue;
+                }
+                $latency = (int) $row['latency'];
+                if ($observations[$key]['best_latency_ns'] === null
+                    || $latency < $observations[$key]['best_latency_ns']
+                ) {
+                    $observations[$key]['best_latency_ns'] = $latency;
+                }
+            }
+        } finally {
+            fclose($encodedHandle);
+            @unlink($encodedPath);
+        }
+
+        $totalTargets = array_sum(array_column($this->targetFiles, 'count'));
+        if (count($observations) !== $totalTargets) {
+            throw new RuntimeException('Vegeta results do not contain every product target.');
+        }
+        $expectedTargetIndexes = array_keys($this->targetFiles);
+        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+            if (!isset($roundTargetCounts[$round])) {
+                throw new RuntimeException('Vegeta produced incomplete target coverage for a benchmark round.');
+            }
+            $actualTargetIndexes = array_keys($roundTargetCounts[$round]);
+            sort($actualTargetIndexes);
+            if ($actualTargetIndexes !== $expectedTargetIndexes) {
+                throw new RuntimeException('Vegeta produced incomplete target coverage for a benchmark round.');
+            }
+            foreach ($roundTargetCounts[$round] as $targetIndex => $count) {
+                if ($count !== $this->targetFiles[$targetIndex]['count']) {
+                    throw new RuntimeException('A benchmark round did not include each target exactly once.');
+                }
+            }
+        }
+
+        $bestLatencyTotal = 0;
+        $successfulTargets = 0;
+        $totalSamples = 0;
+        $failedSamples = 0;
+        foreach ($observations as $observation) {
+            if (count($observation['rounds']) !== self::BENCHMARK_REPEATS) {
+                throw new RuntimeException('A target does not have exactly the configured repeat count.');
+            }
+            $totalSamples += $observation['samples'];
+            $failedSamples += $observation['failed'];
+            if ($observation['best_latency_ns'] === null) {
+                continue;
+            }
+            $bestLatencyTotal += $observation['best_latency_ns'];
+            $successfulTargets++;
+        }
+        if ($successfulTargets === 0) {
+            throw new RuntimeException('No target had a successful Vegeta response.');
+        }
+        if ($successfulTargets !== $totalTargets) {
+            throw new RuntimeException(
+                'At least one target had no successful response in the configured repeats; '
+                . 'the benchmark cannot compare complete URL coverage.'
+            );
+        }
+
+        return [
+            'mean_ms' => ($bestLatencyTotal / $successfulTargets) / 1000000,
+            'requests' => $totalSamples,
+            'successful_targets' => $successfulTargets,
+            'total_targets' => $totalTargets,
+            'failed' => $failedSamples,
+        ];
+    }
+
+    private function prewarmHomePages(): void
+    {
+        foreach ($this->homePageUrls as $url) {
+            $this->executeCommand(
+                ['curl', '-s', '-o', '/dev/null', '-L', '-k', '--max-time', '30', $url],
+                false,
+                'System curl failed while warming a Magento home page: ' . $url
+            );
+        }
+    }
+
+    private function runVegetaAttack(array $target, string $resultPath, string $attackName): void
+    {
+        $duration = $target['count'] * self::VEGETA_SECONDS_PER_TARGET;
+        $this->executeCommand(
+            [
+                'vegeta', 'attack', '-lazy', '-targets=' . $target['path'],
+                '-rate=' . self::VEGETA_RATE, '-duration=' . $duration . 's',
+                '-timeout=' . self::VEGETA_TIMEOUT, '-redirects=' . self::VEGETA_REDIRECTS,
+                '-max-workers=' . self::VEGETA_MAX_WORKERS, '-insecure',
+                '-name=' . $attackName, '-output=' . $resultPath,
+            ],
+            false,
+            'Vegeta attack failed. No result was recorded for this round.'
+        );
+        if (!is_file($resultPath)
+            || filesize($resultPath) === 0
+        ) {
+            throw new RuntimeException('Vegeta did not produce attack results.');
+        }
+    }
+
+
+    private function executeCommand(array $arguments, bool $capture, string $error): array
+    {
+        $command = implode(' ', array_map('escapeshellarg', $arguments));
+        $command .= $capture ? ' 2>/dev/null' : ' >/dev/null 2>&1';
+        $output = [];
+        $status = 0;
+        if ($this->debug) {
+            echo sprintf("Executing %s\n", $command);
+        }
+        exec($command, $output, $status);
+        if ($this->debug) {
+            echo sprintf("Finished %s\n", $command);
+        }
+        if ($status !== 0) {
+            throw new RuntimeException($error);
+        }
+        return $output;
+    }
+
+
+    private function printSummary(array $results): void
+    {
+        echo "\n=== Energetic benchmark summary ===\n";
+        echo "TLS certificate verification is disabled for curl and Vegeta requests.\n";
+        foreach (['cold', 'hot'] as $phase) {
+            if (!isset($results[$phase]['disabled'], $results[$phase]['enabled'])) {
+                continue;
+            }
+            echo sprintf("\n%s requests:\n", ucfirst($phase));
+            $this->printMetrics('Energetic disabled', $results[$phase]['disabled']);
+            $this->printMetrics('Energetic enabled', $results[$phase]['enabled']);
+            $this->printSavings($results[$phase]['disabled'], $results[$phase]['enabled']);
+        }
+        $disabled = $this->combine($results, 'disabled');
+        $enabled = $this->combine($results, 'enabled');
+        if ($disabled !== null
+            && $enabled !== null
+        ) {
+            echo "\nAll measured cold + hot requests (average of per-URL fastest latencies):\n";
+            $this->printMetrics('Energetic disabled', $disabled);
+            $this->printMetrics('Energetic enabled', $enabled);
+            $this->printSavings($disabled, $enabled);
+        }
+        echo "\nModule changes and generated DI are applied with Magento CLI commands.\n";
+    }
+
+    private function printMetrics(string $label, array $metrics): void
+    {
+        echo sprintf(
+            "  %s: fastest-per-URL mean across %d rounds %.3f ms/request; %d/%d URLs had a success; measured samples %d; failed samples %d\n",
+            $label,
+            self::BENCHMARK_REPEATS,
+            $metrics['mean_ms'],
+            $metrics['successful_targets'],
+            $metrics['total_targets'],
+            $metrics['requests'],
+            $metrics['failed']
+        );
+    }
+
+    private function printSavings(array $disabled, array $enabled): void
+    {
+        echo sprintf("  Average latency saved: %+.3f ms/request\n", $disabled['mean_ms'] - $enabled['mean_ms']);
+    }
+
+    private function combine(array $results, string $state): ?array
+    {
+        $latency = 0.0;
+        $requests = 0;
+        $successfulTargets = 0;
+        $totalTargets = 0;
+        $failed = 0;
+        foreach (['cold', 'hot'] as $phase) {
+            if (!isset($results[$phase][$state])) {
+                continue;
+            }
+            $metrics = $results[$phase][$state];
+            $latency += $metrics['mean_ms'] * $metrics['successful_targets'];
+            $requests += $metrics['requests'];
+            $successfulTargets += $metrics['successful_targets'];
+            $totalTargets += $metrics['total_targets'];
+            $failed += $metrics['failed'];
+        }
+        if ($successfulTargets === 0) {
+            return null;
+        }
+        return [
+            'mean_ms' => $latency / $successfulTargets,
+            'requests' => $requests,
+            'successful_targets' => $successfulTargets,
+            'total_targets' => $totalTargets,
+            'failed' => $failed,
+        ];
+    }
+
+    private function removeTemporaryDirectory(): void
+    {
+        if (!$this->temporaryDirectory
+            || !is_dir($this->temporaryDirectory)
+        ) {
+            return;
+        }
+        $this->removeDirectoryRecursively($this->temporaryDirectory);
+        $this->temporaryDirectory = null;
+    }
+
+    private function removeDirectoryRecursively(string $directory): void
+    {
+        if (is_link($directory)) {
+            @unlink($directory);
+            return;
+        }
+        if (!is_dir($directory)) {
+            return;
+        }
+        foreach (scandir($directory) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $directory . '/' . $entry;
+            if (is_dir($path) && !is_link($path)) {
+                $this->removeDirectoryRecursively($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        @rmdir($directory);
+    }
+}
+
+try {
+    (new EnergeticBenchmarkRunner())->run(in_array('--debug', $argv, true));
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'ERROR: ' . $exception->getMessage() . PHP_EOL);
+    exit(1);
+}

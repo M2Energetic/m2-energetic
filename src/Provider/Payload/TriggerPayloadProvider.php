@@ -101,11 +101,8 @@ class TriggerPayloadProvider
             $phpSessionPayloadConfig = array_merge(
                 $phpSessionPayloadConfig,
                 [
-                    'addr' => sprintf(
-                        '%s:%s',
-                        $phpSessionConfig['host'],
-                        $phpSessionConfig['port']
-                    ),
+                    'addr' => $phpSessionConfig['host'],
+                    'port' => $phpSessionConfig['port'],
                     'password' => $phpSessionConfig['password'],
                     'database' => $phpSessionConfig['database'],
                 ]
@@ -134,11 +131,8 @@ class TriggerPayloadProvider
                     ConfigMetadataInterface::IS_TABLES_BLACKLIST_ENABLED
                 ), // required
                 'redis_connection' => [
-                    'addr' => sprintf(
-                        '%s:%s',
-                        $redisConnectionConfig['host'],
-                        $redisConnectionConfig['port']
-                    ),
+                    'addr' => $redisConnectionConfig['host'],
+                    'port' => $redisConnectionConfig['port'],
                     'password' => $redisConnectionConfig['password'],
                     'database' => $redisConnectionConfig['database'],
                     'prefix' => $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::CACHE_ID_PREFIX),

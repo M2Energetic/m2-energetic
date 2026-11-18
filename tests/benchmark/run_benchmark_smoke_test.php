@@ -1,0 +1,308 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$moduleRoot = dirname(__DIR__, 2);
+$runner = __DIR__ . '/run_benchmark.php';
+$fixture = sys_get_temp_dir() . '/m2energetic-benchmark-' . getmypid();
+$root = $fixture . '/shop';
+$bin = $fixture . '/bin';
+$log = $fixture . '/commands.log';
+
+function assertBenchmark(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function prepareBenchmarkFixture(string $fixture, string $bin, string $log, bool $initialModuleEnabled = true): string
+{
+    $root = $fixture . '/shop';
+    foreach ([
+        $root . '/app/etc',
+        $root . '/var/energetic/samples/catalog_product_view',
+        $root . '/var/energetic/benchmark',
+        $root . '/bin',
+        $bin,
+    ] as $directory) {
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Cannot create smoke fixture.');
+        }
+    }
+
+    file_put_contents(
+        $root . '/app/etc/env.php',
+        "<?php\n// original bytes\nreturn ['crypt' => ['key' => 'fixture'], 'energetic' => ['enabled' => 1, 'keep' => 'value']];\n"
+    );
+    file_put_contents($root . '/app/etc/config.php', "<?php return ['modules' => ['PCODE_M2Energetic' => 1]];\n");
+    file_put_contents(
+        $root . '/var/energetic/samples/catalog_product_view/samples.txt',
+        "guest: yes\ncustomer: no\ncold_requests: yes\nhot_requests: yes\n"
+    );
+    file_put_contents(
+        $root . '/var/energetic/benchmark/targets_guest.txt',
+        "GET https://shop.example.test/a\n\nGET https://shop.example.test/b\n"
+    );
+    $magento = <<<'PHP'
+#!/usr/bin/env php
+<?php
+$arguments = array_slice($argv, 1);
+$command = $arguments[0] ?? '';
+file_put_contents(
+    getenv('BENCHMARK_LOG'),
+    'magento ' . implode(' ', $arguments) . PHP_EOL,
+    FILE_APPEND
+);
+$statePath = getenv('MAGE_ROOT') . '/app/etc/config.php.state';
+if ($command === 'module:status') {
+    $state = file_get_contents($statePath);
+    echo strpos($state, '=1') !== false
+        ? "PCODE_M2Energetic : Module is enabled\n"
+        : "PCODE_M2Energetic : Module is disabled\n";
+} elseif ($command === 'module:disable') {
+    $state = file_get_contents($statePath);
+    if (strpos($state, '=0') !== false) {
+        echo "No modules were changed.\n";
+        exit(1);
+    }
+    file_put_contents($statePath, "PCODE_M2ENERGETIC_ENABLED=0\n");
+} elseif ($command === 'module:enable') {
+    $state = file_get_contents($statePath);
+    if (strpos($state, '=1') !== false) {
+        echo "No modules were changed.\n";
+        exit(1);
+    }
+    file_put_contents($statePath, "PCODE_M2ENERGETIC_ENABLED=1\n");
+}
+PHP;
+    file_put_contents($root . '/bin/magento', $magento);
+    file_put_contents(
+        $root . '/app/etc/config.php.state',
+        'PCODE_M2ENERGETIC_ENABLED=' . ($initialModuleEnabled ? '1' : '0') . PHP_EOL
+    );
+    chmod($root . '/bin/magento', 0700);
+    file_put_contents($log, '');
+
+    $bootstrap = <<<'PHP'
+<?php
+namespace Magento\Framework\App {
+    class Bootstrap
+    {
+        public static function create($basePath, $server) { return new self(); }
+        public function getObjectManager() { return new \BenchmarkObjectManager(); }
+    }
+    class State { public function setAreaCode($area) {} }
+    class DeploymentConfig {}
+}
+namespace Magento\Framework\Exception {
+    class LocalizedException extends \Exception {}
+}
+namespace Magento\Framework {
+    class UrlInterface { public const URL_TYPE_LINK = 'link'; }
+}
+namespace Magento\Store\Model {
+    class StoreManagerInterface
+    {
+        public function getStores() { return [new \BenchmarkStore()]; }
+    }
+}
+namespace {
+    define('BP', dirname(__DIR__));
+    class BenchmarkObjectManager
+    {
+        public function get($type)
+        {
+            if ($type === \Magento\Framework\App\State::class) return new \Magento\Framework\App\State();
+            if ($type === \Magento\Store\Model\StoreManagerInterface::class) return new \Magento\Store\Model\StoreManagerInterface();
+            throw new \RuntimeException('Unexpected dependency: ' . $type);
+        }
+    }
+    class BenchmarkStore
+    {
+        public function isUrlSecure() { return true; }
+        public function getBaseUrl($type, $secure) { return 'https://shop.example.test/'; }
+    }
+}
+PHP;
+    file_put_contents($root . '/app/bootstrap.php', $bootstrap);
+
+    $curl = <<<'SH'
+#!/bin/sh
+printf 'curl %s\n' "$*" >> "$BENCHMARK_LOG"
+exit 0
+SH;
+    file_put_contents($bin . '/curl', $curl);
+    chmod($bin . '/curl', 0700);
+    $vegeta = <<<'PHP'
+#!/usr/bin/env __PHP_BINARY__
+<?php
+$args = array_slice($argv, 1);
+$command = array_shift($args);
+if (in_array('-help', $args, true)) exit(0);
+file_put_contents(getenv('BENCHMARK_LOG'), 'vegeta ' . implode(' ', array_merge([$command], $args)) . PHP_EOL, FILE_APPEND);
+$options = [];
+$targetPath = null;
+foreach ($args as $arg) {
+    if (strpos($arg, '-') === 0 && strpos($arg, '=') !== false) {
+        [$key, $value] = explode('=', $arg, 2);
+        $options[$key] = $value;
+    } elseif (is_file($arg)) {
+        $targetPath = $arg;
+    }
+}
+if ($command === 'attack') {
+    if (getenv('FAIL_ATTACK') === '1' && strpos($options['-name'] ?? '', 'cold-disabled') === 0) exit(17);
+    if (!isset($options['-name'], $options['-targets'], $options['-output'], $options['-duration'])) exit(18);
+    preg_match_all('~^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?://\S+)~m', file_get_contents($options['-targets']), $matches, PREG_SET_ORDER);
+    $records = [];
+    foreach ($matches as $sequence => $match) $records[] = ['method' => $match[1], 'url' => $match[2], 'seq' => $sequence];
+    file_put_contents($options['-output'], json_encode(['name' => $options['-name'], 'records' => $records]));
+    exit(0);
+}
+if ($command === 'encode') {
+    file_put_contents(getenv('BENCHMARK_LOG'), 'vegeta encode -to=json' . PHP_EOL, FILE_APPEND);
+    foreach ($args as $path) {
+        if (!is_file($path)) continue;
+        $attack = json_decode((string) file_get_contents($path), true);
+        if (!is_array($attack) || !isset($attack['name'], $attack['records'])) exit(20);
+        preg_match('/^(cold|hot)-(enabled|disabled)-r(\d+)-t(\d+)$/', $attack['name'], $parts);
+        $phase = $parts[1] ?? '';
+        $state = $parts[2] ?? '';
+        $round = (int) ($parts[3] ?? 0);
+        $baseLatency = $phase === 'cold'
+            ? ($state === 'disabled' ? 300000000 : 200000000)
+            : ($state === 'disabled' ? 150000000 : 100000000);
+        foreach ($attack['records'] as $record) {
+            echo json_encode([
+                'method' => $record['method'],
+                'url' => $record['url'],
+                'latency' => $baseLatency + $round * 10000000,
+                'code' => $round === 1 ? 500 : 200,
+                'error' => $round === 1 ? 'injected failure' : '',
+                'attack' => $attack['name'],
+                'seq' => $record['seq'],
+            ]), PHP_EOL;
+        }
+    }
+    exit(0);
+}
+exit(3);
+PHP;
+    $vegeta = str_replace('__PHP_BINARY__', PHP_BINARY, $vegeta);
+    file_put_contents($bin . '/vegeta', $vegeta);
+    chmod($bin . '/vegeta', 0700);
+
+    return $root;
+}
+
+function runBenchmarkFixture(string $runner, string $root, string $bin, string $log, bool $fail, bool $debug = false): array
+{
+    $environment = [
+        'MAGE_ROOT' => $root,
+        'PATH' => $bin,
+        'BENCHMARK_LOG' => $log,
+        'FAIL_ATTACK' => $fail ? '1' : '0',
+    ];
+    $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner)
+        . ($debug ? ' --debug' : '');
+    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
+    if (!is_resource($process)) throw new RuntimeException('Cannot launch smoke benchmark.');
+    fclose($pipes[0]);
+    $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    return [proc_close($process), $output];
+}
+
+function removeBenchmarkFixture(string $directory): void
+{
+    if (!is_dir($directory)) return;
+    foreach (scandir($directory) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..') continue;
+        $path = $directory . '/' . $entry;
+        if (is_dir($path) && !is_link($path)) removeBenchmarkFixture($path); else @unlink($path);
+    }
+    @rmdir($directory);
+}
+
+try {
+    $root = prepareBenchmarkFixture($fixture, $bin, $log);
+    $targets = file_get_contents($root . '/var/energetic/benchmark/targets_guest.txt');
+    [$code, $output] = runBenchmarkFixture($runner, $root, $bin, $log, false);
+    assertBenchmark($code === 0, 'Benchmark failed: ' . $output);
+    assertBenchmark(file_get_contents($root . '/var/energetic/benchmark/targets_guest.txt') === $targets, 'Targets were modified.');
+    foreach (['Cold requests:', 'Hot requests:', 'All measured cold + hot requests', 'Average latency saved: +100.000 ms/request', 'Average latency saved: +50.000 ms/request', 'Average latency saved: +75.000 ms/request', 'fastest-per-URL mean'] as $expected) {
+        assertBenchmark(strpos($output, $expected) !== false, 'Missing summary field: ' . $expected);
+    }
+    $commands = file_get_contents($log);
+    assertBenchmark(strpos($commands, 'curl -s -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
+    assertBenchmark(strpos($commands, 'vegeta attack -lazy') !== false, 'Vegeta attack missing.');
+    assertBenchmark(
+        preg_match_all('/^vegeta attack -lazy /m', $commands) === 42,
+        'Expected ten measured attack rounds per state and phase, plus hot warm-up rounds.'
+    );
+    assertBenchmark(substr_count($commands, 'vegeta encode -to=json') === 8, 'Per-request latency results were not decoded for both states and phases.');
+    assertBenchmark(strpos($output, 'failed samples 2') !== false, 'Failed requests were not reported or excluded from the fastest successful latency.');
+    assertBenchmark(strpos($output, 'measured samples 20; failed samples 2') !== false, 'Each target was not measured exactly ten times per phase.');
+    assertBenchmark(strpos($commands, 'magento module:status PCODE_M2Energetic --no-ansi') !== false, 'Module status was not read.');
+    assertBenchmark(strpos($commands, 'magento module:disable PCODE_M2Energetic') !== false, 'Energetic disable command missing.');
+    assertBenchmark(strpos($commands, 'magento module:enable PCODE_M2Energetic') !== false, 'Energetic enable command missing.');
+    assertBenchmark(substr_count($commands, 'magento setup:di:compile') === 4, 'Expected a DI compile after every module toggle.');
+    $commandLines = array_values(array_filter(array_map('trim', explode("\n", $commands))));
+    foreach ($commandLines as $index => $commandLine) {
+        if (preg_match('/^magento module:(enable|disable) PCODE_M2Energetic$/', $commandLine)) {
+            assertBenchmark(
+                isset($commandLines[$index + 1])
+                && $commandLines[$index + 1] === 'magento setup:di:compile',
+                'DI compile must immediately follow each module toggle.'
+            );
+        }
+    }
+    assertBenchmark(strpos($output, 'Executing ') === false, 'Debug command output appeared without --debug.');
+    assertBenchmark(
+        file_get_contents($root . '/app/etc/config.php.state') === "PCODE_M2ENERGETIC_ENABLED=1\n",
+        'Original module state was not restored.'
+    );
+
+    [$debugCode, $debugOutput] = runBenchmarkFixture($runner, $root, $bin, $log, false, true);
+    assertBenchmark($debugCode === 0, 'Benchmark failed with --debug: ' . $debugOutput);
+    assertBenchmark(strpos($debugOutput, 'Executing ') !== false, 'Debug command start output is missing.');
+    assertBenchmark(strpos($debugOutput, 'Finished ') !== false, 'Debug command completion output is missing.');
+    assertBenchmark(
+        preg_match('/^Executing .*module:disable.*PCODE_M2Energetic/m', $debugOutput) === 1,
+        'Debug command start output for module-state changes is missing.'
+    );
+    assertBenchmark(
+        preg_match('/^Finished .*module:disable.*PCODE_M2Energetic/m', $debugOutput) === 1,
+        'Debug command completion output for module-state changes is missing.'
+    );
+
+    $disabledFixture = $fixture . '-initially-disabled';
+    $disabledBin = $disabledFixture . '/bin';
+    $disabledLog = $disabledFixture . '/commands.log';
+    $disabledRoot = prepareBenchmarkFixture($disabledFixture, $disabledBin, $disabledLog, false);
+    [$disabledCode, $disabledOutput] = runBenchmarkFixture($runner, $disabledRoot, $disabledBin, $disabledLog, false);
+    assertBenchmark($disabledCode === 0, 'Benchmark failed with Energetic initially disabled: ' . $disabledOutput);
+    assertBenchmark(
+        file_get_contents($disabledRoot . '/app/etc/config.php.state') === "PCODE_M2ENERGETIC_ENABLED=0\n",
+        'Initially disabled module state was not restored.'
+    );
+
+    $failureFixture = $fixture . '-failure';
+    $failureRoot = prepareBenchmarkFixture($failureFixture, $failureFixture . '/bin', $failureFixture . '/commands.log');
+    $failureModuleState = file_get_contents($failureRoot . '/app/etc/config.php.state');
+    [$failureCode, $failureOutput] = runBenchmarkFixture($runner, $failureRoot, $failureFixture . '/bin', $failureFixture . '/commands.log', true);
+    assertBenchmark($failureCode !== 0, 'Injected Vegeta failure unexpectedly succeeded.');
+    assertBenchmark(
+        file_get_contents($failureRoot . '/app/etc/config.php.state') === $failureModuleState,
+        'Failure did not restore the original module state.'
+    );
+    assertBenchmark(strpos($failureOutput, 'Vegeta attack failed') !== false, 'Injected failure was not reported.');
+
+    echo "Benchmark smoke tests passed.\n";
+} finally {
+    removeBenchmarkFixture($fixture);
+    removeBenchmarkFixture($fixture . '-failure');
+    removeBenchmarkFixture($fixture . '-initially-disabled');
+}

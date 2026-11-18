@@ -682,8 +682,14 @@ class ConfigProvider
 
         if ($isInternal) {
             return [
-                'host' => $host,
-                'port' => (int) $port,
+                'host' => $this->getFromDeploymentData(
+                    'energetic/'.$typePart.'_redis/host',
+                    $host
+                ),
+                'port' => (int) $this->getFromDeploymentData(
+                    'energetic/'.$typePart.'_redis/port',
+                    $port
+                ),
                 'password' => $password,
                 'database' => (int) $database,
             ];
