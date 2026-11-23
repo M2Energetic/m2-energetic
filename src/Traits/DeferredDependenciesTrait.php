@@ -14,7 +14,6 @@ use PCODE\M2Energetic\Model\QueryCollector;
 use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
 use PCODE\M2Energetic\Provider\AutoProductsProvider;
 use PCODE\M2Energetic\Provider\BacktraceProvider;
-use PCODE\M2Energetic\Provider\CurrentCustomerProvider;
 use PCODE\M2Energetic\Provider\CurrentProductProvider;
 use PCODE\M2Energetic\Provider\CustomerCookieProvider;
 use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
@@ -22,6 +21,7 @@ use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
 use PCODE\M2EnergeticCollector\Model\CollectionIteratorManager;
 use PCODE\M2EnergeticCollector\Provider\AutoPathsProvider;
 use PCODE\M2EnergeticCollector\Provider\ConceptsProvider;
+use PCODE\M2EnergeticCollector\Provider\CurrentCustomerProvider;
 use PCODE\M2EnergeticCollector\Provider\DBSchemaProvider;
 use PCODE\M2EnergeticCollector\Provider\HomepageProductIdsProvider;
 use PCODE\M2EnergeticCollector\Provider\HomePageUrlProvider;
