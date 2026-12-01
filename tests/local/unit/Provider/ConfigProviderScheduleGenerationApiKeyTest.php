@@ -11,17 +11,17 @@ namespace {
         public function testScheduleGenerationApiKeyIsReadFromMagentoDeploymentConfiguration()
         {
             $provider = $this->createProvider([
-                'energetic/schedule_generation_api_key' => 'sk-test-local-key',
+                'energetic/api_key' => 'sk-test-local-key',
             ]);
 
-            $this->assertSame('sk-test-local-key', $provider->getScheduleGenerationApiKey());
+            $this->assertSame('sk-test-local-key', $provider->getApiKey());
         }
 
         public function testMissingScheduleGenerationApiKeyRemainsUnset()
         {
             $provider = $this->createProvider([]);
 
-            $this->assertNull($provider->getScheduleGenerationApiKey());
+            $this->assertNull($provider->getApiKey());
         }
 
         private function createProvider(array $deploymentData)

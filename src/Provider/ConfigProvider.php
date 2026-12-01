@@ -310,9 +310,9 @@ class ConfigProvider
     /**
      * @return string|null
      */
-    public function getScheduleGenerationApiKey()
+    public function getApiKey()
     {
-        $value = $this->getFromDeploymentData('energetic/schedule_generation_api_key');
+        $value = $this->getFromDeploymentData('energetic/api_key');
 
         return is_string($value) && '' !== trim($value) ? $value : null;
     }

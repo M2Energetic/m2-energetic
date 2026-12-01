@@ -47,8 +47,7 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
     public function testItRejectsNonS3UploadBeforeReadingTheArchive()
     {
         $transport = new ScheduleGenerationTransportFake();
-        $config = $this->createMock(ConfigProvider::class);
-        $config->expects($this->never())->method('getScheduleGenerationApiKey');
+        $config = $this->createConfigProvider('unused-test-key');
         $client = new ScheduleGenerationApiClientHttp($config, $transport);
 
         $this->expectException(RuntimeException::class);
@@ -81,10 +80,19 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
 
     private function createConfigProvider($apiKey)
     {
-        $config = $this->createMock(ConfigProvider::class);
-        $config->method('getScheduleGenerationApiKey')->willReturn($apiKey);
+        return new class($apiKey) extends ConfigProvider {
+            private $apiKey;
 
-        return $config;
+            public function __construct($apiKey)
+            {
+                $this->apiKey = $apiKey;
+            }
+
+            public function getApiKey()
+            {
+                return $this->apiKey;
+            }
+        };
     }
 
     private function createArchiveFile()

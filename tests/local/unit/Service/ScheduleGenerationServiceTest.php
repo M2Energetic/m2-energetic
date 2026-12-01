@@ -113,7 +113,7 @@ final class ScheduleGenerationServiceTest extends TestCase
         $directoryList = $this->createMock(DirectoryList::class);
         $directoryList->method('getPath')->with(DirectoryList::VAR_DIR)->willReturn($root . '/var');
         $config = $this->createMock(ConfigProvider::class);
-        $config->expects($this->once())->method('getScheduleGenerationApiKey')->willReturn('unit-api-key');
+        $config->expects($this->once())->method('getApiKey')->willReturn('unit-api-key');
 
         return new ScheduleGenerationService($directoryList, $config, $api);
     }
