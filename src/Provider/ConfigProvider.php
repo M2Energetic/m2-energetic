@@ -308,6 +308,16 @@ class ConfigProvider
     }
 
     /**
+     * @return string|null
+     */
+    public function getScheduleGenerationApiKey()
+    {
+        $value = $this->getFromDeploymentData('energetic/schedule_generation_api_key');
+
+        return is_string($value) && '' !== trim($value) ? $value : null;
+    }
+
+    /**
      * @return string
      */
     private function getTriggerHost()
