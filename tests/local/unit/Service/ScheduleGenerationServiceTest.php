@@ -150,6 +150,40 @@ final class ScheduleGenerationServiceTest extends TestCase
         $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
     }
 
+    public function testItKeepsPollingWhenRedispatchCannotBeConfirmed()
+    {
+        $root = $this->createTempDirectory();
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->never())->method('createScheduleJob');
+        $api->expects($this->never())->method('uploadSamplesArchive');
+        $api->expects($this->once())->method('completeScheduleJob')->with(
+            '0123456789abcdef0123456789abcdef'
+        )->willReturn([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'queued',
+            '_dispatch_pending' => true,
+        ]);
+        $api->expects($this->exactly(4))->method('getScheduleJob')->willReturnOnConsecutiveCalls(
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'queued'],
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'queued'],
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'queued'],
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'completed']
+        );
+        $api->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
+        ]);
+        $api->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['resumed.yaml' => 'schedule: resumed']);
+            }
+        );
+
+        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+
+        $this->assertSame('completed', $result['status']);
+        $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
+    }
+
     public function testItRedispatchesTheSameQueuedJobWhenResumingWithoutCreatingOrChargingAgain()
     {
         $root = $this->createTempDirectory();

@@ -78,6 +78,39 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
         $this->assertSame('unit-archive-content', $transport->requests[0]['body']);
     }
 
+    public function testItReturnsQueuedJobWhenDispatchWasNotConfirmed()
+    {
+        $transport = new ScheduleGenerationTransportFake();
+        $transport->nextApiStatus = 503;
+        $transport->nextApiBody = json_encode([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'queued',
+            'message' => 'The job is queued, but dispatch has not been confirmed.',
+        ]);
+        $client = new ScheduleGenerationApiClientHttp($this->createConfigProvider('test-api-key'), $transport);
+
+        $job = $client->completeScheduleJob('0123456789abcdef0123456789abcdef');
+
+        $this->assertSame('queued', $job['status']);
+        $this->assertTrue($job['_dispatch_pending']);
+    }
+
+    public function testItRejectsUnconfirmedDispatchResponseForAnotherJob()
+    {
+        $transport = new ScheduleGenerationTransportFake();
+        $transport->nextApiStatus = 503;
+        $transport->nextApiBody = json_encode([
+            'job_id' => 'ffffffffffffffffffffffffffffffff',
+            'status' => 'queued',
+            'message' => 'The job is queued, but dispatch has not been confirmed.',
+        ]);
+        $client = new ScheduleGenerationApiClientHttp($this->createConfigProvider('test-api-key'), $transport);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The job is queued, but dispatch has not been confirmed.');
+        $client->completeScheduleJob('0123456789abcdef0123456789abcdef');
+    }
+
     public function testItIdentifiesInterimS3UploadResponseAsTheFailingOperation()
     {
         $transport = new ScheduleGenerationTransportFake();
@@ -129,6 +162,8 @@ final class ScheduleGenerationTransportFake implements ScheduleGenerationTranspo
 {
     public $requests = [];
     public $nextStatus;
+    public $nextApiStatus;
+    public $nextApiBody;
     private $headers = [];
     private $status = 200;
     private $body = '{}';
@@ -155,11 +190,16 @@ final class ScheduleGenerationTransportFake implements ScheduleGenerationTranspo
             'body' => $body,
         ];
         if (false !== strpos($url, 'energetic.pczerkas.info')) {
-            $this->status = 201;
-            $this->body = json_encode([
-                'job_id' => '0123456789abcdef0123456789abcdef',
-                'status' => 'awaiting_upload',
-            ]);
+            if (false !== strpos($url, '/complete') && null !== $this->nextApiStatus) {
+                $this->status = $this->nextApiStatus;
+                $this->body = $this->nextApiBody;
+            } else {
+                $this->status = 201;
+                $this->body = json_encode([
+                    'job_id' => '0123456789abcdef0123456789abcdef',
+                    'status' => 'awaiting_upload',
+                ]);
+            }
         } else {
             $this->status = null === $this->nextStatus ? 204 : $this->nextStatus;
             $this->body = '';
