@@ -43,6 +43,12 @@ final class GenerateSchedulesCommandTest extends TestCase
         $service->expects($this->once())->method('generate')->willReturnCallback(
             function ($jobId, $reportProgress) {
                 $reportProgress([
+                    'job_id' => '0123456789abcdef0123456789abcdef',
+                    'phase' => 'schedule_job_created',
+                    'completed' => null,
+                    'total' => null,
+                ]);
+                $reportProgress([
                     'phase' => 'generating_concepts',
                     'completed' => null,
                     'total' => null,
@@ -65,11 +71,22 @@ final class GenerateSchedulesCommandTest extends TestCase
         $this->assertFalse($command->getDefinition()->hasOption('poll-interval'));
         $this->assertSame(
             0,
-            $tester->execute(['job_id' => '0123456789abcdef0123456789abcdef']),
+            $tester->execute(
+                ['job_id' => '0123456789abcdef0123456789abcdef'],
+                ['decorated' => true]
+            ),
             $tester->getDisplay()
         );
         $this->assertTrue(false !== strpos($tester->getDisplay(), 'Generating concepts'));
         $this->assertTrue(false !== strpos($tester->getDisplay(), 'Processing samples (2/4)'));
         $this->assertTrue(false !== strpos($tester->getDisplay(), 'last: guest.yaml'));
+        $this->assertTrue(false !== strpos(
+            $tester->getDisplay(),
+            'Resume with: bin/magento energetic-collector:generate-schedules 0123456789abcdef0123456789abcdef'
+        ));
+        $this->assertTrue(
+            false === strpos($tester->getDisplay(), 'Creating schedule jobSchedule job created:'),
+            $tester->getDisplay()
+        );
     }
 }

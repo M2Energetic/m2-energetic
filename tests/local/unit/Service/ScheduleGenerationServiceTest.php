@@ -98,8 +98,18 @@ final class ScheduleGenerationServiceTest extends TestCase
 
         $this->assertSame('completed', $result['status']);
         $phases = array_column($progressUpdates, 'phase');
+        $jobCreatedIndex = array_search('schedule_job_created', $phases, true);
         $sampleProgressIndex = array_search('processing_samples', $phases, true);
         $this->assertSame('compressing_samples', $progressUpdates[0]['phase']);
+        $this->assertTrue(false !== $jobCreatedIndex, var_export($progressUpdates, true));
+        $this->assertSame(
+            '0123456789abcdef0123456789abcdef',
+            $progressUpdates[$jobCreatedIndex]['job_id']
+        );
+        $this->assertTrue(
+            $jobCreatedIndex < array_search('uploading_samples', $phases, true),
+            var_export($progressUpdates, true)
+        );
         $this->assertTrue(in_array('uploading_samples', $phases, true));
         $this->assertTrue(false !== $sampleProgressIndex, var_export($progressUpdates, true));
         $this->assertSame(1, $progressUpdates[$sampleProgressIndex]['completed']);
