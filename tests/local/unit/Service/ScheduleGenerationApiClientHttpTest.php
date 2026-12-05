@@ -78,6 +78,27 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
         $this->assertSame('unit-archive-content', $transport->requests[0]['body']);
     }
 
+    public function testItIdentifiesInterimS3UploadResponseAsTheFailingOperation()
+    {
+        $transport = new ScheduleGenerationTransportFake();
+        $transport->nextStatus = 100;
+        $client = new ScheduleGenerationApiClientHttp($this->createConfigProvider('test-api-key'), $transport);
+        $archivePath = $this->createArchiveFile();
+
+        try {
+            $client->uploadSamplesArchive(
+                'https://s3.eu-central-1.amazonaws.com/energetic-web-schedule-artifacts/upload',
+                ['key' => 'job/samples.zip', 'policy' => 'signed-policy'],
+                $archivePath
+            );
+            $this->fail('Expected the interim S3 response to be rejected with an operation-specific error.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('S3 samples upload returned HTTP 100.', $exception->getMessage());
+        } finally {
+            unlink($archivePath);
+        }
+    }
+
     private function createConfigProvider($apiKey)
     {
         return new class($apiKey) extends ConfigProvider {
@@ -107,6 +128,7 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
 final class ScheduleGenerationTransportFake implements ScheduleGenerationTransportInterface
 {
     public $requests = [];
+    public $nextStatus;
     private $headers = [];
     private $status = 200;
     private $body = '{}';
@@ -139,7 +161,7 @@ final class ScheduleGenerationTransportFake implements ScheduleGenerationTranspo
                 'status' => 'awaiting_upload',
             ]);
         } else {
-            $this->status = 204;
+            $this->status = null === $this->nextStatus ? 204 : $this->nextStatus;
             $this->body = '';
         }
     }

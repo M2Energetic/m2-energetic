@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PCODE\M2EnergeticCollector\Tests\Local\Unit\Console\Command;
+
+use Magento\Framework\App\Filesystem\DirectoryList;
+use PCODE\M2Energetic\Provider\ConfigProvider;
+use PCODE\M2EnergeticCollector\Console\Command\GenerateSchedulesCommand;
+use PCODE\M2EnergeticCollector\Service\ScheduleGenerationService;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+
+final class GenerateSchedulesCommandTest extends TestCase
+{
+    public function testItShowsWorkerProgressAndDoesNotExposePollingOptions()
+    {
+        $vendorAutoloadFile = dirname(__DIR__, 7) . '/vendor/autoload.php';
+        $applicationAutoloadFile = dirname(__DIR__, 8) . '/vendor/autoload.php';
+        $autoloadFile = is_file($vendorAutoloadFile) ? $vendorAutoloadFile : $applicationAutoloadFile;
+        if (is_file($autoloadFile)) {
+            require_once $autoloadFile;
+        }
+        if (!class_exists('Symfony\\Component\\Console\\Command\\Command')
+            || !class_exists(CommandTester::class)
+        ) {
+            $this->markTestSkipped('Symfony Console command testing is unavailable in this Magento runtime.');
+        }
+
+        $directoryList = new class extends DirectoryList {
+            public function __construct()
+            {
+            }
+
+            public function getPath($code)
+            {
+                return '/tmp';
+            }
+        };
+        $configProvider = $this->createMock(ConfigProvider::class);
+        $configProvider->expects($this->once())->method('getApiKey')->willReturn('unit-api-key');
+        $service = $this->createMock(ScheduleGenerationService::class);
+        $service->expects($this->once())->method('generate')->willReturnCallback(
+            function ($jobId, $reportProgress) {
+                $reportProgress([
+                    'phase' => 'generating_concepts',
+                    'completed' => null,
+                    'total' => null,
+                ]);
+                $reportProgress([
+                    'phase' => 'processing_samples',
+                    'completed' => 2,
+                    'total' => 4,
+                    'last_completed_item' => 'catalog_product_view/simple/guest.yaml',
+                ]);
+
+                return ['job_id' => $jobId];
+            }
+        );
+        $command = new GenerateSchedulesCommand($directoryList, $configProvider, $service);
+        $tester = new CommandTester($command);
+
+        $this->assertFalse($command->getDefinition()->hasOption('max-unchanged-polls'));
+        $this->assertFalse($command->getDefinition()->hasOption('max-polls'));
+        $this->assertFalse($command->getDefinition()->hasOption('poll-interval'));
+        $this->assertSame(
+            0,
+            $tester->execute(['job_id' => '0123456789abcdef0123456789abcdef']),
+            $tester->getDisplay()
+        );
+        $this->assertTrue(false !== strpos($tester->getDisplay(), 'Generating concepts'));
+        $this->assertTrue(false !== strpos($tester->getDisplay(), 'Processing samples (2/4)'));
+        $this->assertTrue(false !== strpos($tester->getDisplay(), 'last: guest.yaml'));
+    }
+}

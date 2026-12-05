@@ -34,17 +34,51 @@ final class ScheduleGenerationServiceTest extends TestCase
                     $archive = new \ZipArchive();
                     $opened = true === $archive->open($path);
                     $contents = $opened ? $archive->getFromName('catalog_product_view/simple/guest.yaml') : false;
+                    $containsMetadata = $opened
+                        && false !== $archive->locateName('catalog_product_view/samples.txt');
+                    $metadataTables = $opened ? $archive->getFromName('metadata_tables.yaml') : false;
+                    $sampleEntryCount = 0;
+                    if ($opened) {
+                        for ($index = 0; $index < $archive->numFiles; ++$index) {
+                            $entryName = $archive->getNameIndex($index);
+                            if (false !== preg_match('/\\.(yaml|yml)$/i', $entryName)
+                                && 'metadata_tables.yaml' !== strtolower(basename($entryName))
+                            ) {
+                                ++$sampleEntryCount;
+                            }
+                        }
+                    }
                     if ($opened) {
                         $archive->close();
                     }
 
-                    return 'queries: []' === $contents;
+                    return 'queries: []' === $contents
+                        && !$containsMetadata
+                        && 'tables: []' === $metadataTables
+                        && 1 === $sampleEntryCount;
                 })
             );
-        $api->expects($this->once())->method('completeScheduleJob')->with('0123456789abcdef0123456789abcdef');
+        $api->expects($this->once())->method('completeScheduleJob')->with(
+            '0123456789abcdef0123456789abcdef'
+        )->willReturn([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'queued',
+        ]);
         $api->expects($this->exactly(2))->method('getScheduleJob')->willReturnOnConsecutiveCalls(
-            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'queued'],
-            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'completed']
+            [
+                'job_id' => '0123456789abcdef0123456789abcdef',
+                'status' => 'running',
+                'progress' => [
+                    'phase' => 'processing_samples',
+                    'completed' => 1,
+                    'total' => 1,
+                    'last_completed_item' => 'catalog_product_view/simple/guest.yaml',
+                ],
+            ],
+            [
+                'job_id' => '0123456789abcdef0123456789abcdef',
+                'status' => 'completed',
+            ]
         );
         $api->expects($this->once())->method('getScheduleResult')->willReturn([
             'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
@@ -54,10 +88,26 @@ final class ScheduleGenerationServiceTest extends TestCase
                 $this->createZip($path, ['action/cold/guest.yaml' => 'schedule: generated']);
             }
         );
-
-        $result = $this->createService($root, $api)->generate(null, 0, 3);
+        $progressUpdates = [];
+        $result = $this->createService($root, $api)->generate(
+            null,
+            function (array $progress) use (&$progressUpdates) {
+                $progressUpdates[] = $progress;
+            }
+        );
 
         $this->assertSame('completed', $result['status']);
+        $phases = array_column($progressUpdates, 'phase');
+        $sampleProgressIndex = array_search('processing_samples', $phases, true);
+        $this->assertSame('compressing_samples', $progressUpdates[0]['phase']);
+        $this->assertTrue(in_array('uploading_samples', $phases, true));
+        $this->assertTrue(false !== $sampleProgressIndex, var_export($progressUpdates, true));
+        $this->assertSame(1, $progressUpdates[$sampleProgressIndex]['completed']);
+        $this->assertSame(1, $progressUpdates[$sampleProgressIndex]['total']);
+        $this->assertSame(
+            'catalog_product_view/simple/guest.yaml',
+            $progressUpdates[$sampleProgressIndex]['last_completed_item']
+        );
         $this->assertSame(
             'schedule: generated',
             file_get_contents($root . '/var/energetic/schedules/custom/action/cold/guest.yaml')
@@ -83,10 +133,79 @@ final class ScheduleGenerationServiceTest extends TestCase
             }
         );
 
-        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef', 0, 1);
+        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
 
         $this->assertSame('completed', $result['status']);
         $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
+    }
+
+    public function testItRedispatchesTheSameQueuedJobWhenResumingWithoutCreatingOrChargingAgain()
+    {
+        $root = $this->createTempDirectory();
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->never())->method('createScheduleJob');
+        $api->expects($this->never())->method('uploadSamplesArchive');
+        $api->expects($this->once())->method('completeScheduleJob')->with(
+            '0123456789abcdef0123456789abcdef'
+        )->willReturn([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'queued',
+        ]);
+        $api->expects($this->exactly(2))->method('getScheduleJob')->willReturnOnConsecutiveCalls(
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'queued'],
+            ['job_id' => '0123456789abcdef0123456789abcdef', 'status' => 'completed']
+        );
+        $api->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
+        ]);
+        $api->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['resumed.yaml' => 'schedule: resumed']);
+            }
+        );
+
+        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+
+        $this->assertSame('completed', $result['status']);
+    }
+
+    public function testItKeepsPollingAnUnchangedQueuedJob()
+    {
+        $root = $this->createTempDirectory();
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->exactly(3))->method('getScheduleJob')->willReturnOnConsecutiveCalls(
+            [
+                'job_id' => '0123456789abcdef0123456789abcdef',
+                'status' => 'queued',
+                'updated_at' => '2026-12-01 16:20:51.593502',
+            ],
+            [
+                'job_id' => '0123456789abcdef0123456789abcdef',
+                'status' => 'queued',
+                'updated_at' => '2026-12-01 16:20:51.593502',
+            ],
+            [
+                'job_id' => '0123456789abcdef0123456789abcdef',
+                'status' => 'completed',
+            ]
+        );
+        $api->expects($this->once())->method('completeScheduleJob')->willReturn([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'queued',
+            'updated_at' => '2026-12-01 16:20:51.593502',
+        ]);
+        $api->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
+        ]);
+        $api->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['resumed.yaml' => 'schedule: resumed']);
+            }
+        );
+
+        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+
+        $this->assertSame('completed', $result['status']);
     }
 
     public function testItRejectsTraversalInScheduleArchive()
@@ -105,7 +224,7 @@ final class ScheduleGenerationServiceTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unsafe schedule archive entry path.');
-        $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef', 0, 1);
+        $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
     }
 
     private function createService($root, ScheduleGenerationApiClient $api)
@@ -131,6 +250,14 @@ final class ScheduleGenerationServiceTest extends TestCase
         $directory = $root . '/var/energetic/samples/catalog_product_view/simple';
         mkdir($directory, 0775, true);
         file_put_contents($directory . '/guest.yaml', 'queries: []');
+        file_put_contents(
+            $root . '/var/energetic/samples/catalog_product_view/samples.txt',
+            'product_types: simple'
+        );
+        file_put_contents(
+            $root . '/var/energetic/samples/metadata_tables.yaml',
+            'tables: []'
+        );
     }
 
     private function createZip($path, array $entries)
