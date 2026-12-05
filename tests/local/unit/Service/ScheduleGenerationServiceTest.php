@@ -150,6 +150,76 @@ final class ScheduleGenerationServiceTest extends TestCase
         $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
     }
 
+    public function testItRemovesStaleEmptyTemporaryDirectoriesAfterACommandFinishes()
+    {
+        $root = $this->createTempDirectory();
+        $temporaryBase = $root . '/var/energetic/schedule-generation';
+        mkdir($temporaryBase . '/stale-invocation/nested/leaf', 0775, true);
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->once())->method('getScheduleJob')->willReturn([
+            'job_id' => '0123456789abcdef0123456789abcdef',
+            'status' => 'completed',
+        ]);
+        $api->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
+        ]);
+        $api->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['resumed.yaml' => 'schedule: resumed']);
+            }
+        );
+
+        $result = $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+
+        $this->assertSame('completed', $result['status']);
+        $this->assertFalse(is_dir($temporaryBase));
+    }
+
+    public function testCleanupPreservesAnOverlappingInvocationAndRemovesItWhenItFinishes()
+    {
+        $root = $this->createTempDirectory();
+        $temporaryBase = $root . '/var/energetic/schedule-generation';
+        mkdir($temporaryBase . '/stale-invocation/nested/leaf', 0775, true);
+        $jobId = '0123456789abcdef0123456789abcdef';
+
+        $innerApi = $this->createMock(ScheduleGenerationApiClient::class);
+        $innerApi->expects($this->once())->method('getScheduleJob')->willReturn([
+            'job_id' => $jobId,
+            'status' => 'completed',
+        ]);
+        $innerApi->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/inner-result',
+        ]);
+        $innerApi->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['inner.yaml' => 'schedule: inner']);
+            }
+        );
+        $innerService = $this->createService($root, $innerApi);
+
+        $outerApi = $this->createMock(ScheduleGenerationApiClient::class);
+        $outerApi->expects($this->once())->method('getScheduleJob')->willReturn([
+            'job_id' => $jobId,
+            'status' => 'completed',
+        ]);
+        $outerApi->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/outer-result',
+        ]);
+        $outerApi->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) use ($innerService, $jobId, $temporaryBase) {
+                $innerService->generate($jobId);
+                $this->assertTrue(is_dir($temporaryBase));
+                $this->assertFalse(is_dir($temporaryBase . '/stale-invocation'));
+                $this->createZip($path, ['outer.yaml' => 'schedule: outer']);
+            }
+        );
+
+        $result = $this->createService($root, $outerApi)->generate($jobId);
+
+        $this->assertSame('completed', $result['status']);
+        $this->assertFalse(is_dir($temporaryBase));
+    }
+
     public function testItKeepsPollingWhenRedispatchCannotBeConfirmed()
     {
         $root = $this->createTempDirectory();
