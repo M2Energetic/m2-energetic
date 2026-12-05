@@ -150,6 +150,86 @@ final class ScheduleGenerationServiceTest extends TestCase
         $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
     }
 
+    public function testItRequiresChargeApprovalBeforeCompletingAnUnchargedResumedJob()
+    {
+        $root = $this->createTempDirectory();
+        $jobId = '0123456789abcdef0123456789abcdef';
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->never())->method('createScheduleJob');
+        $api->expects($this->never())->method('uploadSamplesArchive');
+        $api->expects($this->never())->method('completeScheduleJob');
+        $api->expects($this->once())->method('getScheduleJob')->willReturn([
+            'job_id' => $jobId,
+            'status' => 'awaiting_upload',
+            'charged' => false,
+        ]);
+        $api->expects($this->never())->method('getScheduleResult');
+        $api->expects($this->never())->method('downloadScheduleResult');
+        $approvalCount = 0;
+        $confirmCharge = function () use (&$approvalCount) {
+            ++$approvalCount;
+
+            return false;
+        };
+
+        try {
+            $this->createService($root, $api)->generate($jobId, null, $confirmCharge);
+            throw new RuntimeException('Expected an unapproved resumed charge to be rejected.');
+        } catch (RuntimeException $exception) {
+            if (false === strpos($exception->getMessage(), 'Charge was not approved; the job was not submitted.')) {
+                throw $exception;
+            }
+        }
+
+        if (1 !== $approvalCount) {
+            throw new RuntimeException('Charge approval callback was not invoked exactly once.');
+        }
+    }
+
+    public function testItCompletesAnUnchargedResumedJobAfterChargeApproval()
+    {
+        $root = $this->createTempDirectory();
+        $jobId = '0123456789abcdef0123456789abcdef';
+        $api = $this->createMock(ScheduleGenerationApiClient::class);
+        $api->expects($this->never())->method('createScheduleJob');
+        $api->expects($this->never())->method('uploadSamplesArchive');
+        $api->expects($this->once())->method('completeScheduleJob')->with($jobId)->willReturn([
+            'job_id' => $jobId,
+            'status' => 'running',
+        ]);
+        $api->expects($this->exactly(2))->method('getScheduleJob')->willReturnOnConsecutiveCalls(
+            [
+                'job_id' => $jobId,
+                'status' => 'awaiting_upload',
+                'charged' => false,
+            ],
+            [
+                'job_id' => $jobId,
+                'status' => 'completed',
+            ]
+        );
+        $api->expects($this->once())->method('getScheduleResult')->willReturn([
+            'download_url' => 'https://s3.eu-central-1.amazonaws.com/bucket/result',
+        ]);
+        $api->expects($this->once())->method('downloadScheduleResult')->willReturnCallback(
+            function ($url, $path) {
+                $this->createZip($path, ['resumed.yaml' => 'schedule: resumed']);
+            }
+        );
+        $approvalCount = 0;
+        $confirmCharge = function () use (&$approvalCount) {
+            ++$approvalCount;
+
+            return true;
+        };
+
+        $result = $this->createService($root, $api)->generate($jobId, null, $confirmCharge);
+
+        $this->assertSame(1, $approvalCount);
+        $this->assertSame('completed', $result['status']);
+        $this->assertSame('schedule: resumed', file_get_contents($root . '/var/energetic/schedules/custom/resumed.yaml'));
+    }
+
     public function testItRemovesStaleEmptyTemporaryDirectoriesAfterACommandFinishes()
     {
         $root = $this->createTempDirectory();
