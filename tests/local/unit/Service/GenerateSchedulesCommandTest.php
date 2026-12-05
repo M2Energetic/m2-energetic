@@ -54,6 +54,18 @@ final class GenerateSchedulesCommandTest extends TestCase
                     'total' => null,
                 ]);
                 $reportProgress([
+                    'phase' => 'generating_concepts',
+                    'completed' => 1,
+                    'total' => 10,
+                    'last_completed_item' => 'Generated concept request 1 of 10',
+                ]);
+                $reportProgress([
+                    'phase' => 'generating_concepts',
+                    'completed' => 4,
+                    'total' => 10,
+                    'last_completed_item' => 'Generated concept request 4 of 10',
+                ]);
+                $reportProgress([
                     'phase' => 'pre_generating_concepts',
                     'completed' => 2,
                     'total' => 5,
@@ -84,6 +96,10 @@ final class GenerateSchedulesCommandTest extends TestCase
             $tester->getDisplay()
         );
         $this->assertTrue(false !== strpos($tester->getDisplay(), 'Generating concepts'));
+        $this->assertTrue(false === strpos(
+            $tester->getDisplay(),
+            'last: Generated concept request 4 of 10 (ETA'
+        ));
         $this->assertTrue(false !== strpos(
             $tester->getDisplay(),
             'Pre-generating concepts (2/5) — Grouping query contexts'
