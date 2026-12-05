@@ -112,6 +112,7 @@ final class ScheduleGenerationServiceTest extends TestCase
             'schedule: generated',
             file_get_contents($root . '/var/energetic/schedules/custom/action/cold/guest.yaml')
         );
+        $this->assertFalse(is_dir($root . '/var/energetic/schedule-generation'));
     }
 
     public function testItResumesExistingJobWithoutCreatingASecondChargeableJob()
@@ -222,9 +223,14 @@ final class ScheduleGenerationServiceTest extends TestCase
             $this->createZip($path, ['../../outside.yaml' => 'bad']);
         });
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unsafe schedule archive entry path.');
-        $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+        try {
+            $this->createService($root, $api)->generate('0123456789abcdef0123456789abcdef');
+            $this->fail('Expected unsafe schedule archive entry to be rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertTrue(false !== strpos($exception->getMessage(), 'Unsafe schedule archive entry path.'));
+        }
+
+        $this->assertFalse(is_dir($root . '/var/energetic/schedule-generation'));
     }
 
     private function createService($root, ScheduleGenerationApiClient $api)
