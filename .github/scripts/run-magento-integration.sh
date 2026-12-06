@@ -95,7 +95,15 @@ wait_for_redis() {
     local timeout=$1
     local attempt
     for ((attempt = 0; attempt < timeout; attempt++)); do
-        if redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" ping 2>/dev/null | grep -qx PONG; then
+        if php -r '
+            try {
+                $redis = new Redis();
+                $redis->connect($argv[1], (int) $argv[2], 1.0);
+                exit($redis->ping() !== false ? 0 : 1);
+            } catch (Throwable $exception) {
+                exit(1);
+            }
+        ' "$REDIS_HOST" "$REDIS_PORT"; then
             return 0
         fi
         sleep 1

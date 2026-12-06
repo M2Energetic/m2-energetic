@@ -105,7 +105,7 @@ jobs:
 
       - name: Run Magento, Sample Data, module and scheduler integration
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ''
           MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
           MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
           COMPOSER_VERSION: ${{ matrix.composer }}
@@ -192,7 +192,7 @@ jobs:
 
       - name: Run native macOS stack and Magento integration
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ''
           MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
           MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
           COMPOSER_VERSION: ${{ matrix.composer }}
