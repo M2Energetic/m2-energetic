@@ -8,8 +8,9 @@ const MAGENTO_ENV_FILE = 'app/etc/env.php';
 
 $map = [
     'Linux:x86_64' => 'm2energetic-scheduler-linux-amd64',
-    # 'Linux:aarch64' => 'm2energetic-scheduler-linux-arm64',
-    # 'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
+    'Linux:aarch64' => 'm2energetic-scheduler-linux-arm64',
+    'Darwin:x86_64' => 'm2energetic-scheduler-darwin-amd64',
+    'Darwin:arm64' => 'm2energetic-scheduler-darwin-arm64',
 ];
 
 if (!defined('PHP_OS_FAMILY')) {
