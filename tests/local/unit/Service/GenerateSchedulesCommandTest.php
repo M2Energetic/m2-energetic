@@ -110,6 +110,10 @@ final class GenerateSchedulesCommandTest extends TestCase
             $tester->getDisplay(),
             'Resume with: bin/magento energetic-collector:generate-schedules 0123456789abcdef0123456789abcdef'
         ));
+        $this->assertTrue(false !== strpos(
+            $tester->getDisplay(),
+            "To use generated custom schedule set energetic => schedule_type => 'custom' in env.php"
+        ));
         $this->assertTrue(
             false === strpos($tester->getDisplay(), 'Creating schedule jobSchedule job created:'),
             $tester->getDisplay()
