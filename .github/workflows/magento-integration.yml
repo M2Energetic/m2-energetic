@@ -1,0 +1,226 @@
+---
+name: Magento integration
+
+'on':
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: magento-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - magento: 2.4.6-p15
+            php: '8.2'
+            composer: '2.2.26'
+            mariadb: '10.11'
+            redis: '7.4.11'
+            opensearch: '2.19.8'
+          - magento: 2.4.9
+            php: '8.5'
+            composer: '2.10.0'
+            mariadb: '12.3'
+            redis: '7.4.11'
+            opensearch: '3.9.0'
+    services:
+      mariadb:
+        image: mariadb:${{ matrix.mariadb }}
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+          MARIADB_DATABASE: magento
+          MARIADB_USER: magento
+          MARIADB_PASSWORD: ci-magento-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=40
+      redis:
+        image: redis:${{ matrix.redis }}-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=40
+      opensearch:
+        image: opensearchproject/opensearch:${{ matrix.opensearch }}
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd="curl -fsS http://127.0.0.1:9200/ >/dev/null"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=60
+    steps:
+      - name: Checkout M2Energetic
+        uses: actions/checkout@v4
+        with:
+          path: module-checkout
+          persist-credentials: false
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: >-
+            bcmath, curl, dom, fileinfo, ftp, gd, iconv, intl, mbstring,
+            igbinary, openssl, pdo_mysql, soap, sockets, sodium, xsl, zip, redis
+          tools: composer:${{ matrix.composer }}
+          coverage: none
+          ini-values: memory_limit=-1, max_execution_time=600
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: >-
+            linux-composer-${{ matrix.magento }}-${{ matrix.php }}-${{
+            hashFiles('module-checkout/composer.json') }}
+          restore-keys: linux-composer-${{ matrix.magento }}-${{ matrix.php }}-
+
+      - name: Run Magento, Sample Data, module and scheduler integration
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
+          MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
+          COMPOSER_VERSION: ${{ matrix.composer }}
+          CI_PLATFORM: linux
+          MAGENTO_VERSION: ${{ matrix.magento }}
+          PHP_VERSION: ${{ matrix.php }}
+          MARIADB_VERSION: ${{ matrix.mariadb }}
+          REDIS_VERSION: ${{ matrix.redis }}
+          OPENSEARCH_VERSION: ${{ matrix.opensearch }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: magento
+          DB_USER: magento
+          DB_PASSWORD: ci-magento-password
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
+          OPENSEARCH_HOST: 127.0.0.1
+          OPENSEARCH_PORT: '9200'
+        run: >-
+          bash module-checkout/.github/scripts/run-magento-integration.sh
+          module-checkout
+
+      - name: Upload integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-magento-${{ matrix.magento }}-php-${{ matrix.php }}
+          path: ${{ runner.temp }}/m2energetic-ci
+          if-no-files-found: ignore
+          retention-days: 7
+
+  macos-intel:
+    name: >-
+      macOS Intel / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}
+      (development snapshot)
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - magento: 2.4.6-p15
+            php: '8.2'
+            composer: '2.2.26'
+            mariadb: '10.11'
+            redis: '7.4.11'
+            opensearch: '2.19.7-SNAPSHOT'
+            opensearch_snapshot_sha512: '8c07374722198fa3d62c1236270e93ae164ed000580150516f7922ed784223f8d0106011856c7347db1f01f4455b873c039c839d94c9ba60d4aed959afc979c4'
+          - magento: 2.4.9
+            php: '8.5'
+            composer: '2.10.0'
+            mariadb: '12.3'
+            redis: '7.4.11'
+            opensearch: '3.9.0-SNAPSHOT'
+            opensearch_snapshot_sha512: '7f218477ec21b4b7972c7fd197a613ec55cbaa2632f40ada5f6b906c88703165d8e0628beb2a484e88cc69b1c1c951e8a5da49a311234944020807559a5ef6d8'
+    steps:
+      - name: Checkout M2Energetic
+        uses: actions/checkout@v4
+        with:
+          path: module-checkout
+          persist-credentials: false
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: >-
+            bcmath, curl, dom, fileinfo, ftp, gd, iconv, intl, mbstring,
+            igbinary, openssl, pdo_mysql, soap, sockets, sodium, xsl, zip, redis
+          tools: composer:${{ matrix.composer }}
+          coverage: none
+          ini-values: memory_limit=-1, max_execution_time=600
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: >-
+            macos-15-intel-composer-${{ matrix.magento }}-${{ matrix.php }}-${{
+            hashFiles('module-checkout/composer.json') }}
+          restore-keys: >-
+            macos-15-intel-composer-${{ matrix.magento }}-${{ matrix.php }}-
+
+      - name: Run native macOS stack and Magento integration
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
+          MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
+          COMPOSER_VERSION: ${{ matrix.composer }}
+          PHP_VERSION: ${{ matrix.php }}
+          CI_PLATFORM: macos
+          MAGENTO_VERSION: ${{ matrix.magento }}
+          MARIADB_VERSION: ${{ matrix.mariadb }}
+          REDIS_VERSION: ${{ matrix.redis }}
+          OPENSEARCH_VERSION: ${{ matrix.opensearch }}
+          OPENSEARCH_SNAPSHOT_SHA512: ${{ matrix.opensearch_snapshot_sha512 }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: magento
+          DB_USER: magento
+          DB_PASSWORD: ci-magento-password
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
+          OPENSEARCH_HOST: 127.0.0.1
+          OPENSEARCH_PORT: '9200'
+        run: >-
+          bash module-checkout/.github/scripts/run-magento-integration.sh
+          module-checkout
+
+      - name: Upload integration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-magento-${{ matrix.magento }}-php-${{ matrix.php }}
+          path: ${{ runner.temp }}/m2energetic-ci
+          if-no-files-found: ignore
+          retention-days: 7
