@@ -29,7 +29,7 @@ jobs:
         include:
           - magento: 2.4.6-p15
             php: '8.2'
-            composer: '2.2.26'
+            composer: '2.2.28'
             mariadb: '10.11'
             redis: '7.4.11'
             opensearch: '2.19.8'
@@ -150,18 +150,18 @@ jobs:
         include:
           - magento: 2.4.6-p15
             php: '8.2'
-            composer: '2.2.26'
+            composer: '2.2.28'
             mariadb: '10.11'
             redis: '7.4.11'
             opensearch: '2.19.7-SNAPSHOT'
-            opensearch_snapshot_sha512: '8c07374722198fa3d62c1236270e93ae164ed000580150516f7922ed784223f8d0106011856c7347db1f01f4455b873c039c839d94c9ba60d4aed959afc979c4'
+            opensearch_snapshot_sha512: '8c07374722198fa3d62c1236270e93ae164ed000580150516f7922ed784223f8d0106011856c7347db1f01f4455b873c039c839d94c9ba60d4aed959afc979c4'  # yamllint disable-line rule:line-length
           - magento: 2.4.9
             php: '8.5'
             composer: '2.10.0'
             mariadb: '12.3'
             redis: '7.4.11'
             opensearch: '3.9.0-SNAPSHOT'
-            opensearch_snapshot_sha512: '7f218477ec21b4b7972c7fd197a613ec55cbaa2632f40ada5f6b906c88703165d8e0628beb2a484e88cc69b1c1c951e8a5da49a311234944020807559a5ef6d8'
+            opensearch_snapshot_sha512: '7f218477ec21b4b7972c7fd197a613ec55cbaa2632f40ada5f6b906c88703165d8e0628beb2a484e88cc69b1c1c951e8a5da49a311234944020807559a5ef6d8'  # yamllint disable-line rule:line-length
     steps:
       - name: Checkout M2Energetic
         uses: actions/checkout@v4
@@ -189,6 +189,19 @@ jobs:
             hashFiles('module-checkout/composer.json') }}
           restore-keys: >-
             macos-15-intel-composer-${{ matrix.magento }}-${{ matrix.php }}-
+
+      - name: Set up native Redis binary
+        uses: >-
+          shogo82148/actions-setup-redis@cc4735da33e654601231009b94d3c8ea0a42bf24
+        with:
+          distribution: redis
+          redis-version: ${{ matrix.redis }}
+          redis-port: '6379'
+          auto-start: 'true'
+          redis-conf: |
+            bind 127.0.0.1
+            save ""
+            appendonly no
 
       - name: Run native macOS stack and Magento integration
         env:

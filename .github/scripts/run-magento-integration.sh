@@ -23,14 +23,11 @@ SAMPLE_DATA_ROOT="$CI_ROOT/magento-sample-data"
 OPENSEARCH_HOME=
 OPENSEARCH_PID=
 MARIADB_PID=
-REDIS_PID=
 SCHEDULER_PID=
 MACPORTS_PACKAGE=
 MYSQL_SOCKET="$CI_ROOT/mysql.sock"
 MYSQL_DATA="$CI_ROOT/mysql-data"
 MYSQL_LOG="$CI_ROOT/mariadb.log"
-REDIS_CONFIG="$CI_ROOT/redis.conf"
-REDIS_LOG="$CI_ROOT/redis.log"
 OPENSEARCH_LOG="$CI_ROOT/opensearch.log"
 MACPORTS_PREFIX=/opt/local
 
@@ -50,6 +47,14 @@ esac
     echo "Magento $MAGENTO_VERSION requires the matrix-pinned MariaDB $MYSQL_SERVICE_TAG; got $MARIADB_VERSION." >&2
     exit 1
 }
+case "$CI_PLATFORM:$MAGENTO_VERSION:$MARIADB_VERSION" in
+    linux:2.4.6-p15:10.11|linux:2.4.9:12.3|macos:2.4.6-p15:10.11|macos:2.4.9:12.3)
+        ;;
+    *)
+        echo "Unsupported integration matrix combination: $CI_PLATFORM:$MAGENTO_VERSION:MariaDB $MARIADB_VERSION." >&2
+        exit 1
+        ;;
+esac
 
 mkdir -p "$CI_ROOT" "$LOG_DIR"
 case "$CI_ROOT/" in
@@ -96,13 +101,14 @@ wait_for_redis() {
     local attempt
     for ((attempt = 0; attempt < timeout; attempt++)); do
         if php -r '
-            try {
-                $redis = new Redis();
-                $redis->connect($argv[1], (int) $argv[2], 1.0);
-                exit($redis->ping() !== false ? 0 : 1);
-            } catch (Throwable $exception) {
+            $socket = @fsockopen($argv[1], (int) $argv[2], $errno, $error, 1.0);
+            if ($socket === false) {
                 exit(1);
             }
+            fwrite($socket, "*1\r\n$4\r\nPING\r\n");
+            $response = fgets($socket);
+            fclose($socket);
+            exit($response === "+PONG\r\n" ? 0 : 1);
         ' "$REDIS_HOST" "$REDIS_PORT"; then
             return 0
         fi
@@ -197,7 +203,7 @@ collect_diagnostics() {
             fi
         done
     fi
-    for file in "$MYSQL_LOG" "$REDIS_LOG" "$OPENSEARCH_LOG"; do
+    for file in "$MYSQL_LOG" "$OPENSEARCH_LOG"; do
         if [[ -f "$file" ]]; then
             cp "$file" "$LOG_DIR/$(basename "$file")" 2>/dev/null || true
         fi
@@ -216,14 +222,8 @@ cleanup() {
         if command -v redis-cli >/dev/null 2>&1; then
             redis-cli -h 127.0.0.1 -p "${REDIS_PORT:-6379}" shutdown nosave >/dev/null 2>&1 || true
         fi
-        stop_pid "$REDIS_PID"
         stop_pid "$MARIADB_PID"
         stop_pid "$OPENSEARCH_PID"
-        sudo "$MACPORTS_PREFIX/bin/port" -N unload mariadb-server 2>/dev/null || true
-        sudo "$MACPORTS_PREFIX/bin/port" -N uninstall inactive 2>/dev/null || true
-        if [[ -n "$MACPORTS_PACKAGE" ]]; then
-            sudo pkgutil --forget org.macports.MacPorts 2>/dev/null || true
-        fi
     fi
     collect_diagnostics
     if [[ "$status" -ne 0 ]]; then
@@ -265,6 +265,36 @@ if [[ "$MAGENTO_VERSION" == 2.4.9 ]]; then
     echo '::warning title=Experimental Redis compatibility::Adobe does not support Redis cache for Magento 2.4.9. This requested integration matrix intentionally exercises Redis for default cache, page cache, sessions, and M2Energetic connections.'
 fi
 
+install_macports_mariadb_10_11() {
+    log 'Falling back to MacPorts MariaDB 10.11'
+    MACPORTS_PACKAGE="$CI_ROOT/MacPorts-2.12.7-15-Sequoia.pkg"
+    MACPORTS_PACKAGE_SHA256=87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+    curl --fail --location --retry 3 --retry-delay 2 \
+        'https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg' \
+        --output "$MACPORTS_PACKAGE"
+    echo "$MACPORTS_PACKAGE_SHA256  $MACPORTS_PACKAGE" | shasum -a 256 --check
+    sudo installer -pkg "$MACPORTS_PACKAGE" -target /
+    export PATH="$MACPORTS_PREFIX/bin:$MACPORTS_PREFIX/sbin:$PATH"
+    sudo "$MACPORTS_PREFIX/bin/port" -N selfupdate
+    sudo "$MACPORTS_PREFIX/bin/port" -N install mariadb-10.11-server
+    MARIADB_HOME="$MACPORTS_PREFIX/lib/mariadb-10.11"
+}
+
+install_homebrew_mariadb_10_11_bottle() {
+    local cellar
+    local opt
+
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --force-bottle \
+        groonga lz4 lzo openssl@3 pcre2 xz zstd || return 1
+    cellar=$(brew --cellar)
+    opt="$(brew --prefix)/opt"
+    mkdir -p "$cellar" "$opt"
+    tar -xzf "$MARIADB_BOTTLE" -C "$cellar"
+    MARIADB_HOME="$cellar/mariadb@10.11/$MARIADB_FULL_VERSION"
+    ln -sfn "$MARIADB_HOME" "$opt/mariadb@10.11"
+    [[ -x "$MARIADB_HOME/bin/mariadbd" ]]
+}
+
 case "$CI_PLATFORM" in
     linux)
         [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || {
@@ -285,40 +315,71 @@ case "$CI_PLATFORM" in
 esac
 
 if [[ "$CI_PLATFORM" == macos ]]; then
-    log 'Installing the pinned MacPorts release and native Redis/MariaDB services'
-    MACPORTS_PACKAGE="$CI_ROOT/MacPorts-2.12.7-15-Sequoia.pkg"
-    MACPORTS_PACKAGE_SHA256=87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
-    curl --fail --location --retry 3 --retry-delay 2 \
-        'https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg' \
-        --output "$MACPORTS_PACKAGE"
-    echo "$MACPORTS_PACKAGE_SHA256  $MACPORTS_PACKAGE" | shasum -a 256 --check
-    sudo installer -pkg "$MACPORTS_PACKAGE" -target /
-    export PATH="$MACPORTS_PREFIX/bin:$MACPORTS_PREFIX/sbin:$PATH"
-    sudo "$MACPORTS_PREFIX/bin/port" -N selfupdate
+    MARIADB_HOME=
+    if [[ "$MARIADB_VERSION" == 10.11 ]]; then
+        MARIADB_FULL_VERSION=10.11.19
+        MARIADB_BOTTLE_SHA256=c429bbc82e0b3e40da70d9be543ac31327a796413ad7d37e8751758660829ebe
+        MARIADB_BOTTLE="$CI_ROOT/mariadb@10.11-${MARIADB_FULL_VERSION}.sonoma.bottle.tar.gz"
+        MARIADB_BOTTLE_URL="https://ghcr.io/v2/homebrew/core/mariadb/10.11/blobs/sha256:${MARIADB_BOTTLE_SHA256}"
 
-    sudo "$MACPORTS_PREFIX/bin/port" -N install \
-        "mariadb-${MARIADB_VERSION}-server" \
-        redis7
+        log "Downloading the pinned Homebrew MariaDB ${MARIADB_FULL_VERSION} Intel bottle"
+        GHCR_TOKEN=$(curl --fail --silent --show-error \
+            'https://ghcr.io/token?scope=repository%3Ahomebrew%2Fcore%2Fmariadb%3Apull' \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+        curl --fail --location --retry 3 --retry-delay 2 \
+            --header "Authorization: Bearer ${GHCR_TOKEN}" \
+            "$MARIADB_BOTTLE_URL" --output "$MARIADB_BOTTLE"
+        unset GHCR_TOKEN
+        printf '%s  %s\n' "$MARIADB_BOTTLE_SHA256" "$MARIADB_BOTTLE" \
+            | shasum -a 256 --check
 
-    log 'Initializing and starting the isolated MariaDB service'
-    MARIADB_BIN="$MACPORTS_PREFIX/lib/mariadb-${MARIADB_VERSION}/bin"
-    MARIADB_INSTALL_DB="$MARIADB_BIN/mariadb-install-db"
+        if command -v brew >/dev/null 2>&1 \
+            && install_homebrew_mariadb_10_11_bottle; then
+            log "Installed MariaDB ${MARIADB_FULL_VERSION} from its pinned Intel bottle"
+        else
+            install_macports_mariadb_10_11
+        fi
+    else
+        MARIADB_FULL_VERSION=12.3.4
+        MARIADB_ARCHIVE="mariadb-${MARIADB_FULL_VERSION}-macos15-x86-64bit-sandbox.tar.gz"
+        MARIADB_ARCHIVE_SHA256=64523409c8c841a004f283d60745c80a349b07336c7acbef6f6b05f11a0ba7a7
+        MARIADB_ARCHIVE_URL="https://github.com/mariadb-corporation/mariadb-shell/releases/download/v26.12.0/${MARIADB_ARCHIVE}"
+        log "Downloading the official MariaDB ${MARIADB_FULL_VERSION} macOS Intel sandbox server binary"
+        curl --fail --location --retry 3 --retry-delay 2 \
+            "$MARIADB_ARCHIVE_URL" --output "$CI_ROOT/$MARIADB_ARCHIVE"
+        printf '%s  %s\n' "$MARIADB_ARCHIVE_SHA256" "$CI_ROOT/$MARIADB_ARCHIVE" \
+            | shasum -a 256 --check
+        tar -xzf "$CI_ROOT/$MARIADB_ARCHIVE" -C "$CI_ROOT"
+        MARIADB_HOME="$CI_ROOT/mariadb-12.3.4-macos15-x86-64bit-sandbox"
+    fi
+
+    MARIADB_BIN="$MARIADB_HOME/bin"
+    MARIADB_SERVER="$MARIADB_BIN/mariadbd"
+    [[ -x "$MARIADB_SERVER" ]] || MARIADB_SERVER="$MARIADB_BIN/mysqld"
+    MARIADB_INSTALL_DB="$MARIADB_HOME/scripts/mariadb-install-db"
+    [[ -x "$MARIADB_INSTALL_DB" ]] || MARIADB_INSTALL_DB="$MARIADB_BIN/mariadb-install-db"
     [[ -x "$MARIADB_INSTALL_DB" ]] || MARIADB_INSTALL_DB="$MARIADB_BIN/mysql_install_db"
-    [[ -x "$MARIADB_INSTALL_DB" ]] || {
-        echo "MariaDB install-db utility not found below $MARIADB_BIN." >&2
+    [[ -x "$MARIADB_SERVER" && -x "$MARIADB_INSTALL_DB" ]] || {
+        echo "MariaDB server or install-db utility not found below $MARIADB_HOME." >&2
         exit 1
     }
+    file "$MARIADB_SERVER" | grep -Eq 'Mach-O 64-bit .*x86_64' || {
+        echo 'The selected MariaDB package does not contain an Intel macOS server binary.' >&2
+        exit 1
+    }
+
+    log 'Initializing and starting the isolated MariaDB service'
     mkdir -p "$MYSQL_DATA" "$CI_ROOT/mysql-tmp"
     "$MARIADB_INSTALL_DB" --no-defaults \
         --user="$(id -un)" \
-        --basedir="$MACPORTS_PREFIX/lib/mariadb-${MARIADB_VERSION}" \
+        --basedir="$MARIADB_HOME" \
         --datadir="$MYSQL_DATA" \
         --tmpdir="$CI_ROOT/mysql-tmp" \
         --auth-root-authentication-method=normal \
         --skip-test-db
-    "$MARIADB_BIN/mysqld" --no-defaults \
+    "$MARIADB_SERVER" --no-defaults \
         --user="$(id -un)" \
-        --basedir="$MACPORTS_PREFIX/lib/mariadb-${MARIADB_VERSION}" \
+        --basedir="$MARIADB_HOME" \
         --datadir="$MYSQL_DATA" \
         --tmpdir="$CI_ROOT/mysql-tmp" \
         --bind-address=127.0.0.1 \
@@ -334,33 +395,40 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         fail_with_tail "$LOG_DIR/mariadb-stdout.log"
         exit 1
     }
-    "$MARIADB_BIN/mariadb" --no-defaults --protocol=socket --socket="$MYSQL_SOCKET" -uroot \
-        -e "CREATE DATABASE ${DB_NAME} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; CREATE USER '${DB_USER}'@'%' IDENTIFIED BY '${DB_PASSWORD}'; GRANT ALL PRIVILEGES ON ${DB_NAME}.* TO '${DB_USER}'@'%'; FLUSH PRIVILEGES;"
+    MYSQL_SOCKET="$MYSQL_SOCKET" \
+        DB_NAME="$DB_NAME" \
+        DB_USER="$DB_USER" \
+        DB_PASSWORD="$DB_PASSWORD" \
+        php -r '
+            $pdo = null;
+            for ($attempt = 0; $attempt < 30; $attempt++) {
+                try {
+                    $pdo = new PDO(
+                        "mysql:unix_socket=" . getenv("MYSQL_SOCKET"),
+                        "root",
+                        "",
+                        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+                    );
+                    break;
+                } catch (PDOException $exception) {
+                    if ($attempt === 29) {
+                        throw $exception;
+                    }
+                    usleep(500000);
+                }
+            }
+            $database = "`" . str_replace("`", "``", getenv("DB_NAME")) . "`";
+            $user = $pdo->quote(getenv("DB_USER")) . "@" . $pdo->quote("%");
+            $password = $pdo->quote(getenv("DB_PASSWORD"));
+            $pdo->exec("CREATE DATABASE " . $database . " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+            $pdo->exec("CREATE USER " . $user . " IDENTIFIED BY " . $password);
+            $pdo->exec("GRANT ALL PRIVILEGES ON " . $database . ".* TO " . $user);
+            $pdo->exec("FLUSH PRIVILEGES");
+        '
 
-    log 'Starting the isolated native Redis service'
-    cat > "$REDIS_CONFIG" <<EOF_REDIS
-bind 127.0.0.1
-protected-mode yes
-port ${REDIS_PORT}
-tcp-backlog 511
-timeout 0
-tcp-keepalive 300
-daemonize no
-supervised no
-pidfile ${CI_ROOT}/redis.pid
-loglevel notice
-logfile ${REDIS_LOG}
-databases 16
-save ""
-appendonly no
-dir ${CI_ROOT}
-EOF_REDIS
-    redis-server "$REDIS_CONFIG" >"$LOG_DIR/redis-stdout.log" 2>&1 &
-    REDIS_PID=$!
+    log "Verifying the preinstalled native Redis ${REDIS_VERSION} binary"
     wait_for_redis 120 || {
-        echo 'Redis did not become ready.' >&2
-        fail_with_tail "$REDIS_LOG"
-        fail_with_tail "$LOG_DIR/redis-stdout.log"
+        echo 'The native Redis setup action did not leave Redis ready.' >&2
         exit 1
     }
 
