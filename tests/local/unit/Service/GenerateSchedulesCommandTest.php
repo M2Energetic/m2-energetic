@@ -115,4 +115,71 @@ final class GenerateSchedulesCommandTest extends TestCase
             $tester->getDisplay()
         );
     }
+
+    public function testItWritesGenerationFailuresOnANewLineAfterDecoratedProgress()
+    {
+        $vendorAutoloadFile = dirname(__DIR__, 7) . '/vendor/autoload.php';
+        $applicationAutoloadFile = dirname(__DIR__, 8) . '/vendor/autoload.php';
+        $autoloadFile = is_file($vendorAutoloadFile) ? $vendorAutoloadFile : $applicationAutoloadFile;
+        if (is_file($autoloadFile)) {
+            require_once $autoloadFile;
+        }
+        if (!class_exists('Symfony\\Component\\Console\\Command\\Command')
+            || !class_exists(CommandTester::class)
+        ) {
+            $this->markTestSkipped('Symfony Console command testing is unavailable in this Magento runtime.');
+        }
+
+        $directoryList = new class extends DirectoryList {
+            public function __construct()
+            {
+            }
+
+            public function getPath($code)
+            {
+                return '/tmp';
+            }
+        };
+        $configProvider = $this->createMock(ConfigProvider::class);
+        $configProvider->expects($this->once())->method('getApiKey')->willReturn('unit-api-key');
+        $service = $this->createMock(ScheduleGenerationService::class);
+        $service->expects($this->once())->method('generate')->willReturnCallback(
+            function ($jobId, $reportProgress) {
+                $reportProgress([
+                    'phase' => 'queued',
+                    'completed' => null,
+                    'total' => null,
+                ]);
+
+                throw new \RuntimeException(
+                    'Previous schedule processing attempt did not complete. Resume or check this schedule job.',
+                    0,
+                    new \RuntimeException('Worker reported a failed schedule job.')
+                );
+            }
+        );
+        $command = new GenerateSchedulesCommand($directoryList, $configProvider, $service);
+        $tester = new CommandTester($command);
+
+        $this->assertSame(
+            1,
+            $tester->execute(
+                ['job_id' => '0123456789abcdef0123456789abcdef'],
+                ['decorated' => true]
+            )
+        );
+        $display = preg_replace('/\x1B\[[0-9;]*[A-Za-z]/', '', $tester->getDisplay());
+        $waitingPosition = strpos($display, 'Waiting for a worker');
+        $failurePosition = strpos($display, 'Schedule generation failed.');
+        $lineBreakPosition = false === $failurePosition
+            ? false
+            : strrpos(substr($display, 0, $failurePosition), "\n");
+        $this->assertTrue(
+            false !== $waitingPosition
+            && false !== $failurePosition
+            && false !== $lineBreakPosition
+            && $lineBreakPosition > $waitingPosition,
+            $tester->getDisplay()
+        );
+    }
 }
