@@ -219,9 +219,6 @@ cleanup() {
         stop_pid "$SCHEDULER_PID"
     fi
     if [[ "$CI_PLATFORM" == macos ]]; then
-        if command -v redis-cli >/dev/null 2>&1; then
-            redis-cli -h 127.0.0.1 -p "${REDIS_PORT:-6379}" shutdown nosave >/dev/null 2>&1 || true
-        fi
         stop_pid "$MARIADB_PID"
         stop_pid "$OPENSEARCH_PID"
     fi
@@ -292,7 +289,8 @@ install_homebrew_mariadb_10_11_bottle() {
     tar -xzf "$MARIADB_BOTTLE" -C "$cellar"
     MARIADB_HOME="$cellar/mariadb@10.11/$MARIADB_FULL_VERSION"
     ln -sfn "$MARIADB_HOME" "$opt/mariadb@10.11"
-    [[ -x "$MARIADB_HOME/bin/mariadbd" ]]
+    [[ -x "$MARIADB_HOME/bin/mariadbd" ]] \
+        && "$MARIADB_HOME/bin/mariadbd" --no-defaults --version >/dev/null 2>&1
 }
 
 case "$CI_PLATFORM" in
