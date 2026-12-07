@@ -78,7 +78,12 @@ if (function_exists('pcntl_fork')
     }
 
     if (!waitForSchedulerStart($pidFile, $processLockFile)) {
-        pcntl_kill($schedulerProcessId, SIGTERM);
+        exec(
+            sprintf(
+                'kill -TERM %d',
+                (int) $schedulerProcessId
+            )
+        );
         pcntl_waitpid($schedulerProcessId, $status);
         fwrite(STDERR, "Scheduler binary did not start successfully: {$binary}\n");
         exit(1);
