@@ -672,8 +672,7 @@ ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
     cd "$MAGENTO_ROOT"
     php bin/magento setup:install \
         --base-url='http://127.0.0.1/' \
-        --db-host="$DB_HOST" \
-        --db-port="$DB_PORT" \
+        --db-host="${DB_HOST}:${DB_PORT}" \
         --db-name="$DB_NAME" \
         --db-user="$DB_USER" \
         --db-password="$DB_PASSWORD" \
