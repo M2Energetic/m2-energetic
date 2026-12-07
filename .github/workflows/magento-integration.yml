@@ -137,7 +137,7 @@ jobs:
           COLLECTOR_SOURCE_DIR: /opt/act-input/m2-energetic-collector
         run: >-
           bash
-          module-checkout/.github/scripts/install-m2energetic-collector.sh
+          "$RUNNER_TEMP/magento/ci-module/.github/scripts/install-m2energetic-collector.sh"
 
       - name: Upload integration diagnostics
         if: always()
