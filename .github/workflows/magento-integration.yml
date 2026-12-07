@@ -135,7 +135,7 @@ jobs:
           name: linux-magento-${{ matrix.magento }}-php-${{ matrix.php }}
           path: ${{ runner.temp }}/m2energetic-ci
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   macos-intel:
     name: >-
@@ -231,4 +231,4 @@ jobs:
           name: macos-intel-magento-${{ matrix.magento }}-php-${{ matrix.php }}
           path: ${{ runner.temp }}/m2energetic-ci
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
