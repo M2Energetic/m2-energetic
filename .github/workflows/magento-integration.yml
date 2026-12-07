@@ -148,13 +148,6 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - magento: 2.4.6-p15
-            php: '8.2'
-            composer: '2.2.28'
-            mariadb: '10.11'
-            redis: '7.4.11'
-            opensearch: '2.19.7-SNAPSHOT'
-            opensearch_snapshot_sha512: '8c07374722198fa3d62c1236270e93ae164ed000580150516f7922ed784223f8d0106011856c7347db1f01f4455b873c039c839d94c9ba60d4aed959afc979c4'  # yamllint disable-line rule:line-length
           - magento: 2.4.9
             php: '8.5'
             composer: '2.10.0'
