@@ -24,13 +24,12 @@ OPENSEARCH_HOME=
 OPENSEARCH_PID=
 MARIADB_PID=
 SCHEDULER_PID=
-MACPORTS_PACKAGE=
+MARIADB_BASEDIR=
+MARIADB_BASEDIR_ARGS=()
 MYSQL_SOCKET="$CI_ROOT/mysql.sock"
 MYSQL_DATA="$CI_ROOT/mysql-data"
 MYSQL_LOG="$CI_ROOT/mariadb.log"
 OPENSEARCH_LOG="$CI_ROOT/opensearch.log"
-MACPORTS_PREFIX=/opt/local
-
 case "$MAGENTO_VERSION" in
     2.4.6-p15)
         MYSQL_SERVICE_TAG=10.11
@@ -263,18 +262,41 @@ if [[ "$MAGENTO_VERSION" == 2.4.9 ]]; then
 fi
 
 install_macports_mariadb_10_11() {
-    log 'Falling back to MacPorts MariaDB 10.11'
-    MACPORTS_PACKAGE="$CI_ROOT/MacPorts-2.12.7-15-Sequoia.pkg"
-    MACPORTS_PACKAGE_SHA256=87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+    local macports_package="$CI_ROOT/MacPorts-2.12.7-15-Sequoia.pkg"
+    local macports_package_sha256=87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+    local macports_prefix=/opt/local
+
+    log 'Building MariaDB 10.11 with MacPorts because the Homebrew Intel bottle is not runnable'
     curl --fail --location --retry 3 --retry-delay 2 \
         'https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg' \
-        --output "$MACPORTS_PACKAGE"
-    echo "$MACPORTS_PACKAGE_SHA256  $MACPORTS_PACKAGE" | shasum -a 256 --check
-    sudo installer -pkg "$MACPORTS_PACKAGE" -target /
-    export PATH="$MACPORTS_PREFIX/bin:$MACPORTS_PREFIX/sbin:$PATH"
-    sudo "$MACPORTS_PREFIX/bin/port" -N selfupdate
-    sudo "$MACPORTS_PREFIX/bin/port" -N install mariadb-10.11-server
-    MARIADB_HOME="$MACPORTS_PREFIX/lib/mariadb-10.11"
+        --output "$macports_package"
+    printf '%s  %s\n' "$macports_package_sha256" "$macports_package" \
+        | shasum -a 256 --check
+    sudo installer -pkg "$macports_package" -target /
+    export PATH="$macports_prefix/bin:$macports_prefix/sbin:$PATH"
+    sudo "$macports_prefix/bin/port" -N selfupdate
+    sudo "$macports_prefix/bin/port" -N install mariadb-10.11-server
+
+    MARIADB_HOME="$macports_prefix/lib/mariadb-10.11"
+    MARIADB_BIN="$MARIADB_HOME/bin"
+    MARIADB_SERVER="$MARIADB_BIN/mariadbd"
+    [[ -x "$MARIADB_SERVER" ]] || MARIADB_SERVER="$MARIADB_BIN/mysqld"
+    MARIADB_INSTALL_DB="$MARIADB_BIN/mariadb-install-db"
+    [[ -x "$MARIADB_INSTALL_DB" ]] || MARIADB_INSTALL_DB="$MARIADB_BIN/mysql_install_db"
+    [[ -x "$MARIADB_SERVER" && -x "$MARIADB_INSTALL_DB" ]] || {
+        echo "MacPorts MariaDB server or install-db utility not found below $MARIADB_HOME." >&2
+        exit 1
+    }
+    file "$MARIADB_SERVER" | grep -Eq 'Mach-O 64-bit .*x86_64' || {
+        echo 'The MacPorts package does not contain an Intel macOS MariaDB server binary.' >&2
+        exit 1
+    }
+    "$MARIADB_SERVER" --no-defaults --version >/dev/null
+    [[ -f "$macports_prefix/share/mariadb-10.11/fill_help_tables.sql" ]] || {
+        echo 'MacPorts MariaDB support SQL files were not installed below its prefix.' >&2
+        exit 1
+    }
+    MARIADB_BASEDIR_ARGS=(--basedir="$macports_prefix")
 }
 
 install_homebrew_mariadb_10_11_bottle() {
@@ -290,6 +312,7 @@ install_homebrew_mariadb_10_11_bottle() {
     MARIADB_HOME="$cellar/mariadb@10.11/$MARIADB_FULL_VERSION"
     ln -sfn "$MARIADB_HOME" "$opt/mariadb@10.11"
     [[ -x "$MARIADB_HOME/bin/mariadbd" ]] \
+        && "$(brew --prefix)/opt/openssl@3/bin/openssl" version >/dev/null 2>&1 \
         && "$MARIADB_HOME/bin/mariadbd" --no-defaults --version >/dev/null 2>&1
 }
 
@@ -333,8 +356,11 @@ if [[ "$CI_PLATFORM" == macos ]]; then
 
         if command -v brew >/dev/null 2>&1 \
             && install_homebrew_mariadb_10_11_bottle; then
+            MARIADB_BASEDIR="$MARIADB_HOME"
+            MARIADB_BASEDIR_ARGS=(--basedir="$MARIADB_BASEDIR")
             log "Installed MariaDB ${MARIADB_FULL_VERSION} from its pinned Intel bottle"
         else
+            log 'The Intel bottle failed its server-binary compatibility check'
             install_macports_mariadb_10_11
         fi
     else
@@ -349,6 +375,8 @@ if [[ "$CI_PLATFORM" == macos ]]; then
             | shasum -a 256 --check
         tar -xzf "$CI_ROOT/$MARIADB_ARCHIVE" -C "$CI_ROOT"
         MARIADB_HOME="$CI_ROOT/mariadb-12.3.4-macos15-x86-64bit-sandbox"
+        MARIADB_BASEDIR="$MARIADB_HOME"
+        MARIADB_BASEDIR_ARGS=(--basedir="$MARIADB_BASEDIR")
     fi
 
     MARIADB_BIN="$MARIADB_HOME/bin"
@@ -370,14 +398,14 @@ if [[ "$CI_PLATFORM" == macos ]]; then
     mkdir -p "$MYSQL_DATA" "$CI_ROOT/mysql-tmp"
     "$MARIADB_INSTALL_DB" --no-defaults \
         --user="$(id -un)" \
-        --basedir="$MARIADB_HOME" \
+        "${MARIADB_BASEDIR_ARGS[@]}" \
         --datadir="$MYSQL_DATA" \
         --tmpdir="$CI_ROOT/mysql-tmp" \
         --auth-root-authentication-method=normal \
         --skip-test-db
     "$MARIADB_SERVER" --no-defaults \
         --user="$(id -un)" \
-        --basedir="$MARIADB_HOME" \
+        "${MARIADB_BASEDIR_ARGS[@]}" \
         --datadir="$MYSQL_DATA" \
         --tmpdir="$CI_ROOT/mysql-tmp" \
         --bind-address=127.0.0.1 \
@@ -606,7 +634,9 @@ log "Installing Magento dependencies with Composer $COMPOSER_VERSION"
 log "Checking out matching Magento Sample Data tag $MAGENTO_VERSION"
 git clone --depth 1 --single-branch --branch "$MAGENTO_VERSION" \
     https://github.com/magento/magento2-sample-data.git "$SAMPLE_DATA_ROOT"
-php "$SAMPLE_DATA_ROOT/dev/tools/build-sample-data.php" -- --ce-source="$MAGENTO_ROOT"
+log "Resolving annotated Sample Data tag $MAGENTO_VERSION to its commit"
+git -C "$SAMPLE_DATA_ROOT" checkout --detach "refs/tags/$MAGENTO_VERSION^{}"
+php "$SAMPLE_DATA_ROOT/dev/tools/build-sample-data.php" --ce-source="$MAGENTO_ROOT"
 
 log 'Adding the current M2Energetic checkout as an in-project Composer path repository'
 [[ -f "$MODULE_SOURCE_DIR/composer.json" ]] || {
