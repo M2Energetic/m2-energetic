@@ -17,25 +17,6 @@ grep -Fq '"name": "pcode/m2-energetic-collector"' "$COLLECTOR_SOURCE_DIR/compose
     printf 'Unexpected Composer package in %s\n' "$COLLECTOR_SOURCE_DIR/composer.json" >&2
     exit 1
 }
-[[ -n "${MAGENTO_PUBLIC_KEY:-}" && -n "${MAGENTO_PRIVATE_KEY:-}" ]] || {
-    echo 'Magento Marketplace credentials are required to install M2EnergeticCollector.' >&2
-    exit 1
-}
-export COMPOSER_AUTH
-COMPOSER_AUTH=$(python3 - <<'PY_COMPOSER_AUTH'
-import json
-import os
-
-print(json.dumps({
-    "http-basic": {
-        "repo.magento.com": {
-            "username": os.environ["MAGENTO_PUBLIC_KEY"],
-            "password": os.environ["MAGENTO_PRIVATE_KEY"],
-        }
-    }
-}, separators=(",", ":")))
-PY_COMPOSER_AUTH
-)
 
 log() {
     printf '\n[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*"
