@@ -65,12 +65,18 @@ if (function_exists('pcntl_fork')
     }
 
     if (0 === $schedulerProcessId) {
+        if (!chdir($magentoRoot)) {
+            fwrite(STDERR, "Unable to enter Magento root: {$magentoRoot}\n");
+            exit(1);
+        }
+
         $environment = getenv();
         if (!is_array($environment)) {
             $environment = [];
         }
         $environment['M2ENERGETIC_SCHEDULER_MANAGED'] = '1';
         $environment['M2ENERGETIC_MAGENTO_ROOT'] = $magentoRoot;
+        $environment['PWD'] = $magentoRoot;
 
         pcntl_exec($binary, array_slice($argv, 1), $environment);
         fwrite(STDERR, "Unable to execute scheduler binary: {$binary}\n");
@@ -78,12 +84,18 @@ if (function_exists('pcntl_fork')
     }
 
     if (!waitForSchedulerStart($pidFile, $processLockFile)) {
-        exec(
-            sprintf(
-                'kill -TERM %d',
-                (int) $schedulerProcessId
-            )
-        );
+        if (function_exists('posix_kill')) {
+            // phpcs:disable Generic.PHP.NoSilencedErrors.Discouraged
+            @posix_kill($schedulerProcessId, SIGTERM);
+            // phpcs:enable Generic.PHP.NoSilencedErrors.Discouraged
+        } else {
+            exec(
+                sprintf(
+                    'kill -TERM %d',
+                    (int) $schedulerProcessId
+                )
+            );
+        }
         pcntl_waitpid($schedulerProcessId, $status);
         fwrite(STDERR, "Scheduler binary did not start successfully: {$binary}\n");
         exit(1);
