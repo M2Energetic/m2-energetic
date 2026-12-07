@@ -18,8 +18,7 @@ OPENSEARCH_PORT=${OPENSEARCH_PORT:-9200}
 RUNNER_TEMP=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 CI_ROOT="$RUNNER_TEMP/m2energetic-ci/${CI_PLATFORM}-magento-${MAGENTO_VERSION}-php-${PHP_VERSION}"
 LOG_DIR="$CI_ROOT/diagnostics"
-MAGENTO_ROOT="$CI_ROOT/magento"
-SAMPLE_DATA_ROOT="$CI_ROOT/magento-sample-data"
+MAGENTO_ROOT="$RUNNER_TEMP/magento"
 OPENSEARCH_HOME=
 OPENSEARCH_PID=
 MARIADB_PID=
@@ -621,22 +620,14 @@ if ($missing) {
 printf("PHP %s with required Magento and M2Energetic extensions is ready.%s", PHP_VERSION, PHP_EOL);
 '
 
-log "Cloning the exact Magento Open Source release tag $MAGENTO_VERSION"
-git clone --depth 1 --single-branch --branch "$MAGENTO_VERSION" \
-    https://github.com/magento/magento2.git "$MAGENTO_ROOT"
-
-log "Installing Magento dependencies with Composer $COMPOSER_VERSION"
-(
-    cd "$MAGENTO_ROOT"
-    composer install --no-interaction --no-progress --prefer-dist --optimize-autoloader
-)
-
-log "Checking out matching Magento Sample Data tag $MAGENTO_VERSION"
-git clone --depth 1 --single-branch --branch "$MAGENTO_VERSION" \
-    https://github.com/magento/magento2-sample-data.git "$SAMPLE_DATA_ROOT"
-log "Resolving annotated Sample Data tag $MAGENTO_VERSION to its commit"
-git -C "$SAMPLE_DATA_ROOT" checkout --detach "refs/tags/$MAGENTO_VERSION^{}"
-php "$SAMPLE_DATA_ROOT/dev/tools/build-sample-data.php" --ce-source="$MAGENTO_ROOT"
+log "Creating Magento Open Source $MAGENTO_VERSION with Adobe's Composer project command"
+composer create-project \
+    --repository-url=https://repo.magento.com/ \
+    --no-interaction \
+    --no-progress \
+    --prefer-dist \
+    "magento/project-community-edition=$MAGENTO_VERSION" \
+    "$MAGENTO_ROOT"
 
 log 'Adding the current M2Energetic checkout as an in-project Composer path repository'
 [[ -f "$MODULE_SOURCE_DIR/composer.json" ]] || {
@@ -666,7 +657,7 @@ PACKAGE_LINK="$MAGENTO_ROOT/vendor/pcode/m2-energetic"
     exit 1
 }
 
-log 'Installing Magento and the linked sample-data modules'
+log 'Installing Magento'
 ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
 (
     cd "$MAGENTO_ROOT"
@@ -703,25 +694,17 @@ ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
         --session-save-redis-host="$REDIS_HOST" \
         --session-save-redis-port="$REDIS_PORT" \
         --session-save-redis-db=2 \
-        --use-sample-data
+        --no-interaction
 )
 
-log 'Verifying successful Sample Data installation and fixture records'
-SAMPLE_STATE="$MAGENTO_ROOT/var/.sample-data-state.flag"
-[[ -f "$SAMPLE_STATE" ]] || {
-    echo 'Magento did not write its Sample Data installation state file.' >&2
-    exit 1
-}
-if grep -qi 'error' "$SAMPLE_STATE"; then
-    echo 'Magento Sample Data reported an error state.' >&2
-    cat "$SAMPLE_STATE" >&2
-    exit 1
-fi
-grep -qi 'installed' "$SAMPLE_STATE" || {
-    echo 'Magento Sample Data state is not marked installed.' >&2
-    cat "$SAMPLE_STATE" >&2
-    exit 1
-}
+log 'Deploying Adobe Sample Data Composer packages and upgrading Magento'
+(
+    cd "$MAGENTO_ROOT"
+    php bin/magento sampledata:deploy --no-interaction
+    php bin/magento setup:upgrade --no-interaction
+)
+
+log 'Verifying Sample Data fixture records'
 php -r '
 $dsn = sprintf("mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4", getenv("DB_HOST"), getenv("DB_PORT"), getenv("DB_NAME"));
 $pdo = new PDO($dsn, getenv("DB_USER"), getenv("DB_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
