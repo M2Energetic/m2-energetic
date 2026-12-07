@@ -55,6 +55,38 @@ if (isProcessLockHeld($processLockFile)) {
     exit(1);
 }
 
+if (function_exists('pcntl_fork')
+    && function_exists('pcntl_exec')
+) {
+    $schedulerProcessId = pcntl_fork();
+    if (-1 === $schedulerProcessId) {
+        fwrite(STDERR, "Unable to fork scheduler process\n");
+        exit(1);
+    }
+
+    if (0 === $schedulerProcessId) {
+        $environment = getenv();
+        if (!is_array($environment)) {
+            $environment = [];
+        }
+        $environment['M2ENERGETIC_SCHEDULER_MANAGED'] = '1';
+        $environment['M2ENERGETIC_MAGENTO_ROOT'] = $magentoRoot;
+
+        pcntl_exec($binary, array_slice($argv, 1), $environment);
+        fwrite(STDERR, "Unable to execute scheduler binary: {$binary}\n");
+        exit(1);
+    }
+
+    if (!waitForSchedulerStart($pidFile, $processLockFile)) {
+        pcntl_kill($schedulerProcessId, SIGTERM);
+        pcntl_waitpid($schedulerProcessId, $status);
+        fwrite(STDERR, "Scheduler binary did not start successfully: {$binary}\n");
+        exit(1);
+    }
+
+    exit(0);
+}
+
 shell_exec(
     buildBackgroundCommand(
         $binary,
