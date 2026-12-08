@@ -23,7 +23,6 @@ MAGENTO_ROOT="$RUNNER_TEMP/magento"
 OPENSEARCH_HOME=
 OPENSEARCH_PID=
 MARIADB_PID=
-SCHEDULER_PID=
 MARIADB_BASEDIR=
 MARIADB_BASEDIR_ARGS=()
 MYSQL_SOCKET="$CI_ROOT/mysql.sock"
@@ -213,14 +212,6 @@ cleanup() {
     local status=$?
     trap - EXIT
     collect_diagnostics
-    if [[ -n "$SCHEDULER_PID" ]]; then
-        if [[ "${ACT:-}" == true && "$status" -eq 0 ]]; then
-            log "Leaving M2Energetic scheduler PID $SCHEDULER_PID running for Act-only sample collection"
-        else
-            log "Stopping M2Energetic scheduler PID $SCHEDULER_PID"
-            stop_pid "$SCHEDULER_PID"
-        fi
-    fi
     if [[ "$CI_PLATFORM" == macos ]]; then
         stop_pid "$MARIADB_PID"
         stop_pid "$OPENSEARCH_PID"
@@ -667,6 +658,7 @@ ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
 MAGENTO_BASE_URL='http://127.0.0.1/'
 if [[ "${ACT:-}" == true ]]; then
     MAGENTO_BASE_URL="http://127.0.0.1:${MAGENTO_WEB_PORT}/"
+    log "ACT detected; using the temporary Magento HTTP endpoint at $MAGENTO_BASE_URL"
 fi
 (
     cd "$MAGENTO_ROOT"
@@ -787,81 +779,4 @@ else
     }
 fi
 
-log 'Running the energetic cron group and waiting for the long-running scheduler'
-CRON_LOG="$LOG_DIR/energetic-cron.log"
-PID_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.pid"
-PROCESS_LOCK="$MAGENTO_ROOT/var/energetic/scheduler/process.lock"
-for attempt in {1..24}; do
-    if ! (cd "$MAGENTO_ROOT" && php bin/magento cron:run --group=energetic) >> "$CRON_LOG" 2>&1; then
-        echo 'Magento energetic cron invocation failed.' >&2
-        fail_with_tail "$CRON_LOG"
-        exit 1
-    fi
-    if [[ -s "$PID_FILE" ]]; then
-        SCHEDULER_PID=$(tr -d '\r\n' < "$PID_FILE")
-        if [[ "$SCHEDULER_PID" =~ ^[0-9]+$ ]] && kill -0 "$SCHEDULER_PID" 2>/dev/null; then
-            break
-        fi
-        SCHEDULER_PID=
-    fi
-    sleep 5
-done
-[[ -n "$SCHEDULER_PID" ]] || {
-    echo 'The M2Energetic scheduler did not write a live process PID after 120 seconds.' >&2
-    fail_with_tail "$CRON_LOG"
-    fail_with_tail "$MAGENTO_ROOT/var/energetic/scheduler/process.log"
-    exit 1
-}
-python3 - "$PROCESS_LOCK" <<'PY_LOCK'
-import fcntl
-import os
-import sys
-path = sys.argv[1]
-fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
-try:
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        print('Scheduler process lock is held.')
-    else:
-        print('Scheduler PID exists, but its process lock is not held.', file=sys.stderr)
-        sys.exit(1)
-finally:
-    os.close(fd)
-PY_LOCK
-PROCESS_LOG="$MAGENTO_ROOT/var/energetic/scheduler/process.log"
-if [[ "$CI_PLATFORM" == macos ]]; then
-    grep -q 'autoconfig: unable to open lock file' "$PROCESS_LOG" && {
-        echo 'Scheduler port 9456 is already taken by an existing runner process.' >&2
-        fail_with_tail "$PROCESS_LOG"
-        exit 1
-    }
-fi
-for attempt in {1..30}; do
-    if grep -q 'listening for UDP triggers on' "$PROCESS_LOG" \
-        && grep -q 'listening for TCP messages on' "$PROCESS_LOG"; then
-        break
-    fi
-    kill -0 "$SCHEDULER_PID" 2>/dev/null || {
-        echo 'The scheduler exited before opening its trigger listeners.' >&2
-        fail_with_tail "$PROCESS_LOG"
-        exit 1
-    }
-    sleep 1
-done
-grep -q 'listening for UDP triggers on' "$PROCESS_LOG" || {
-    echo 'Scheduler process log does not show a UDP trigger listener.' >&2
-    fail_with_tail "$PROCESS_LOG"
-    exit 1
-}
-grep -q 'listening for TCP messages on' "$PROCESS_LOG" || {
-    echo 'Scheduler process log does not show a TCP message listener.' >&2
-    fail_with_tail "$PROCESS_LOG"
-    exit 1
-}
-kill -0 "$SCHEDULER_PID" 2>/dev/null || {
-    echo 'The scheduler stopped before the integration check finished.' >&2
-    exit 1
-}
-
-log "Magento $MAGENTO_VERSION, PHP $PHP_VERSION, current M2Energetic checkout, Sample Data, Redis, OpenSearch and the $SCHEDULER_BINARY runtime checks passed."
+log "Magento $MAGENTO_VERSION, PHP $PHP_VERSION, current M2Energetic checkout, Sample Data, Redis and OpenSearch integration checks passed."

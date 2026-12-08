@@ -112,6 +112,7 @@ jobs:
           COMPOSER_VERSION: ${{ matrix.composer }}
           CI_PLATFORM: linux
           MAGENTO_VERSION: ${{ matrix.magento }}
+          ACT: ${{ env.ACT }}
           PHP_VERSION: ${{ matrix.php }}
           MARIADB_VERSION: ${{ matrix.mariadb }}
           REDIS_VERSION: ${{ matrix.redis }}
@@ -125,6 +126,7 @@ jobs:
           REDIS_PORT: '16379'
           OPENSEARCH_HOST: 127.0.0.1
           OPENSEARCH_PORT: '9200'
+          PHP_SERVER_REQUEST_ROUTER: php-server-router.php
         run: >-
           bash module-checkout/.github/scripts/run-magento-integration.sh
           module-checkout

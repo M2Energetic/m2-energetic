@@ -11,7 +11,9 @@ SCHEDULER_PID_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.pid"
 SCHEDULER_LOCK_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.lock"
 SCHEDULER_LOG_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.log"
 SCHEDULER_CRON_LOG="$MAGENTO_ROOT/var/log/energetic-ci-cron.log"
+SCHEDULER_WRAPPER="$MAGENTO_ROOT/vendor/pcode/m2-energetic/bin/m2energetic-scheduler"
 SCHEDULER_PID=
+SCHEDULER_STARTED_BY_COLLECTION=false
 SCHEDULER_HOST=127.0.0.1
 SCHEDULER_PORT=9456
 SAMPLES_ROOT="$MAGENTO_ROOT/var/energetic/samples"
@@ -61,12 +63,127 @@ stop_magento_web_server() {
     fi
     rm -f "$MAGENTO_WEB_PID_FILE"
 
+    stop_collection_scheduler
+
     exit "$status"
 }
 
 is_scheduler_lock_held() {
     [[ -f "$SCHEDULER_LOCK_FILE" ]] || return 1
     ! flock -n "$SCHEDULER_LOCK_FILE" -c true >/dev/null 2>&1
+}
+
+is_expected_scheduler_process() {
+    local pid=$1
+    local process_args
+
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] \
+        && kill -0 "$pid" 2>/dev/null \
+        && [[ -r "/proc/$pid/cmdline" ]] \
+        && [[ -r "/proc/$pid/status" ]] \
+        && [[ -x "/proc/$pid/exe" ]] \
+        || return 1
+
+    process_args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+    [[ "$process_args" == *m2energetic-scheduler* ]] \
+        && [[ "$(readlink "/proc/$pid/exe")" == *m2energetic-scheduler* ]] \
+        || return 1
+    awk '/^State:/ {exit ($2 == "Z" || $2 == "X")}' "/proc/$pid/status"
+}
+
+is_scheduler_tcp_reachable() {
+    php -r '
+        $socket = @stream_socket_client(
+            "tcp://" . $argv[1] . ":" . $argv[2],
+            $errorCode,
+            $errorMessage,
+            1
+        );
+        if (false === $socket) {
+            exit(1);
+        }
+        fclose($socket);
+    ' "$SCHEDULER_HOST" "$SCHEDULER_PORT"
+}
+
+stop_collection_scheduler() {
+    local attempt
+
+    [[ "$SCHEDULER_STARTED_BY_COLLECTION" == true ]] \
+        && [[ -n "$SCHEDULER_PID" ]] \
+        || return 0
+
+    if is_expected_scheduler_process "$SCHEDULER_PID"; then
+        kill -TERM "$SCHEDULER_PID" 2>/dev/null || true
+        for attempt in {1..50}; do
+            is_scheduler_lock_held || break
+            sleep 0.1
+        done
+
+        if is_scheduler_lock_held \
+            && is_expected_scheduler_process "$SCHEDULER_PID"
+        then
+            kill -KILL "$SCHEDULER_PID" 2>/dev/null || true
+        fi
+    fi
+
+    if [[ -f "$SCHEDULER_PID_FILE" ]] \
+        && [[ "$(tr -d '\r\n' < "$SCHEDULER_PID_FILE")" == "$SCHEDULER_PID" ]]
+    then
+        rm -f "$SCHEDULER_PID_FILE"
+    fi
+}
+
+stop_existing_scheduler() {
+    local candidate_pid
+    local attempt
+
+    if [[ ! -s "$SCHEDULER_PID_FILE" ]]; then
+        if is_scheduler_lock_held; then
+            echo 'Energetic scheduler process lock is held, but its PID file is missing.' >&2
+            return 1
+        fi
+        return 0
+    fi
+
+    candidate_pid=$(tr -d '\r\n' < "$SCHEDULER_PID_FILE")
+    if ! is_expected_scheduler_process "$candidate_pid"; then
+        if is_scheduler_lock_held; then
+            echo 'Energetic scheduler process lock is held by a process that does not match its PID file.' >&2
+            return 1
+        fi
+        rm -f "$SCHEDULER_PID_FILE"
+        return 0
+    fi
+
+    printf 'Stopping prior Energetic scheduler PID %s before sample collection\n' "$candidate_pid"
+    kill -TERM "$candidate_pid" 2>/dev/null || true
+    for attempt in {1..50}; do
+        is_scheduler_lock_held || break
+        sleep 0.1
+    done
+
+    if is_scheduler_lock_held; then
+        if is_expected_scheduler_process "$candidate_pid"; then
+            kill -KILL "$candidate_pid" 2>/dev/null || true
+        fi
+        for attempt in {1..20}; do
+            is_scheduler_lock_held || break
+            sleep 0.1
+        done
+    fi
+
+    if is_scheduler_lock_held; then
+        printf 'Energetic scheduler PID %s did not release its process lock.\n' \
+            "$candidate_pid" >&2
+        return 1
+    fi
+
+    if [[ -f "$SCHEDULER_PID_FILE" ]] \
+        && [[ "$(tr -d '\r\n' < "$SCHEDULER_PID_FILE")" == "$candidate_pid" ]]
+    then
+        rm -f "$SCHEDULER_PID_FILE"
+    fi
 }
 
 has_scheduler_tcp_listener() {
@@ -127,45 +244,54 @@ read_scheduler_config() {
 
 start_scheduler() {
     local attempt
-    local candidate_pid
-    local process_args
 
     read_scheduler_config || return 1
-    printf 'Waiting for Energetic scheduler at %s:%s\n' "$SCHEDULER_HOST" "$SCHEDULER_PORT"
+    [[ -f "$SCHEDULER_WRAPPER" ]] || {
+        printf 'M2Energetic scheduler wrapper not found: %s\n' "$SCHEDULER_WRAPPER" >&2
+        return 1
+    }
+    stop_existing_scheduler || return 1
 
-    for attempt in {1..24}; do
-        if [[ -s "$SCHEDULER_PID_FILE" ]]; then
-            candidate_pid=$(tr -d '\r\n' < "$SCHEDULER_PID_FILE")
-            process_args=
-            if [[ -r "/proc/$candidate_pid/cmdline" ]]; then
-                process_args=$(tr '\0' ' ' < "/proc/$candidate_pid/cmdline")
-            fi
-            if [[ "$candidate_pid" =~ ^[1-9][0-9]*$ ]] \
-                && kill -0 "$candidate_pid" 2>/dev/null \
-                && [[ "$process_args" == *m2energetic-scheduler* ]] \
-                && is_scheduler_lock_held \
-                && has_scheduler_tcp_listener "$candidate_pid"
-            then
-                SCHEDULER_PID=$candidate_pid
-                printf 'Energetic scheduler is ready (PID %s, %s:%s)\n' \
-                    "$SCHEDULER_PID" "$SCHEDULER_HOST" "$SCHEDULER_PORT"
-                return 0
-            fi
-        fi
+    printf 'Starting a fresh Energetic scheduler for sample collection at %s:%s\n' \
+        "$SCHEDULER_HOST" "$SCHEDULER_PORT"
+    if ! (
+        cd "$MAGENTO_ROOT"
+        php "$SCHEDULER_WRAPPER"
+    ) >> "$SCHEDULER_CRON_LOG" 2>&1
+    then
+        echo 'Magento energetic scheduler wrapper failed to start.' >&2
+        tail -n 80 "$SCHEDULER_CRON_LOG" >&2 || true
+        return 1
+    fi
 
-        if ! (cd "$MAGENTO_ROOT" && php bin/magento cron:run --group=energetic) \
-            >> "$SCHEDULER_CRON_LOG" 2>&1
+    [[ -s "$SCHEDULER_PID_FILE" ]] || {
+        echo 'Energetic scheduler wrapper returned without writing its PID file.' >&2
+        tail -n 80 "$SCHEDULER_CRON_LOG" >&2 || true
+        return 1
+    }
+    SCHEDULER_PID=$(tr -d '\r\n' < "$SCHEDULER_PID_FILE")
+    SCHEDULER_STARTED_BY_COLLECTION=true
+
+    for attempt in {1..50}; do
+        if is_expected_scheduler_process "$SCHEDULER_PID" \
+            && is_scheduler_lock_held \
+            && has_scheduler_tcp_listener "$SCHEDULER_PID" \
+            && is_scheduler_tcp_reachable
         then
-            echo 'Magento energetic cron invocation failed while starting the sample collector scheduler.' >&2
-            tail -n 80 "$SCHEDULER_CRON_LOG" >&2 || true
-            return 1
+            printf 'Energetic scheduler is ready (PID %s, %s:%s)\n' \
+                "$SCHEDULER_PID" "$SCHEDULER_HOST" "$SCHEDULER_PORT"
+            return 0
         fi
 
-        sleep 5
+        is_expected_scheduler_process "$SCHEDULER_PID" || break
+        sleep 0.1
     done
 
-    printf 'Energetic scheduler did not become ready at %s:%s within 120 seconds.\n' \
-        "$SCHEDULER_HOST" "$SCHEDULER_PORT" >&2
+    if ! is_scheduler_tcp_reachable; then
+        echo 'Could not connect to scheduler' >&2
+    else
+        echo 'Energetic scheduler did not pass PID, lock, and listener checks.' >&2
+    fi
     tail -n 80 "$SCHEDULER_CRON_LOG" >&2 || true
     tail -n 80 "$SCHEDULER_LOG_FILE" >&2 || true
     return 1
@@ -280,7 +406,10 @@ for product_type in "${product_types[@]}"; do
     done
 
     file="$ACTION_SAMPLES_DIRECTORY/hot/$product_type/guest.yaml"
-    if [[ -s "$file" ]]; then
+    if [[ ! -s "$file" ]]; then
+        printf 'No hot guest SQL sample was collected for %s: %s\n' \
+            "$product_type" "$file"
+    else
         grep -Eq '^collected_queries:' "$file" || {
             printf 'Sample YAML has no collected queries: %s\n' "$file" >&2
             exit 1
@@ -290,9 +419,6 @@ for product_type in "${product_types[@]}"; do
             exit 1
         }
         ((sample_count += 1))
-    else
-        printf 'No hot guest SQL sample for %s; the collector emits YAML only when a request collected queries.\n' \
-            "$product_type"
     fi
 done
 
