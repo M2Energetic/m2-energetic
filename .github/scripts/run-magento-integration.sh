@@ -745,6 +745,18 @@ log 'Setting Magento production mode for sample collection'
     }
 )
 
+log 'Disabling Magento full-page cache for Energetic sample collection'
+(
+    cd "$MAGENTO_ROOT"
+    php bin/magento cache:disable full_page
+    cache_status=$(php bin/magento cache:status)
+    printf '%s\n' "$cache_status"
+    grep -Eq '^[[:space:]]*full_page:[[:space:]]+0$' <<< "$cache_status" || {
+        echo 'Magento full_page cache is still enabled.' >&2
+        exit 1
+    }
+)
+
 log 'Checking installed module schedule files and its generated scheduler key'
 [[ -f "$MAGENTO_ROOT/var/energetic/scheduler/config.toml" ]] || {
     echo 'M2Energetic recurring setup did not create the scheduler configuration.' >&2
