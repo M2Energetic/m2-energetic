@@ -386,7 +386,7 @@ for product_type in "${product_types[@]}"; do
         exit 1
     }
 
-    for variation in cold/guest cold/customer hot/customer; do
+    for variation in cold/guest cold/customer hot/guest hot/customer; do
         cache_state=${variation%%/*}
         customer_type=${variation##*/}
         file="$ACTION_SAMPLES_DIRECTORY/$cache_state/$product_type/$customer_type.yaml"
@@ -404,22 +404,6 @@ for product_type in "${product_types[@]}"; do
         }
         ((sample_count += 1))
     done
-
-    file="$ACTION_SAMPLES_DIRECTORY/hot/$product_type/guest.yaml"
-    if [[ ! -s "$file" ]]; then
-        printf 'No hot guest SQL sample was collected for %s: %s\n' \
-            "$product_type" "$file"
-    else
-        grep -Eq '^collected_queries:' "$file" || {
-            printf 'Sample YAML has no collected queries: %s\n' "$file" >&2
-            exit 1
-        }
-        grep -Eq '^request_attributes:' "$file" || {
-            printf 'Sample YAML has no request attributes: %s\n' "$file" >&2
-            exit 1
-        }
-        ((sample_count += 1))
-    fi
 done
 
 printf 'Verified sample output directory: %s\n' "$ACTION_SAMPLES_DIRECTORY"
