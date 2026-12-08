@@ -82,6 +82,33 @@ final class SendPayloadServiceTest extends TestCase
         );
     }
 
+    public function testExecuteThrowsCouldNotConnectToSchedulerWhenTcpConnectionFails()
+    {
+        SendPayloadServiceSocketStub::reset();
+        SendPayloadServiceSocketStub::$shouldFailConnection = true;
+        SendPayloadServiceSocketStub::$errorCode = 111;
+        SendPayloadServiceSocketStub::$errorMessage = 'Connection refused';
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())
+            ->method('error');
+
+        $subject = new SendPayloadService(
+            $this->createConfigProviderMock(
+                ConfigMetadataInterface::TCP_PORT,
+                9456
+            ),
+            $this->createCryptographyServiceMock('tcp-payload'),
+            $logger
+        );
+
+        $this->expectException(\Magento\Framework\Exception\LocalizedException::class);
+        $this->expectExceptionMessage('Could not connect to scheduler');
+
+        $subject->execute([
+            MessageTypeMetadataInterface::FIELD_NAME => MessageTypeMetadataInterface::AUTO_PRODUCTS_PROVIDER,
+        ]);
+    }
+
     private function createConfigProviderMock(
         $expectedPortConfigKey,
         $port

@@ -152,7 +152,7 @@ class SendPayloadService
             }
         } else {
             if (!$isTrigger) {
-                throw new LocalizedException(__("Failed to create socket: $errstr ($errno)"));
+                throw new LocalizedException(__('Could not connect to scheduler'));
             }
             $this->logger->error("Failed to create socket: $errstr ($errno)");
         }

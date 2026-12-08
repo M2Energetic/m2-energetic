@@ -16,10 +16,28 @@ final class SendPayloadServiceSocketStub
      */
     public static $isWriteShutdown = false;
 
+    /**
+     * @var bool
+     */
+    public static $shouldFailConnection = false;
+
+    /**
+     * @var int
+     */
+    public static $errorCode = 0;
+
+    /**
+     * @var string
+     */
+    public static $errorMessage = '';
+
     public static function reset()
     {
         self::$address = null;
         self::$isWriteShutdown = false;
+        self::$shouldFailConnection = false;
+        self::$errorCode = 0;
+        self::$errorMessage = '';
     }
 }
 
@@ -29,6 +47,12 @@ function stream_socket_client(
     &$errorMessage = null
 ) {
     SendPayloadServiceSocketStub::$address = $address;
+
+    if (SendPayloadServiceSocketStub::$shouldFailConnection) {
+        $errorCode = SendPayloadServiceSocketStub::$errorCode;
+        $errorMessage = SendPayloadServiceSocketStub::$errorMessage;
+        return false;
+    }
 
     return fopen('php://temp', 'r+');
 }

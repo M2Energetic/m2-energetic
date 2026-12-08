@@ -14,6 +14,7 @@ OPENSEARCH_SNAPSHOT_SHA512=${OPENSEARCH_SNAPSHOT_SHA512:-}
 JAVA_HOME=${JAVA_HOME:-}
 OPENSEARCH_HOST=${OPENSEARCH_HOST:-127.0.0.1}
 OPENSEARCH_PORT=${OPENSEARCH_PORT:-9200}
+MAGENTO_WEB_PORT=8080
 
 RUNNER_TEMP=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 CI_ROOT="$RUNNER_TEMP/m2energetic-ci/${CI_PLATFORM}-magento-${MAGENTO_VERSION}-php-${PHP_VERSION}"
@@ -213,8 +214,12 @@ cleanup() {
     trap - EXIT
     collect_diagnostics
     if [[ -n "$SCHEDULER_PID" ]]; then
-        log "Stopping M2Energetic scheduler PID $SCHEDULER_PID"
-        stop_pid "$SCHEDULER_PID"
+        if [[ "${ACT:-}" == true && "$status" -eq 0 ]]; then
+            log "Leaving M2Energetic scheduler PID $SCHEDULER_PID running for Act-only sample collection"
+        else
+            log "Stopping M2Energetic scheduler PID $SCHEDULER_PID"
+            stop_pid "$SCHEDULER_PID"
+        fi
     fi
     if [[ "$CI_PLATFORM" == macos ]]; then
         stop_pid "$MARIADB_PID"
@@ -659,10 +664,15 @@ PACKAGE_LINK="$MAGENTO_ROOT/vendor/pcode/m2-energetic"
 
 log 'Installing Magento'
 ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
+MAGENTO_BASE_URL='http://127.0.0.1/'
+if [[ "${ACT:-}" == true ]]; then
+    MAGENTO_BASE_URL="http://127.0.0.1:${MAGENTO_WEB_PORT}/"
+fi
 (
     cd "$MAGENTO_ROOT"
     php bin/magento setup:install \
-        --base-url='http://127.0.0.1/' \
+        --base-url="$MAGENTO_BASE_URL" \
+        --base-url-secure='https://localhost/' \
         --db-host="${DB_HOST}:${DB_PORT}" \
         --db-name="$DB_NAME" \
         --db-user="$DB_USER" \
@@ -676,6 +686,8 @@ ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
         --currency=USD \
         --timezone=UTC \
         --use-rewrites=1 \
+        --use-secure=0 \
+        --use-secure-admin=0 \
         --search-engine=opensearch \
         --opensearch-host="$OPENSEARCH_HOST" \
         --opensearch-port="$OPENSEARCH_PORT" \
@@ -727,6 +739,18 @@ log 'Verifying module registration, enablement and Magento schema state'
     grep -Fx 'PCODE_M2Energetic' "$LOG_DIR/enabled-modules.log"
     php bin/magento setup:db:status
     php bin/magento cache:flush
+)
+
+log 'Setting Magento production mode for sample collection'
+(
+    cd "$MAGENTO_ROOT"
+    php bin/magento deploy:mode:set production --skip-compilation
+    mode_output=$(php bin/magento deploy:mode:show)
+    printf '%s\n' "$mode_output"
+    grep -Fq 'Current application mode: production' <<< "$mode_output" || {
+        echo 'Magento did not enter production mode for sample collection.' >&2
+        exit 1
+    }
 )
 
 log 'Checking installed module schedule files and its generated scheduler key'
