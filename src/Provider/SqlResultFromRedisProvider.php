@@ -184,6 +184,13 @@ class SqlResultFromRedisProvider
         return $this->allData;
     }
 
+    public function _resetState(): void
+    {
+        $this->allData = null;
+        $this->partDataVersion = null;
+        $this->versionEmptyLoadCount = 0;
+    }
+
     /**
      * @param string $cacheId
      *

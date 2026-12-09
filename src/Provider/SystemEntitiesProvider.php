@@ -195,6 +195,11 @@ class SystemEntitiesProvider
         return $this->cache;
     }
 
+    public function _resetState(): void
+    {
+        $this->cache = null;
+    }
+
     /**
      * @param string $backendType
      * @param string $excludeAttributeCode
