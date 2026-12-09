@@ -29,7 +29,7 @@ final class EnergeticBenchmarkRunner
     private const FULL_ACTION_NAME = 'catalog_product_view';
     private const VEGETA_RATE = '1/2s';
     private const BENCHMARK_REPEATS = 10;
-    private const VEGETA_SECONDS_PER_TARGET = 2;
+    private const VEGETA_SINGLE_REQUEST_DURATION = '1s';
     private const VEGETA_TIMEOUT = '30s';
     private const VEGETA_REDIRECTS = 2;
     private const VEGETA_MAX_WORKERS = 1;
@@ -332,9 +332,11 @@ final class EnergeticBenchmarkRunner
                         throw new RuntimeException('Invalid target header in ' . basename($path) . '.');
                     }
                 }
+                $headers = array_slice($lines, 1);
                 $urls[] = [
                     'method' => strtoupper($targetParts[1]),
                     'url' => $targetParts[2],
+                    'headers' => $headers,
                 ];
                 $count++;
             }
@@ -438,16 +440,31 @@ final class EnergeticBenchmarkRunner
 
     private function snapshotTargetFiles(): void
     {
+        $singleTargetFiles = [];
         foreach ($this->targetFiles as $index => $target) {
-            $path = $this->temporaryDirectory . '/targets_' . $index . '.txt';
-            if (!copy($target['path'], $path)
-                || !chmod($path, 0600)
-            ) {
-                @unlink($path);
-                throw new RuntimeException('Could not create a private snapshot of a target file.');
+            foreach ($target['urls'] as $urlIndex => $url) {
+                $path = sprintf(
+                    '%s/target_%d_%d.txt',
+                    $this->temporaryDirectory,
+                    $index,
+                    $urlIndex
+                );
+                $lines = [$url['method'] . ' ' . $url['url']];
+                $lines = array_merge($lines, $url['headers']);
+                if (file_put_contents($path, implode("\n", $lines) . "\n") === false
+                    || !chmod($path, 0600)
+                ) {
+                    @unlink($path);
+                    throw new RuntimeException('Could not create a private snapshot of a target.');
+                }
+                $singleTargetFiles[] = [
+                    'path' => $path,
+                    'count' => 1,
+                    'urls' => [$url],
+                ];
             }
-            $this->targetFiles[$index]['path'] = $path;
         }
+        $this->targetFiles = $singleTargetFiles;
     }
 
     private function writeRecoveryMarker(array $state): void
@@ -760,11 +777,13 @@ final class EnergeticBenchmarkRunner
 
     private function runVegetaAttack(array $target, string $resultPath, string $attackName): void
     {
-        $duration = $target['count'] * self::VEGETA_SECONDS_PER_TARGET;
+        if ($target['count'] !== 1) {
+            throw new RuntimeException('Each Vegeta attack must contain exactly one target.');
+        }
         $this->executeCommand(
             [
                 'vegeta', 'attack', '-lazy', '-targets=' . $target['path'],
-                '-rate=' . self::VEGETA_RATE, '-duration=' . $duration . 's',
+                '-rate=' . self::VEGETA_RATE, '-duration=' . self::VEGETA_SINGLE_REQUEST_DURATION,
                 '-timeout=' . self::VEGETA_TIMEOUT, '-redirects=' . self::VEGETA_REDIRECTS,
                 '-max-workers=' . self::VEGETA_MAX_WORKERS, '-insecure',
                 '-name=' . $attackName, '-output=' . $resultPath,

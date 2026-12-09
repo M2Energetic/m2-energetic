@@ -43,7 +43,7 @@ function prepareBenchmarkFixture(string $fixture, string $bin, string $log, bool
     );
     file_put_contents(
         $root . '/var/energetic/benchmark/targets_guest.txt',
-        "GET https://shop.example.test/a\n\nGET https://shop.example.test/b\n"
+        "GET https://shop.example.test/a\n\nGET https://shop.example.test/b\nX-Benchmark-Fixture: preserved\n"
     );
     $magento = <<<'PHP'
 #!/usr/bin/env php
@@ -156,6 +156,11 @@ if ($command === 'attack') {
     if (getenv('FAIL_ATTACK') === '1' && strpos($options['-name'] ?? '', 'cold-disabled') === 0) exit(17);
     if (!isset($options['-name'], $options['-targets'], $options['-output'], $options['-duration'])) exit(18);
     preg_match_all('~^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?://\S+)~m', file_get_contents($options['-targets']), $matches, PREG_SET_ORDER);
+    file_put_contents(getenv('BENCHMARK_LOG'), 'vegeta target-count=' . count($matches) . PHP_EOL, FILE_APPEND);
+    preg_match_all('/^[A-Za-z0-9-]+:\s*.*$/m', file_get_contents($options['-targets']), $headers);
+    foreach ($headers[0] as $header) {
+        file_put_contents(getenv('BENCHMARK_LOG'), 'vegeta target-header=' . $header . PHP_EOL, FILE_APPEND);
+    }
     $records = [];
     foreach ($matches as $sequence => $match) $records[] = ['method' => $match[1], 'url' => $match[2], 'seq' => $sequence];
     file_put_contents($options['-output'], json_encode(['name' => $options['-name'], 'records' => $records]));
@@ -238,9 +243,25 @@ try {
     $commands = file_get_contents($log);
     assertBenchmark(strpos($commands, 'curl -s -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
     assertBenchmark(strpos($commands, 'vegeta attack -lazy') !== false, 'Vegeta attack missing.');
+    $attackCount = preg_match_all('/^vegeta attack -lazy /m', $commands);
+    preg_match_all('/^vegeta target-count=(\d+)$/m', $commands, $targetCountMatches);
+    assertBenchmark(count($targetCountMatches[1]) === $attackCount, 'A Vegeta attack did not record its target count.');
+    $invalidTargetCounts = array_filter(
+        $targetCountMatches[1],
+        static function ($count) { return $count !== '1'; }
+    );
     assertBenchmark(
-        preg_match_all('/^vegeta attack -lazy /m', $commands) === 42,
-        'Expected ten measured attack rounds per state and phase, plus hot warm-up rounds.'
+        count($invalidTargetCounts) === 0,
+        'Each Vegeta attack must contain exactly one target; observed counts: '
+        . implode(',', array_unique($targetCountMatches[1]))
+    );
+    assertBenchmark(
+        substr_count($commands, 'vegeta target-header=X-Benchmark-Fixture: preserved') === 42,
+        'Headers were not preserved in every single-target Vegeta attack.'
+    );
+    assertBenchmark(
+        $attackCount === 84,
+        'Expected a separate Vegeta attack for every target, measured round and hot warm-up.'
     );
     assertBenchmark(substr_count($commands, 'vegeta encode -to=json') === 8, 'Per-request latency results were not decoded for both states and phases.');
     assertBenchmark(strpos($output, 'failed samples 2') !== false, 'Failed requests were not reported or excluded from the fastest successful latency.');
