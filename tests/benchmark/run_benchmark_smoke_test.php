@@ -105,7 +105,9 @@ namespace Magento\Framework {
 namespace Magento\Store\Model {
     class StoreManagerInterface
     {
-        public function getStores() { return [new \BenchmarkStore()]; }
+        public const PARAM_NAME = '___store';
+        public function getStores() { $class = 'BenchmarkStore'; return [new $class('energetic_cz'), new $class('energetic_de')]; }
+        public function getDefaultStoreView() { $class = 'BenchmarkDefaultStore'; return new $class(); }
     }
 }
 namespace {
@@ -120,6 +122,14 @@ namespace {
         }
     }
     class BenchmarkStore
+    {
+        private $code;
+        public function __construct($code) { $this->code = $code; }
+        public function getCode() { return $this->code; }
+        public function isUrlSecure() { return true; }
+        public function getBaseUrl($type, $secure) { return 'https://' . $this->code . '.shop.example.test/'; }
+    }
+    class BenchmarkDefaultStore
     {
         public function isUrlSecure() { return true; }
         public function getBaseUrl($type, $secure) { return 'https://shop.example.test/'; }
@@ -242,6 +252,11 @@ try {
     }
     $commands = file_get_contents($log);
     assertBenchmark(strpos($commands, 'curl -s -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
+    assertBenchmark(
+        strpos($commands, 'https://shop.example.test/?___store=energetic_cz') !== false
+        && strpos($commands, 'https://shop.example.test/?___store=energetic_de') !== false,
+        'Home page warming must select each store explicitly on the canonical host.'
+    );
     assertBenchmark(strpos($commands, 'vegeta attack -lazy') !== false, 'Vegeta attack missing.');
     $attackCount = preg_match_all('/^vegeta attack -lazy /m', $commands);
     preg_match_all('/^vegeta target-count=(\d+)$/m', $commands, $targetCountMatches);

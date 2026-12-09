@@ -351,14 +351,27 @@ final class EnergeticBenchmarkRunner
     private function readHomePageUrls(): array
     {
         $manager = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
+        $defaultStore = $manager->getDefaultStoreView();
+        if ($defaultStore === null) {
+            throw new RuntimeException('Magento has no default store home page to warm.');
+        }
+
+        $secure = $defaultStore->isUrlSecure();
+        $baseUrl = rtrim(
+            (string) $defaultStore->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_LINK, $secure),
+            '/'
+        ) . '/';
+        if (!preg_match('/^https?:\/\//i', $baseUrl)) {
+            throw new RuntimeException('Magento returned an invalid home-page URL.');
+        }
+
         $urls = [];
         foreach ($manager->getStores() as $store) {
-            $secure = $store->isUrlSecure();
-            $url = rtrim((string) $store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_LINK, $secure), '/') . '/';
-            if (!preg_match('/^https?:\/\//i', $url)) {
-                throw new RuntimeException('Magento returned an invalid home-page URL.');
-            }
-            $urls[] = $url;
+            $selector = http_build_query([
+                \Magento\Store\Model\StoreManagerInterface::PARAM_NAME => $store->getCode(),
+            ]);
+            $separator = strpos($baseUrl, '?') === false ? '?' : '&';
+            $urls[] = $baseUrl . $separator . $selector;
         }
         if (!$urls) {
             throw new RuntimeException('Magento has no store home pages to warm.');
