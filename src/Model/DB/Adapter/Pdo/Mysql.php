@@ -37,8 +37,6 @@ class Mysql extends CoreMysql
     use DeferredDependenciesTrait;
     use StatsTrait;
 
-    // private const AREA_FRONTEND = 'frontend'; // TODO: remove
-
     private const CACHED_FALSE_MARKER = '__CACHED_FALSE__';
 
     /**
@@ -239,28 +237,6 @@ class Mysql extends CoreMysql
                 $fetchMode
             );
         }
-
-        // TODO: remove
-        // try {
-        //     $areaCode = $this->getAppState()->getAreaCode();
-        // } catch (LocalizedException $e) {
-        //     if ($e->getRawMessage() === 'Area code is not set') {
-        //         $areaCode = null;
-        //     } else {
-        //         throw $e;
-        //     }
-        // }
-
-        // if (null !== $areaCode
-        //     && self::AREA_FRONTEND !== $areaCode
-        // ) {
-        //     return $this->fetchFromDbByResultType(
-        //         $resultType,
-        //         $sql,
-        //         $bind,
-        //         $fetchMode
-        //     );
-        // }
 
         if ($this->isCollect()) {
             $result = $this->fetchFromDbByResultType(

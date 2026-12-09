@@ -151,8 +151,6 @@ class SetRequestAttributesOnPredispatch implements ObserverInterface
             'session_id' => $this->energeticSessionIdProvider->provide(),
             'date' => date('Y-m-d'),
 
-            // TODO: remove
-            // 'client_ip' => $request->getServerValue('REMOTE_ADDR'),
             'client_ip' => $this->remoteAddress->getRemoteAddress(),
 
             'website_id' => $websiteId,

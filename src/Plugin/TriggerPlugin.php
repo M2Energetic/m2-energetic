@@ -87,7 +87,6 @@ class TriggerPlugin
                     );
                     $this->energeticConfigProvider->reconfigureForCollect();
 
-                    // $this->setIsCollect($fullActionName); // TODO: remove
                     if ($data[EnergeticHeaderMetadataInterface::HEADER_FIELD_IS_INTERNAL_REFRESH]) {
                         $this->energeticRegistry->set(RegistryMetadataInterface::IS_INTERNAL_REFRESH, true);
                     }
