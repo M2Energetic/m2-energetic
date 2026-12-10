@@ -15,8 +15,10 @@ namespace {
             $subject = $this->createSubject($socketPath, 0, $socketPath, 0);
 
             $payload = $subject->provide(
-                new TriggerPayloadProviderTestStore(),
-                new TriggerPayloadProviderTestWebsite(),
+                1,
+                'default',
+                1,
+                'base',
                 'catalog_product_view',
                 123,
                 false
@@ -32,6 +34,10 @@ namespace {
                 $payload['php_session_config']['addr']
             );
             $this->assertSame(0, $payload['php_session_config']['port']);
+            $this->assertSame(1, $payload['store_id']);
+            $this->assertSame(1, $payload['website_id']);
+            $this->assertSame('default', $payload['store_code']);
+            $this->assertSame('base', $payload['website_code']);
         }
 
         public function testProvideKeepsTcpAddressAndPortForCacheAndSessionRedis()
@@ -39,8 +45,10 @@ namespace {
             $subject = $this->createSubject('redis', 6379, 'redis-session', 6380);
 
             $payload = $subject->provide(
-                new TriggerPayloadProviderTestStore(),
-                new TriggerPayloadProviderTestWebsite(),
+                1,
+                'default',
+                1,
+                'base',
                 'catalog_product_view',
                 123,
                 false
@@ -58,11 +66,111 @@ namespace {
             $this->assertSame(6380, $payload['php_session_config']['port']);
         }
 
+        public function testCurrencyOverridesUseDefaultConfigForGlobalPriceScope()
+        {
+            $subject = $this->createSubject(
+                'redis',
+                6379,
+                'redis-session',
+                6380,
+                [],
+                [
+                    'catalog/price/scope' => '0',
+                    'currency/options/base' => 'USD',
+                    'currency/options/allow' => 'USD,EUR',
+                ]
+            );
+
+            $payload = $subject->provide(
+                1,
+                'default',
+                1,
+                'base',
+                'catalog_product_view',
+                123,
+                false
+            );
+
+            $this->assertSame('USD', $payload['any.currency.base_currency']);
+            $this->assertSame(['USD', 'EUR'], $payload['any.currency.available_currency_codes']);
+        }
+
+        public function testCurrencyOverridesResolveWebsiteAndStoreScopedConfig(): void
+        {
+            $subject = $this->createSubject(
+                'redis',
+                6379,
+                'redis-session',
+                6380,
+                [
+                    ['scope' => 'websites', 'scope_id' => 21, 'path' => 'currency/options/base', 'value' => 'GBP'],
+                    ['scope' => 'websites', 'scope_id' => 21, 'path' => 'currency/options/allow', 'value' => 'GBP,CAD'],
+                    ['scope' => 'stores', 'scope_id' => 17, 'path' => 'currency/options/allow', 'value' => 'GBP,CAD,AUD'],
+                ],
+                [
+                    'catalog/price/scope' => '1',
+                    'currency/options/base' => 'USD',
+                    'currency/options/allow' => 'USD,EUR',
+                ]
+            );
+
+            $payload = $subject->provide(
+                17,
+                'cz_store',
+                21,
+                'cz_website',
+                'catalog_product_view',
+                123,
+                false
+            );
+
+            $this->assertSame('GBP', $payload['any.currency.base_currency']);
+            $this->assertSame(['GBP', 'CAD', 'AUD'], $payload['any.currency.available_currency_codes']);
+            $this->assertSame(17, $payload['store_id']);
+            $this->assertSame('cz_store', $payload['store_code']);
+            $this->assertSame(21, $payload['website_id']);
+            $this->assertSame('cz_website', $payload['website_code']);
+        }
+
+        public function testGlobalPriceScopeUsesDefaultBaseCurrencyWithScopedAllowedCurrencies(): void
+        {
+            $subject = $this->createSubject(
+                'redis',
+                6379,
+                'redis-session',
+                6380,
+                [
+                    ['scope' => 'websites', 'scope_id' => 21, 'path' => 'currency/options/base', 'value' => 'GBP'],
+                    ['scope' => 'websites', 'scope_id' => 21, 'path' => 'currency/options/allow', 'value' => 'GBP,CAD'],
+                ],
+                [
+                    'catalog/price/scope' => '0',
+                    'currency/options/base' => 'USD',
+                    'currency/options/allow' => 'USD,EUR',
+                ]
+            );
+
+            $payload = $subject->provide(
+                17,
+                'cz_store',
+                21,
+                'cz_website',
+                'catalog_product_view',
+                123,
+                false
+            );
+
+            $this->assertSame('USD', $payload['any.currency.base_currency']);
+            $this->assertSame(['GBP', 'CAD'], $payload['any.currency.available_currency_codes']);
+        }
+
         private function createSubject(
             $cacheHost,
             $cachePort,
             $sessionHost,
-            $sessionPort
+            $sessionPort,
+            array $currencyConfigRows = [],
+            array $defaultConfig = []
         ) {
             $subject = (new \ReflectionClass(TriggerPayloadProvider::class))
                 ->newInstanceWithoutConstructor();
@@ -79,8 +187,8 @@ namespace {
             );
             $this->setProperty(
                 $subject,
-                'storeManager',
-                new TriggerPayloadProviderTestStoreManager()
+                'resourceConnection',
+                new TriggerPayloadProviderTestResourceConnection($currencyConfigRows, $defaultConfig)
             );
             $this->setProperty(
                 $subject,
@@ -120,6 +228,8 @@ namespace {
             }
             $property->setValue($subject, $value);
         }
+
+
     }
 
     final class TriggerPayloadProviderTestConfigProvider
@@ -167,6 +277,7 @@ namespace {
             if (ConfigMetadataInterface::PHP_SESSION_CONFIG === $key) {
                 return $this->phpSessionConfig;
             }
+
             if (ConfigMetadataInterface::SCHEDULE_TYPE === $key) {
                 return 'default';
             }
@@ -200,49 +311,114 @@ namespace {
         }
     }
 
-    final class TriggerPayloadProviderTestStoreManager
+    final class TriggerPayloadProviderTestResourceConnection
     {
-        public function getStore($storeId)
+        private $rows;
+
+        public function __construct(array $rows, array $defaultConfig)
         {
-            return new TriggerPayloadProviderTestStore();
+            foreach ($defaultConfig as $path => $value) {
+                $rows[] = [
+                    'scope' => 'default',
+                    'scope_id' => 0,
+                    'path' => $path,
+                    'value' => $value,
+                ];
+            }
+            $this->rows = $rows;
+        }
+
+        public function getConnection()
+        {
+            return new TriggerPayloadProviderTestConnection($this->rows);
+        }
+
+        public function getTableName($tableName)
+        {
+            return $tableName;
         }
     }
 
-    final class TriggerPayloadProviderTestStore
+    final class TriggerPayloadProviderTestConnection
     {
-        public function getId()
+        private $rows;
+
+        public function __construct(array $rows)
         {
-            return 1;
+            $this->rows = $rows;
         }
 
-        public function getWebsiteId()
+        public function select()
         {
-            return 1;
+            return new TriggerPayloadProviderTestSelect();
         }
 
-        public function getCode()
+        public function quoteIdentifier($value)
         {
-            return 'default';
+            return '`' . $value . '`';
         }
 
-        public function getBaseCurrency()
+        public function quote($value)
         {
-            return 'USD';
+            return "'" . $value . "'";
         }
 
-        public function getAvailableCurrencyCodes($includeBaseCurrency = false)
+        public function fetchAll($select)
         {
-            return ['USD'];
+            return $this->rows;
+        }
+
+        public function fetchOne($select)
+        {
+            foreach ($this->rows as $row) {
+                if ($select->matches($row)) {
+                    return $row['value'];
+                }
+            }
+
+            return false;
         }
     }
 
-    final class TriggerPayloadProviderTestWebsite
+    final class TriggerPayloadProviderTestSelect
     {
-        public function getCode()
+        private $conditions = [];
+
+        public function from($table, $columns)
         {
-            return 'base';
+            return $this;
+        }
+
+        public function where($condition, $value = null)
+        {
+            if (false !== strpos($condition, 'scope = ?')) {
+                $this->conditions['scope'] = $value;
+            } elseif (false !== strpos($condition, 'scope_id = ?')) {
+                $this->conditions['scope_id'] = $value;
+            } elseif (false !== strpos($condition, 'path = ?')) {
+                $this->conditions['path'] = $value;
+            }
+
+            return $this;
+        }
+
+        public function limit($count)
+        {
+            return $this;
+        }
+
+        public function matches(array $row)
+        {
+            foreach ($this->conditions as $key => $value) {
+                if (!isset($row[$key]) || $row[$key] != $value) {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
+
 
     final class TriggerPayloadProviderTestSessionIdProvider
     {

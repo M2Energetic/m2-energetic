@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace PCODE\M2Energetic\Provider\Payload;
 
-use Magento\Directory\Model\Currency;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
-use Magento\Store\Api\Data\StoreInterface;
-use Magento\Store\Api\Data\WebsiteInterface;
-use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
 use PCODE\M2Energetic\Provider\ConfigProvider;
 use PCODE\M2Energetic\Provider\SessionIdProvider;
@@ -18,6 +15,17 @@ use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
 class TriggerPayloadProvider
 {
     // used in normal flow - not deferrable
+
+    private const XML_PATH_PRICE_SCOPE = 'catalog/price/scope';
+    private const PRICE_SCOPE_GLOBAL = 0;
+    private const XML_PATH_CURRENCY_BASE = 'currency/options/base';
+    private const XML_PATH_CURRENCY_ALLOW = 'currency/options/allow';
+
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
 
     /**
      * @var RequestInterface
@@ -28,11 +36,6 @@ class TriggerPayloadProvider
      * @var RemoteAddress
      */
     private $remoteAddress;
-
-    /**
-     * @var StoreManagerInterface
-     */
-    private $storeManager;
 
     /**
      * @var ConfigProvider
@@ -50,24 +53,26 @@ class TriggerPayloadProvider
     private $basePayloadProvider;
 
     public function __construct(
+        ResourceConnection $resourceConnection,
         RequestInterface $request,
         RemoteAddress $remoteAddress,
-        StoreManagerInterface $storeManager,
         ConfigProvider $energeticConfigProvider,
         SessionIdProvider $energeticSessionIdProvider,
         BasePayloadProvider $basePayloadProvider
     ) {
+        $this->resourceConnection = $resourceConnection;
         $this->request = $request;
         $this->remoteAddress = $remoteAddress;
-        $this->storeManager = $storeManager;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticSessionIdProvider = $energeticSessionIdProvider;
         $this->basePayloadProvider = $basePayloadProvider;
     }
 
     /**
-     * @param StoreInterface $store
-     * @param WebsiteInterface $website
+     * @param int $storeId
+     * @param string $storeCode
+     * @param int $websiteId
+     * @param string $websiteCode
      * @param string $fullActionName
      * @param int $currentProductId
      * @param bool $isColdRequest
@@ -76,8 +81,10 @@ class TriggerPayloadProvider
      * @return array
      */
     public function provide(
-        $store,
-        $website,
+        $storeId,
+        $storeCode,
+        $websiteId,
+        $websiteCode,
         $fullActionName,
         $currentProductId,
         $isColdRequest,
@@ -115,7 +122,8 @@ class TriggerPayloadProvider
             $generateSessionIdCallback
         );
 
-        $storeId = (int) $store->getId();
+        $storeId = (int) $storeId;
+        $websiteId = (int) $websiteId;
 
         return array_merge(
             $this->basePayloadProvider->provide(
@@ -143,10 +151,10 @@ class TriggerPayloadProvider
                 // request data
                 'session_id' => $energeticSessionId, // required
 
-                'website_id' => (int) $store->getWebsiteId(), // required
-                'website_code' => $website->getCode(), // required
+                'website_id' => $websiteId, // required
+                'website_code' => $websiteCode, // required
 
-                'store_code' => $store->getCode(), // required
+                'store_code' => $storeCode, // required
 
                 'full_action_name' => $fullActionName, // required
                 'current_product_id' => $currentProductId, // optional
@@ -160,7 +168,7 @@ class TriggerPayloadProvider
                 'any.date.current' => date('Y-m-d'), // required
                 'any.ip.client' => $this->remoteAddress->getRemoteAddress(), // required
             ],
-            $this->getCurrencyOverrides($storeId)
+            $this->getCurrencyOverrides($storeId, $websiteId)
         );
     }
 
@@ -182,22 +190,126 @@ class TriggerPayloadProvider
 
     /**
      * @param int $storeId
+     * @param int $websiteId
      *
      * @return array
      */
-    private function getCurrencyOverrides($storeId)
+    private function getCurrencyOverrides($storeId, $websiteId)
     {
-        $store = $this->storeManager->getStore($storeId);
+        $configRows = $this->getCurrencyConfigRows($storeId, $websiteId);
+        $priceScope = $this->getScopedCurrencyConfigValue(
+            self::XML_PATH_PRICE_SCOPE,
+            $configRows,
+            $storeId,
+            $websiteId
+        );
 
-        $baseCurrency = $store->getBaseCurrency();
-        if ($baseCurrency instanceof Currency) {
-            $baseCurrency = $baseCurrency->getCode();
+        if ((int) $priceScope === self::PRICE_SCOPE_GLOBAL) {
+            $baseCurrency = $this->getDefaultCurrencyConfigValue(self::XML_PATH_CURRENCY_BASE);
+        } else {
+            $baseCurrency = $this->getScopedCurrencyConfigValue(
+                self::XML_PATH_CURRENCY_BASE,
+                $configRows,
+                $storeId,
+                $websiteId
+            );
         }
-        $availableCurrencyCodes = $store->getAvailableCurrencyCodes(true);
+
+        $allowedCurrencyCodes = $this->getScopedCurrencyConfigValue(
+            self::XML_PATH_CURRENCY_ALLOW,
+            $configRows,
+            $storeId,
+            $websiteId
+        );
+        $availableCurrencyCodes = explode(',', $allowedCurrencyCodes ?? '');
 
         return [
             'any.currency.base_currency' => $baseCurrency,
             'any.currency.available_currency_codes' => $availableCurrencyCodes,
         ];
+    }
+
+    /**
+     * Read store and website currency configuration overrides in one query.
+     *
+     * @param int $storeId
+     * @param int $websiteId
+     * @return array
+     */
+    private function getCurrencyConfigRows($storeId, $websiteId)
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $scopeField = $connection->quoteIdentifier('scope');
+        $scopeIdField = $connection->quoteIdentifier('scope_id');
+        $select = $connection->select()
+            ->from(
+                $this->resourceConnection->getTableName('core_config_data'),
+                ['scope', 'scope_id', 'path', 'value']
+            )
+            ->where(
+                '(' . $scopeField . ' = ' . $connection->quote('stores')
+                . ' AND ' . $scopeIdField . ' = ' . (int) $storeId . ')'
+                . ' OR (' . $scopeField . ' = ' . $connection->quote('websites')
+                . ' AND ' . $scopeIdField . ' = ' . (int) $websiteId . ')'
+            )
+            ->where('path IN (?)', [
+                self::XML_PATH_PRICE_SCOPE,
+                self::XML_PATH_CURRENCY_BASE,
+                self::XML_PATH_CURRENCY_ALLOW,
+            ]);
+
+        $configRows = [];
+        foreach ($connection->fetchAll($select) as $row) {
+            $configRows[$row['scope']][(int) $row['scope_id']][$row['path']] = $row['value'];
+        }
+
+        return $configRows;
+    }
+
+    /**
+     * Resolve a value with store, website, and default scope fallback.
+     *
+     * @param string $path
+     * @param array $configRows
+     * @param int $storeId
+     * @param int $websiteId
+     * @return mixed
+     */
+    private function getScopedCurrencyConfigValue($path, array $configRows, $storeId, $websiteId)
+    {
+        foreach ([
+            'stores' => $storeId,
+            'websites' => $websiteId,
+        ] as $scope => $scopeId) {
+            if (isset($configRows[$scope][$scopeId])
+                && array_key_exists($path, $configRows[$scope][$scopeId])
+            ) {
+                return $configRows[$scope][$scopeId][$path];
+            }
+        }
+
+        return $this->getDefaultCurrencyConfigValue($path);
+    }
+
+    /**
+     * @param string $path
+     * @return mixed
+     */
+    private function getDefaultCurrencyConfigValue($path)
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $select = $connection->select()
+            ->from(
+                $this->resourceConnection->getTableName('core_config_data'),
+                ['value']
+            )
+            ->where('scope = ?', 'default')
+            ->where('scope_id = ?', 0)
+            ->where('path = ?', $path)
+            ->limit(1);
+
+        $value = $connection->fetchOne($select);
+
+        return false === $value ? null : $value;
     }
 }
