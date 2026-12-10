@@ -105,9 +105,11 @@ namespace Magento\Framework {
 namespace Magento\Store\Model {
     class StoreManagerInterface
     {
-        public const PARAM_NAME = '___store';
-        public function getStores() { $class = 'BenchmarkStore'; return [new $class('energetic_cz'), new $class('energetic_de')]; }
-        public function getDefaultStoreView() { $class = 'BenchmarkDefaultStore'; return new $class(); }
+        public function getStores()
+        {
+            $class = 'BenchmarkStore';
+            return [new $class('energetic_cz'), new $class('energetic_de')];
+        }
     }
 }
 namespace {
@@ -128,11 +130,6 @@ namespace {
         public function getCode() { return $this->code; }
         public function isUrlSecure() { return true; }
         public function getBaseUrl($type, $secure) { return 'https://' . $this->code . '.shop.example.test/'; }
-    }
-    class BenchmarkDefaultStore
-    {
-        public function isUrlSecure() { return true; }
-        public function getBaseUrl($type, $secure) { return 'https://shop.example.test/'; }
     }
 }
 PHP;
@@ -212,7 +209,15 @@ PHP;
     return $root;
 }
 
-function runBenchmarkFixture(string $runner, string $root, string $bin, string $log, bool $fail, bool $debug = false): array
+function runBenchmarkFixture(
+    string $runner,
+    string $root,
+    string $bin,
+    string $log,
+    bool $fail,
+    bool $debug = false,
+    bool $workerMode = false
+): array
 {
     $environment = [
         'MAGE_ROOT' => $root,
@@ -221,9 +226,13 @@ function runBenchmarkFixture(string $runner, string $root, string $bin, string $
         'FAIL_ATTACK' => $fail ? '1' : '0',
     ];
     $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner)
-        . ($debug ? ' --debug' : '');
+        . ($debug ? ' --debug' : '')
+        . ($workerMode ? ' --worker-mode' : '');
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
     if (!is_resource($process)) throw new RuntimeException('Cannot launch smoke benchmark.');
+    if ($workerMode) {
+        fwrite($pipes[0], str_repeat("\n", 10));
+    }
     fclose($pipes[0]);
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]);
@@ -251,11 +260,11 @@ try {
         assertBenchmark(strpos($output, $expected) !== false, 'Missing summary field: ' . $expected);
     }
     $commands = file_get_contents($log);
-    assertBenchmark(strpos($commands, 'curl -s -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
+    assertBenchmark(strpos($commands, 'curl -q -sS -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
     assertBenchmark(
-        strpos($commands, 'https://shop.example.test/?___store=energetic_cz') !== false
-        && strpos($commands, 'https://shop.example.test/?___store=energetic_de') !== false,
-        'Home page warming must select each store explicitly on the canonical host.'
+        strpos($commands, 'https://energetic_cz.shop.example.test/') !== false
+        && strpos($commands, 'https://energetic_de.shop.example.test/') !== false,
+        'Home page warming must use each store home page URL without a store selector.'
     );
     assertBenchmark(strpos($commands, 'vegeta attack -lazy') !== false, 'Vegeta attack missing.');
     $attackCount = preg_match_all('/^vegeta attack -lazy /m', $commands);
@@ -314,6 +323,50 @@ try {
         'Debug command completion output for module-state changes is missing.'
     );
 
+    $missingCustomerFixture = $fixture . '-missing-customer-target';
+    $missingCustomerRoot = prepareBenchmarkFixture(
+        $missingCustomerFixture,
+        $missingCustomerFixture . '/bin',
+        $missingCustomerFixture . '/commands.log'
+    );
+    file_put_contents(
+        $missingCustomerRoot . '/var/energetic/samples/catalog_product_view/samples.txt',
+        "guest: yes\ncustomer: yes\ncold_requests: yes\nhot_requests: yes\n"
+    );
+    [$missingCustomerCode, $missingCustomerOutput] = runBenchmarkFixture(
+        $runner,
+        $missingCustomerRoot,
+        $missingCustomerFixture . '/bin',
+        $missingCustomerFixture . '/commands.log',
+        false
+    );
+    assertBenchmark(
+        $missingCustomerCode === 0,
+        'Benchmark failed when targets_customer.txt is missing: ' . $missingCustomerOutput
+    );
+    assertBenchmark(
+        strpos($missingCustomerOutput, 'Skipping customer benchmarks: targets_customer.txt is missing.') !== false,
+        'Missing customer targets were not reported.'
+    );
+
+    [$workerModeCode, $workerModeOutput] = runBenchmarkFixture(
+        $runner,
+        $root,
+        $bin,
+        $log,
+        false,
+        false,
+        true
+    );
+    assertBenchmark($workerModeCode === 0, 'Benchmark failed with --worker-mode: ' . $workerModeOutput);
+    assertBenchmark(
+        substr_count(
+            $workerModeOutput,
+            'Now restart your worker mode application (e.g. FrankenPHP container) and press Enter'
+        ) === 4,
+        'Worker-mode restart prompt was not shown after every actual module-state change.'
+    );
+
     $disabledFixture = $fixture . '-initially-disabled';
     $disabledBin = $disabledFixture . '/bin';
     $disabledLog = $disabledFixture . '/commands.log';
@@ -341,4 +394,5 @@ try {
     removeBenchmarkFixture($fixture);
     removeBenchmarkFixture($fixture . '-failure');
     removeBenchmarkFixture($fixture . '-initially-disabled');
+    removeBenchmarkFixture($fixture . '-missing-customer-target');
 }

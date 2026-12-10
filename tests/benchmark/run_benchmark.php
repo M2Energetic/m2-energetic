@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
 if (in_array('--help', $argv, true)
     || in_array('-h', $argv, true)
 ) {
-    echo "Usage: php run_benchmark.php [--debug]\n\n";
+    echo "Usage: php run_benchmark.php [--debug] [--worker-mode]\n\n";
     echo "Run from a Magento root. PHP, system curl, Vegeta and existing target files are required.\n";
     echo "This script uses existing var/energetic/benchmark target files according to samples.txt;\n";
     echo "it never generates or modifies them. It toggles PCODE_M2Energetic and compiles DI\n";
@@ -19,8 +19,8 @@ if (in_array('--help', $argv, true)
     exit(0);
 }
 
-if (count(array_diff(array_slice($argv, 1), ['--debug'])) > 0) {
-    fwrite(STDERR, "This script only accepts --debug. Use --help for usage.\n");
+if (count(array_diff(array_slice($argv, 1), ['--debug', '--worker-mode'])) > 0) {
+    fwrite(STDERR, "This script only accepts --debug and --worker-mode. Use --help for usage.\n");
     exit(2);
 }
 
@@ -42,15 +42,18 @@ final class EnergeticBenchmarkRunner
     private $objectManager;
 
     private $debug = false;
+    private $workerMode = false;
 
     private $homePageUrls = [];
     private $targetFiles = [];
+    private $missingTargetGroups = [];
     private $samples = [];
     private $recoveryMarkerWritten = false;
 
-    public function run(bool $debug = false): void
+    public function run(bool $debug = false, bool $workerMode = false): void
     {
         $this->debug = $debug;
+        $this->workerMode = $workerMode;
         $this->magentoRoot = $this->findMagentoRoot();
         $this->benchmarkDirectory = $this->magentoRoot . '/var/energetic/benchmark';
         $this->recoveryMarker = $this->benchmarkDirectory . '/run_benchmark.recovery.json';
@@ -90,6 +93,7 @@ final class EnergeticBenchmarkRunner
             $results = ['cold' => [], 'hot' => []];
 
             if ($this->samples['cold_requests']) {
+                $this->reportMissingTargetGroups();
                 foreach ($coldStates as $enabled) {
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
@@ -98,6 +102,7 @@ final class EnergeticBenchmarkRunner
                 }
             }
             if ($this->samples['hot_requests']) {
+                $this->reportMissingTargetGroups();
                 foreach (array_reverse($coldStates) as $enabled) {
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
@@ -162,7 +167,7 @@ final class EnergeticBenchmarkRunner
         ) {
             throw new RuntimeException('PHP must allow exec() to run system curl and Vegeta.');
         }
-        $this->executeCommand(['curl', '--version'], false, 'System curl is not installed or executable.');
+        $this->executeCommand(['curl', '-q', '--version'], false, 'System curl is not installed or executable.');
         $this->executeCommand(
             ['vegeta', 'attack', '-help'],
             false,
@@ -295,15 +300,18 @@ final class EnergeticBenchmarkRunner
 
     private function validateTargetFiles(): array
     {
-        $paths = [];
-        if ($this->samples['guest']) {
-            $paths[] = $this->benchmarkDirectory . '/targets_guest.txt';
-        }
-        if ($this->samples['customer']) {
-            $paths[] = $this->benchmarkDirectory . '/targets_customer.txt';
-        }
         $targets = [];
-        foreach ($paths as $path) {
+        foreach (['guest', 'customer'] as $group) {
+            if (!$this->samples[$group]) {
+                continue;
+            }
+            $path = $this->benchmarkDirectory . '/targets_' . $group . '.txt';
+            if (!is_file($path)
+                && $group === 'customer'
+            ) {
+                $this->missingTargetGroups[] = $group;
+                continue;
+            }
             if (!is_file($path)
                 || !is_readable($path)
             ) {
@@ -345,33 +353,34 @@ final class EnergeticBenchmarkRunner
             }
             $targets[] = ['path' => $path, 'count' => $count, 'urls' => array_values($urls)];
         }
+        if (!$targets) {
+            throw new RuntimeException('No readable target files are available for the enabled benchmark groups.');
+        }
         return $targets;
+    }
+
+    private function reportMissingTargetGroups(): void
+    {
+        foreach ($this->missingTargetGroups as $group) {
+            echo 'Skipping ' . $group . ' benchmarks: targets_' . $group . '.txt is missing.' . PHP_EOL;
+        }
+        $this->missingTargetGroups = [];
     }
 
     private function readHomePageUrls(): array
     {
         $manager = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
-        $defaultStore = $manager->getDefaultStoreView();
-        if ($defaultStore === null) {
-            throw new RuntimeException('Magento has no default store home page to warm.');
-        }
-
-        $secure = $defaultStore->isUrlSecure();
-        $baseUrl = rtrim(
-            (string) $defaultStore->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_LINK, $secure),
-            '/'
-        ) . '/';
-        if (!preg_match('/^https?:\/\//i', $baseUrl)) {
-            throw new RuntimeException('Magento returned an invalid home-page URL.');
-        }
-
         $urls = [];
         foreach ($manager->getStores() as $store) {
-            $selector = http_build_query([
-                \Magento\Store\Model\StoreManagerInterface::PARAM_NAME => $store->getCode(),
-            ]);
-            $separator = strpos($baseUrl, '?') === false ? '?' : '&';
-            $urls[] = $baseUrl . $separator . $selector;
+            $secure = $store->isUrlSecure();
+            $url = (string) $store->getBaseUrl(
+                \Magento\Framework\UrlInterface::URL_TYPE_LINK,
+                $secure
+            );
+            if (!preg_match('/^https?:\/\//i', $url)) {
+                throw new RuntimeException('Magento returned an invalid home-page URL.');
+            }
+            $urls[] = $url;
         }
         if (!$urls) {
             throw new RuntimeException('Magento has no store home pages to warm.');
@@ -416,6 +425,10 @@ final class EnergeticBenchmarkRunner
         );
         if ($this->readModuleEnabled() !== $enabled) {
             throw new RuntimeException('Magento module status does not match the requested state.');
+        }
+        if ($this->workerMode) {
+            echo "Now restart your worker mode application (e.g. FrankenPHP container) and press Enter\n";
+            fgets(STDIN);
         }
     }
 
@@ -781,9 +794,10 @@ final class EnergeticBenchmarkRunner
     {
         foreach ($this->homePageUrls as $url) {
             $this->executeCommand(
-                ['curl', '-s', '-o', '/dev/null', '-L', '-k', '--max-time', '30', $url],
+                ['curl', '-q', '-sS', '-o', '/dev/null', '-L', '-k', '--max-time', '30', $url],
                 false,
-                'System curl failed while warming a Magento home page: ' . $url
+                'System curl failed while warming a Magento home page: ' . $url,
+                true
             );
         }
     }
@@ -812,10 +826,21 @@ final class EnergeticBenchmarkRunner
     }
 
 
-    private function executeCommand(array $arguments, bool $capture, string $error): array
+    private function executeCommand(
+        array $arguments,
+        bool $capture,
+        string $error,
+        bool $captureFailureOutput = false
+    ): array
     {
         $command = implode(' ', array_map('escapeshellarg', $arguments));
-        $command .= $capture ? ' 2>/dev/null' : ' >/dev/null 2>&1';
+        if ($capture) {
+            $command .= ' 2>/dev/null';
+        } elseif ($captureFailureOutput) {
+            $command .= ' 2>&1';
+        } else {
+            $command .= ' >/dev/null 2>&1';
+        }
         $output = [];
         $status = 0;
         if ($this->debug) {
@@ -826,6 +851,13 @@ final class EnergeticBenchmarkRunner
             echo sprintf("Finished %s\n", $command);
         }
         if ($status !== 0) {
+            if ($captureFailureOutput) {
+                $failureOutput = trim(implode(PHP_EOL, $output));
+                $error .= sprintf(' Curl exit status: %d.', $status);
+                if ($failureOutput !== '') {
+                    $error .= ' Curl output: ' . substr($failureOutput, 0, 1000);
+                }
+            }
             throw new RuntimeException($error);
         }
         return $output;
@@ -943,7 +975,10 @@ final class EnergeticBenchmarkRunner
 }
 
 try {
-    (new EnergeticBenchmarkRunner())->run(in_array('--debug', $argv, true));
+    (new EnergeticBenchmarkRunner())->run(
+        in_array('--debug', $argv, true),
+        in_array('--worker-mode', $argv, true)
+    );
 } catch (Throwable $exception) {
     fwrite(STDERR, 'ERROR: ' . $exception->getMessage() . PHP_EOL);
     exit(1);
