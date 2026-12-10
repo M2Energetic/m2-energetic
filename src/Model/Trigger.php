@@ -8,8 +8,6 @@ use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
-use Magento\Store\Api\Data\StoreInterface;
-use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PCODE\M2Energetic\Api\CollectMetadataInterface;
 use PCODE\M2Energetic\Api\ConfigMetadataInterface;
@@ -149,31 +147,15 @@ class Trigger
             // remove any params from uri
             $uri = explode('?', $fullUri)[0];
 
-            // 20ms TODO: optimize?
-            // we may introduce static map:
-            // host => [storeId, websiteId] in configuration
-            //
-            // But storeManager->getStore() will be executed
-            // either in our code or in core code, so there
-            // might not be any performance gain
-            //
-            $mtSMGS = null;
-            if ($isLogStats) {
-                $mtSMGS = microtime(true);
-            }
-            try {
-                $store = $this->storeManager->getStore();
-                $website = $this->storeManager->getWebsite();
-            } finally {
-                if ($isLogStats) {
-                    $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                    $stats[StatsMetadataInterface::STORE_MANAGER_GET_STORE] += microtime(true) - $mtSMGS;
-                    $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
-                }
-            }
+            list(
+                $storeId,
+                $storeCode,
+                $websiteId,
+                $websiteCode
+             ) = $this->getStoreAndWebsite($isLogStats);
 
             $currentProductId = $this->getCurrentProductId(
-                (int) $store->getId(),
+                $storeId,
                 $uri
             );
 
@@ -190,8 +172,10 @@ class Trigger
 
             $payload = $this->generatePayload(
                 $fullUri,
-                $store,
-                $website,
+                $storeId,
+                $storeCode,
+                $websiteId,
+                $websiteCode,
                 CollectMetadataInterface::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
                 $currentProductId
             );
@@ -219,6 +203,41 @@ class Trigger
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
+    }
+
+    /**
+     * @param bool $isLogStats
+     *
+     * @return array
+     */
+    private function getStoreAndWebsite($isLogStats)
+    {
+        $mtSMGS = null;
+        if ($isLogStats) {
+            $mtSMGS = microtime(true);
+        }
+        try {
+            $store = $this->storeManager->getStore();
+            $website = $this->storeManager->getWebsite();
+
+            $storeId = (int) $store->getId();
+            $storeCode = $store->getCode();
+            $websiteId = (int) $website->getId();
+            $websiteCode = $website->getCode();
+        } finally {
+            if ($isLogStats) {
+                $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
+                $stats[StatsMetadataInterface::STORE_MANAGER_GET_STORE] += microtime(true) - $mtSMGS;
+                $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
+            }
+        }
+
+        return [
+            $storeId,
+            $storeCode,
+            $websiteId,
+            $websiteCode
+        ];
     }
 
     /**
@@ -381,8 +400,10 @@ class Trigger
 
     /**
      * @param string $fullUri
-     * @param StoreInterface $store
-     * @param WebsiteInterface $website
+     * @param int $storeId
+     * @param string $storeCode
+     * @param int $websiteId
+     * @param string $websiteCode
      * @param string $fullActionName
      * @param int $currentProductId
      *
@@ -390,8 +411,10 @@ class Trigger
      */
     public function generatePayload(
         $fullUri,
-        $store,
-        $website,
+        $storeId,
+        $storeCode,
+        $websiteId,
+        $websiteCode,
         $fullActionName,
         $currentProductId
     ) {
@@ -400,20 +423,22 @@ class Trigger
         $this->energeticRegistry->set(RegistryMetadataInterface::IS_COLD_REQUEST, $isColdRequest);
 
         return $this->triggerPayloadProvider->provide(
-            $store,
-            $website,
+            $storeId,
+            $storeCode,
+            $websiteId,
+            $websiteCode,
             $fullActionName,
             $currentProductId,
             $isColdRequest,
             function (
                 $sessionId
             ) use (
-                $store,
+                $storeId,
                 $currentProductId,
                 $fullUri
             ) {
                 $this->energeticRegistry->set(RegistryMetadataInterface::SESSION_ID, $sessionId);
-                $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, (int) $store->getId());
+                $this->energeticRegistry->set(RegistryMetadataInterface::STORE_ID, $storeId);
                 $this->energeticRegistry->set(RegistryMetadataInterface::CURRENT_PRODUCT_ID, $currentProductId);
                 $this->energeticRegistry->set(RegistryMetadataInterface::URI, $fullUri);
             }
