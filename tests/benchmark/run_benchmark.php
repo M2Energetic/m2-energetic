@@ -369,9 +369,23 @@ final class EnergeticBenchmarkRunner
 
     private function readHomePageUrls(): array
     {
+        $targetHosts = [];
+        foreach ($this->targetFiles as $targetFile) {
+            foreach ($targetFile['urls'] as $target) {
+                $host = parse_url($target['url'], PHP_URL_HOST);
+                if (is_string($host) && $host !== '') {
+                    $targetHosts[strtolower($host)] = true;
+                }
+            }
+        }
+
         $manager = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
         $urls = [];
         foreach ($manager->getStores() as $store) {
+            if ((int) $store->getId() <= 0) {
+                continue;
+            }
+
             $secure = $store->isUrlSecure();
             $url = (string) $store->getBaseUrl(
                 \Magento\Framework\UrlInterface::URL_TYPE_LINK,
@@ -380,12 +394,19 @@ final class EnergeticBenchmarkRunner
             if (!preg_match('/^https?:\/\//i', $url)) {
                 throw new RuntimeException('Magento returned an invalid home-page URL.');
             }
-            $urls[] = $url;
+
+            $storeHost = parse_url($url, PHP_URL_HOST);
+            if (is_string($storeHost)
+                && isset($targetHosts[strtolower($storeHost)])
+            ) {
+                $urls[] = $url;
+            }
         }
         if (!$urls) {
-            throw new RuntimeException('Magento has no store home pages to warm.');
+            throw new RuntimeException('No Magento store home pages match the hosts in the benchmark target files.');
         }
-        return $urls;
+
+        return array_values(array_unique($urls));
     }
 
     private function readModuleEnabled(): bool

@@ -17,7 +17,13 @@ function assertBenchmark(bool $condition, string $message): void
     }
 }
 
-function prepareBenchmarkFixture(string $fixture, string $bin, string $log, bool $initialModuleEnabled = true): string
+function prepareBenchmarkFixture(
+    string $fixture,
+    string $bin,
+    string $log,
+    bool $initialModuleEnabled = true,
+    ?string $guestTargets = null
+): string
 {
     $root = $fixture . '/shop';
     foreach ([
@@ -43,7 +49,7 @@ function prepareBenchmarkFixture(string $fixture, string $bin, string $log, bool
     );
     file_put_contents(
         $root . '/var/energetic/benchmark/targets_guest.txt',
-        "GET https://shop.example.test/a\n\nGET https://shop.example.test/b\nX-Benchmark-Fixture: preserved\n"
+        $guestTargets ?? "GET https://energetic_cz.shop.example.test/a\n\nGET https://energetic_de.shop.example.test/b\nX-Benchmark-Fixture: preserved\n"
     );
     $magento = <<<'PHP'
 #!/usr/bin/env php
@@ -108,7 +114,12 @@ namespace Magento\Store\Model {
         public function getStores()
         {
             $class = 'BenchmarkStore';
-            return [new $class('energetic_cz'), new $class('energetic_de')];
+            return [
+                new $class('admin', 0),
+                new $class('default', 1),
+                new $class('energetic_cz', 1900),
+                new $class('energetic_de', 1901),
+            ];
         }
     }
 }
@@ -126,7 +137,9 @@ namespace {
     class BenchmarkStore
     {
         private $code;
-        public function __construct($code) { $this->code = $code; }
+        private $id;
+        public function __construct($code, $id) { $this->code = $code; $this->id = $id; }
+        public function getId() { return $this->id; }
         public function getCode() { return $this->code; }
         public function isUrlSecure() { return true; }
         public function getBaseUrl($type, $secure) { return 'https://' . $this->code . '.shop.example.test/'; }
@@ -264,7 +277,12 @@ try {
     assertBenchmark(
         strpos($commands, 'https://energetic_cz.shop.example.test/') !== false
         && strpos($commands, 'https://energetic_de.shop.example.test/') !== false,
-        'Home page warming must use each store home page URL without a store selector.'
+        'Home page warming must include the stores represented in target URLs.'
+    );
+    assertBenchmark(
+        strpos($commands, 'https://default.shop.example.test/') === false
+        && strpos($commands, 'https://admin.shop.example.test/') === false,
+        'Home page warming included a store absent from target URLs.'
     );
     assertBenchmark(strpos($commands, 'vegeta attack -lazy') !== false, 'Vegeta attack missing.');
     $attackCount = preg_match_all('/^vegeta attack -lazy /m', $commands);
@@ -321,6 +339,32 @@ try {
     assertBenchmark(
         preg_match('/^Finished .*module:disable.*PCODE_M2Energetic/m', $debugOutput) === 1,
         'Debug command completion output for module-state changes is missing.'
+    );
+
+    $singleStoreFixture = $fixture . '-single-store-target';
+    $singleStoreLog = $singleStoreFixture . '/commands.log';
+    $singleStoreTargets = "GET https://energetic_cz.shop.example.test/a\nX-Benchmark-Fixture: preserved\n";
+    $singleStoreRoot = prepareBenchmarkFixture(
+        $singleStoreFixture,
+        $singleStoreFixture . '/bin',
+        $singleStoreLog,
+        true,
+        $singleStoreTargets
+    );
+    [$singleStoreCode, $singleStoreOutput] = runBenchmarkFixture(
+        $runner,
+        $singleStoreRoot,
+        $singleStoreFixture . '/bin',
+        $singleStoreLog,
+        false
+    );
+    assertBenchmark($singleStoreCode === 0, 'Single-store target benchmark failed: ' . $singleStoreOutput);
+    $singleStoreCommands = file_get_contents($singleStoreLog);
+    assertBenchmark(
+        strpos($singleStoreCommands, 'https://energetic_cz.shop.example.test/') !== false
+        && strpos($singleStoreCommands, 'https://energetic_de.shop.example.test/') === false
+        && strpos($singleStoreCommands, 'https://default.shop.example.test/') === false,
+        'Home page warming did not restrict itself to the store represented by the target URL.'
     );
 
     $missingCustomerFixture = $fixture . '-missing-customer-target';
