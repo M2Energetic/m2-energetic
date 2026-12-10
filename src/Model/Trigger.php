@@ -147,6 +147,7 @@ class Trigger
             // remove any params from uri
             $uri = explode('?', $fullUri)[0];
 
+            // 20ms (hard to optimize further)
             list(
                 $storeId,
                 $storeCode,
