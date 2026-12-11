@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 $moduleRoot = dirname(__DIR__, 2);
 $runner = __DIR__ . '/run_benchmark.php';
-$fixture = sys_get_temp_dir() . '/m2energetic-benchmark-' . getmypid();
+$fixture = sys_get_temp_dir() . '/m2energetic-benchmark-test-' . getmypid();
 $root = $fixture . '/shop';
 $bin = $fixture . '/bin';
 $log = $fixture . '/commands.log';
@@ -88,6 +88,10 @@ if ($command === 'module:status') {
         echo "Unknown module(s): 'PCODE_M2EnergeticCollector'\n";
         exit(1);
     }
+    if ($command === 'module:disable' && $module === 'PCODE_M2Energetic' && getenv('FAIL_MODULE_DISABLE') === '1') {
+        fwrite(STDERR, "Injected module:disable failure detail\n");
+        exit(2);
+    }
     $state = file_get_contents($statePath);
     $stateKey = strtoupper($module) . '_ENABLED=';
     preg_match('/^' . preg_quote($stateKey, '/') . '([01])$/m', $state, $matches);
@@ -103,6 +107,14 @@ if ($command === 'module:status') {
         $state
     );
     file_put_contents($statePath, $state);
+} elseif ($command === 'setup:di:compile' && getenv('FAIL_DI_COMPILE_ONCE') === '1') {
+    $failureMarker = getenv('MAGE_ROOT') . '/app/etc/di-compile-failed-once';
+    if (!is_file($failureMarker)) {
+        file_put_contents($failureMarker, '1');
+        fwrite(STDOUT, "Injected setup:di:compile stdout detail\n");
+        fwrite(STDERR, "Injected setup:di:compile stderr detail\n");
+        exit(3);
+    }
 }
 PHP;
     file_put_contents($root . '/bin/magento', $magento);
@@ -266,7 +278,9 @@ function runBenchmarkFixture(
     bool $fail,
     bool $debug = false,
     bool $workerMode = false,
-    ?string $repeats = null
+    ?string $repeats = null,
+    bool $failModuleDisable = false,
+    bool $failDiCompileOnce = false
 ): array
 {
     $environment = [
@@ -274,6 +288,8 @@ function runBenchmarkFixture(
         'PATH' => $bin,
         'BENCHMARK_LOG' => $log,
         'FAIL_ATTACK' => $fail ? '1' : '0',
+        'FAIL_MODULE_DISABLE' => $failModuleDisable ? '1' : '0',
+        'FAIL_DI_COMPILE_ONCE' => $failDiCompileOnce ? '1' : '0',
     ];
     $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner)
         . ($debug ? ' --debug' : '')
@@ -414,6 +430,65 @@ try {
     fclose($invalidRepeatsPipes[2]);
     assertBenchmark(proc_close($invalidRepeatsProcess) === 2, 'Non-positive --repeats was not rejected as an option error.');
     assertBenchmark(strpos($invalidRepeatsOutput, '--repeats must be a positive integer.') !== false, 'Invalid --repeats error was not explained.');
+
+    $moduleFailureFixture = $fixture . '-module-failure';
+    $moduleFailureBin = $moduleFailureFixture . '/bin';
+    $moduleFailureLog = $moduleFailureFixture . '/commands.log';
+    $moduleFailureRoot = prepareBenchmarkFixture(
+        $moduleFailureFixture,
+        $moduleFailureBin,
+        $moduleFailureLog
+    );
+    [$moduleFailureCode, $moduleFailureOutput] = runBenchmarkFixture(
+        $runner,
+        $moduleFailureRoot,
+        $moduleFailureBin,
+        $moduleFailureLog,
+        false,
+        false,
+        false,
+        null,
+        true
+    );
+    assertBenchmark($moduleFailureCode !== 0, 'Injected module:disable failure unexpectedly succeeded.');
+    assertBenchmark(
+        strpos($moduleFailureOutput, 'Command exit code: 2.') !== false
+        && strpos($moduleFailureOutput, 'Injected module:disable failure detail') !== false,
+        'Magento CLI failure output was not included in the benchmark error.'
+    );
+
+    $diCompileFailureFixture = $fixture . '-di-compile-failure';
+    $diCompileFailureBin = $diCompileFailureFixture . '/bin';
+    $diCompileFailureLog = $diCompileFailureFixture . '/commands.log';
+    $diCompileFailureRoot = prepareBenchmarkFixture(
+        $diCompileFailureFixture,
+        $diCompileFailureBin,
+        $diCompileFailureLog
+    );
+    [$diCompileFailureCode, $diCompileFailureOutput] = runBenchmarkFixture(
+        $runner,
+        $diCompileFailureRoot,
+        $diCompileFailureBin,
+        $diCompileFailureLog,
+        false,
+        false,
+        false,
+        null,
+        false,
+        true
+    );
+    assertBenchmark($diCompileFailureCode !== 0, 'Injected setup:di:compile failure unexpectedly succeeded.');
+    assertBenchmark(
+        strpos($diCompileFailureOutput, 'Command exit status: 3.') !== false
+        && strpos($diCompileFailureOutput, 'Injected setup:di:compile stdout detail') !== false
+        && strpos($diCompileFailureOutput, 'Injected setup:di:compile stderr detail') !== false,
+        'setup:di:compile failure output was not included in the benchmark error.'
+    );
+    assertBenchmark(
+        file_get_contents($diCompileFailureRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'Original module states were not restored after setup:di:compile failure.'
+    );
 
     $missingCollectorFixture = $fixture . '-missing-collector';
     $missingCollectorBin = $missingCollectorFixture . '/bin';
@@ -567,4 +642,6 @@ try {
     removeBenchmarkFixture($fixture . '-missing-customer-target');
     removeBenchmarkFixture($fixture . '-custom-repeats');
     removeBenchmarkFixture($fixture . '-missing-collector');
+    removeBenchmarkFixture($fixture . '-module-failure');
+    removeBenchmarkFixture($fixture . '-di-compile-failure');
 }

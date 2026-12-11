@@ -537,7 +537,8 @@ final class EnergeticBenchmarkRunner
         $this->executeCommand(
             [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
             false,
-            'Magento setup:di:compile failed after ' . $action . '.'
+            'Magento setup:di:compile failed after ' . $action . '.',
+            true
         );
         if ($this->readModuleEnabled() !== $enabled) {
             throw new RuntimeException('Magento module status does not match the requested state.');
@@ -566,7 +567,8 @@ final class EnergeticBenchmarkRunner
         $this->executeCommand(
             [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
             false,
-            'Magento setup:di:compile failed after ' . $action . ' for PCODE_M2EnergeticCollector.'
+            'Magento setup:di:compile failed after ' . $action . ' for PCODE_M2EnergeticCollector.',
+            true
         );
 
         $newState = $this->readOptionalModuleEnabled();
@@ -740,6 +742,12 @@ final class EnergeticBenchmarkRunner
             && in_array('No modules were changed.', array_map('trim', $output), true)
         ) {
             return;
+        }
+
+        $commandOutput = trim(implode(PHP_EOL, $output));
+        $error .= sprintf(' Command exit code: %d.', $status);
+        if ($commandOutput !== '') {
+            $error .= ' Command output: ' . substr($commandOutput, 0, 4000);
         }
         throw new RuntimeException($error);
     }
@@ -1100,7 +1108,8 @@ final class EnergeticBenchmarkRunner
                 ['curl', '-q', '-sS', '-o', '/dev/null', '-L', '-k', '--max-time', '30', $url],
                 false,
                 'System curl failed while warming a Magento home page: ' . $url,
-                true
+                true,
+                'Curl'
             );
         }
     }
@@ -1133,7 +1142,8 @@ final class EnergeticBenchmarkRunner
         array $arguments,
         bool $capture,
         string $error,
-        bool $captureFailureOutput = false
+        bool $captureFailureOutput = false,
+        string $failureOutputContext = 'Command'
     ): array
     {
         $command = implode(' ', array_map('escapeshellarg', $arguments));
@@ -1156,9 +1166,13 @@ final class EnergeticBenchmarkRunner
         if ($status !== 0) {
             if ($captureFailureOutput) {
                 $failureOutput = trim(implode(PHP_EOL, $output));
-                $error .= sprintf(' Curl exit status: %d.', $status);
+                $error .= sprintf(' %s exit status: %d.', $failureOutputContext, $status);
                 if ($failureOutput !== '') {
-                    $error .= ' Curl output: ' . substr($failureOutput, 0, 1000);
+                    $error .= sprintf(
+                        ' %s output: %s',
+                        $failureOutputContext,
+                        substr($failureOutput, 0, 4000)
+                    );
                 }
             }
             throw new RuntimeException($error);
