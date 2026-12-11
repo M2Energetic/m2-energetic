@@ -22,7 +22,8 @@ function prepareBenchmarkFixture(
     string $bin,
     string $log,
     bool $initialModuleEnabled = true,
-    ?string $guestTargets = null
+    ?string $guestTargets = null,
+    bool $collectorModuleExists = true
 ): string
 {
     $root = $fixture . '/shop';
@@ -42,7 +43,7 @@ function prepareBenchmarkFixture(
         $root . '/app/etc/env.php',
         "<?php\n// original bytes\nreturn ['crypt' => ['key' => 'fixture'], 'energetic' => ['enabled' => 1, 'keep' => 'value']];\n"
     );
-    file_put_contents($root . '/app/etc/config.php', "<?php return ['modules' => ['PCODE_M2Energetic' => 1]];\n");
+    file_put_contents($root . '/app/etc/config.php', "<?php return ['modules' => ['PCODE_M2Energetic' => 1, 'PCODE_M2EnergeticCollector' => 1]];\n");
     file_put_contents(
         $root . '/var/energetic/samples/catalog_product_view/samples.txt',
         "guest: yes\ncustomer: no\ncold_requests: yes\nhot_requests: yes\n"
@@ -51,11 +52,20 @@ function prepareBenchmarkFixture(
         $root . '/var/energetic/benchmark/targets_guest.txt',
         $guestTargets ?? "GET https://energetic_cz.shop.example.test/a\n\nGET https://energetic_de.shop.example.test/b\nX-Benchmark-Fixture: preserved\n"
     );
+    file_put_contents(
+        $root . '/app/etc/config.php.state',
+        'PCODE_M2ENERGETIC_ENABLED=' . ($initialModuleEnabled ? '1' : '0') . PHP_EOL
+        . 'PCODE_M2ENERGETICCOLLECTOR_ENABLED=' . ($initialModuleEnabled ? '1' : '0') . PHP_EOL
+    );
+    if ($collectorModuleExists) {
+        file_put_contents($root . '/app/etc/collector-module-exists', '1');
+    }
     $magento = <<<'PHP'
 #!/usr/bin/env php
 <?php
 $arguments = array_slice($argv, 1);
 $command = $arguments[0] ?? '';
+$module = $arguments[1] ?? '';
 file_put_contents(
     getenv('BENCHMARK_LOG'),
     'magento ' . implode(' ', $arguments) . PHP_EOL,
@@ -63,31 +73,40 @@ file_put_contents(
 );
 $statePath = getenv('MAGE_ROOT') . '/app/etc/config.php.state';
 if ($command === 'module:status') {
+    if ($module === 'PCODE_M2EnergeticCollector' && !is_file(getenv('MAGE_ROOT') . '/app/etc/collector-module-exists')) {
+        echo "PCODE_M2EnergeticCollector : Module does not exist\n";
+        exit(0);
+    }
     $state = file_get_contents($statePath);
-    echo strpos($state, '=1') !== false
-        ? "PCODE_M2Energetic : Module is enabled\n"
-        : "PCODE_M2Energetic : Module is disabled\n";
-} elseif ($command === 'module:disable') {
+    $stateKey = strtoupper($module) . '_ENABLED=';
+    preg_match('/^' . preg_quote($stateKey, '/') . '([01])$/m', $state, $matches);
+    echo ($matches[1] ?? '0') === '1'
+        ? $module . " : Module is enabled\n"
+        : $module . " : Module is disabled\n";
+} elseif ($command === 'module:disable' || $command === 'module:enable') {
+    if ($module === 'PCODE_M2EnergeticCollector' && !is_file(getenv('MAGE_ROOT') . '/app/etc/collector-module-exists')) {
+        echo "Unknown module(s): 'PCODE_M2EnergeticCollector'\n";
+        exit(1);
+    }
     $state = file_get_contents($statePath);
-    if (strpos($state, '=0') !== false) {
+    $stateKey = strtoupper($module) . '_ENABLED=';
+    preg_match('/^' . preg_quote($stateKey, '/') . '([01])$/m', $state, $matches);
+    $current = ($matches[1] ?? '0') === '1';
+    $requested = $command === 'module:enable';
+    if ($current === $requested) {
         echo "No modules were changed.\n";
         exit(1);
     }
-    file_put_contents($statePath, "PCODE_M2ENERGETIC_ENABLED=0\n");
-} elseif ($command === 'module:enable') {
-    $state = file_get_contents($statePath);
-    if (strpos($state, '=1') !== false) {
-        echo "No modules were changed.\n";
-        exit(1);
-    }
-    file_put_contents($statePath, "PCODE_M2ENERGETIC_ENABLED=1\n");
+    $state = preg_replace(
+        '/^' . preg_quote($stateKey, '/') . '[01]$/m',
+        $stateKey . ($requested ? '1' : '0'),
+        $state
+    );
+    file_put_contents($statePath, $state);
 }
 PHP;
     file_put_contents($root . '/bin/magento', $magento);
-    file_put_contents(
-        $root . '/app/etc/config.php.state',
-        'PCODE_M2ENERGETIC_ENABLED=' . ($initialModuleEnabled ? '1' : '0') . PHP_EOL
-    );
+
     chmod($root . '/bin/magento', 0700);
     file_put_contents($log, '');
 
@@ -339,21 +358,23 @@ try {
     assertBenchmark(strpos($commands, 'magento module:status PCODE_M2Energetic --no-ansi') !== false, 'Module status was not read.');
     assertBenchmark(strpos($commands, 'magento module:disable PCODE_M2Energetic') !== false, 'Energetic disable command missing.');
     assertBenchmark(strpos($commands, 'magento module:enable PCODE_M2Energetic') !== false, 'Energetic enable command missing.');
-    assertBenchmark(substr_count($commands, 'magento setup:di:compile') === 4, 'Expected a DI compile after every module toggle.');
+    assertBenchmark(substr_count($commands, 'magento setup:di:compile') === 8, 'Expected a DI compile after every actual module toggle.');
     $commandLines = array_values(array_filter(array_map('trim', explode("\n", $commands))));
     foreach ($commandLines as $index => $commandLine) {
-        if (preg_match('/^magento module:(enable|disable) PCODE_M2Energetic$/', $commandLine)) {
+        if (preg_match('/^magento module:(enable|disable) PCODE_M2Energetic(?:Collector)?$/', $commandLine)) {
             assertBenchmark(
                 isset($commandLines[$index + 1])
                 && $commandLines[$index + 1] === 'magento setup:di:compile',
-                'DI compile must immediately follow each module toggle.'
+                'DI compile must immediately follow each module toggle: '
+                . $commandLine . ' -> ' . ($commandLines[$index + 1] ?? '[missing]')
             );
         }
     }
     assertBenchmark(strpos($output, 'Executing ') === false, 'Debug command output appeared without --debug.');
     assertBenchmark(
-        file_get_contents($root . '/app/etc/config.php.state') === "PCODE_M2ENERGETIC_ENABLED=1\n",
-        'Original module state was not restored.'
+        file_get_contents($root . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'Original module states were not restored.'
     );
 
     $customRepeatsFixture = $fixture . '-custom-repeats';
@@ -393,6 +414,35 @@ try {
     fclose($invalidRepeatsPipes[2]);
     assertBenchmark(proc_close($invalidRepeatsProcess) === 2, 'Non-positive --repeats was not rejected as an option error.');
     assertBenchmark(strpos($invalidRepeatsOutput, '--repeats must be a positive integer.') !== false, 'Invalid --repeats error was not explained.');
+
+    $missingCollectorFixture = $fixture . '-missing-collector';
+    $missingCollectorBin = $missingCollectorFixture . '/bin';
+    $missingCollectorLog = $missingCollectorFixture . '/commands.log';
+    $missingCollectorRoot = prepareBenchmarkFixture(
+        $missingCollectorFixture,
+        $missingCollectorBin,
+        $missingCollectorLog,
+        true,
+        null,
+        false
+    );
+    [$missingCollectorCode, $missingCollectorOutput] = runBenchmarkFixture(
+        $runner,
+        $missingCollectorRoot,
+        $missingCollectorBin,
+        $missingCollectorLog,
+        false
+    );
+    assertBenchmark($missingCollectorCode === 0, 'Benchmark failed when optional Collector module is absent: ' . $missingCollectorOutput);
+    $missingCollectorCommands = file_get_contents($missingCollectorLog);
+    assertBenchmark(strpos($missingCollectorCommands, 'magento module:disable PCODE_M2EnergeticCollector') !== false, 'Optional Collector disable was not attempted.');
+    assertBenchmark(strpos($missingCollectorCommands, 'magento module:enable PCODE_M2EnergeticCollector') !== false, 'Optional Collector enable was not attempted.');
+    assertBenchmark(substr_count($missingCollectorCommands, 'magento setup:di:compile') === 4, 'Absent Collector module should not trigger DI compiles.');
+    assertBenchmark(
+        file_get_contents($missingCollectorRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'Original required module state was not restored when Collector is absent.'
+    );
 
     [$debugCode, $debugOutput] = runBenchmarkFixture($runner, $root, $bin, $log, false, true);
     assertBenchmark($debugCode === 0, 'Benchmark failed with --debug: ' . $debugOutput);
@@ -482,7 +532,7 @@ try {
         substr_count(
             $workerModeOutput,
             'Now restart your worker mode application (e.g. FrankenPHP container) and press Enter'
-        ) === 4,
+        ) === 8,
         'Worker-mode restart prompt was not shown after every actual module-state change.'
     );
 
@@ -493,8 +543,9 @@ try {
     [$disabledCode, $disabledOutput] = runBenchmarkFixture($runner, $disabledRoot, $disabledBin, $disabledLog, false);
     assertBenchmark($disabledCode === 0, 'Benchmark failed with Energetic initially disabled: ' . $disabledOutput);
     assertBenchmark(
-        file_get_contents($disabledRoot . '/app/etc/config.php.state') === "PCODE_M2ENERGETIC_ENABLED=0\n",
-        'Initially disabled module state was not restored.'
+        file_get_contents($disabledRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=0\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=0\n",
+        'Initially disabled module states were not restored.'
     );
 
     $failureFixture = $fixture . '-failure';
@@ -504,7 +555,7 @@ try {
     assertBenchmark($failureCode !== 0, 'Injected Vegeta failure unexpectedly succeeded.');
     assertBenchmark(
         file_get_contents($failureRoot . '/app/etc/config.php.state') === $failureModuleState,
-        'Failure did not restore the original module state.'
+        'Failure did not restore the original module states.'
     );
     assertBenchmark(strpos($failureOutput, 'Vegeta attack failed') !== false, 'Injected failure was not reported.');
 
@@ -515,4 +566,5 @@ try {
     removeBenchmarkFixture($fixture . '-initially-disabled');
     removeBenchmarkFixture($fixture . '-missing-customer-target');
     removeBenchmarkFixture($fixture . '-custom-repeats');
+    removeBenchmarkFixture($fixture . '-missing-collector');
 }

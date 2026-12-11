@@ -15,8 +15,9 @@ if (in_array('--help', $argv, true)
     echo "Run from a Magento root. PHP, system curl, Vegeta and existing target files are required.\n";
     echo "--repeats N sets the measurement rounds per phase and state (default: 10).\n";
     echo "This script uses existing var/energetic/benchmark target files according to samples.txt;\n";
-    echo "it never generates or modifies them. It toggles PCODE_M2Energetic and compiles DI\n";
-    echo "after each actual module-state change, then restores the original state.\n";
+    echo "it never generates or modifies them. It toggles PCODE_M2Energetic and the optional\n";
+    echo "PCODE_M2EnergeticCollector module, compiles DI after actual changes, and restores\n";
+    echo "the original module states.\n";
     exit(0);
 }
 
@@ -141,7 +142,10 @@ final class EnergeticBenchmarkRunner
             $this->samples = $this->readSamples();
             $this->targetFiles = $this->validateTargetFiles();
             $this->homePageUrls = $this->readHomePageUrls();
-            $initialState = ['module_enabled' => $this->readModuleEnabled()];
+            $initialState = [
+                'module_enabled' => $this->readModuleEnabled(),
+                'collector_module_enabled' => $this->readOptionalModuleEnabled(),
+            ];
             $this->temporaryDirectory = $this->createTemporaryDirectory();
             $this->snapshotTargetFiles();
             $initialState['temporary_directory'] = $this->temporaryDirectory;
@@ -476,24 +480,50 @@ final class EnergeticBenchmarkRunner
 
     private function readModuleEnabled(): bool
     {
+        $enabled = $this->readOptionalModuleEnabled('PCODE_M2Energetic');
+        if ($enabled === null) {
+            throw new RuntimeException('PCODE_M2Energetic module does not exist.');
+        }
+
+        return $enabled;
+    }
+
+    private function readOptionalModuleEnabled(string $moduleName = 'PCODE_M2EnergeticCollector'): ?bool
+    {
         $output = $this->executeCommand(
-            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'module:status', 'PCODE_M2Energetic', '--no-ansi'],
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'module:status', $moduleName, '--no-ansi'],
             true,
-            'Could not read PCODE_M2Energetic module status.'
+            'Could not read ' . $moduleName . ' module status.'
         );
         $statusLines = array_values(array_filter(array_map('trim', $output)));
         foreach ($statusLines as $statusLine) {
-            if (preg_match('/^PCODE_M2Energetic\s*:\s*Module is enabled$/', $statusLine)) {
+            if (preg_match('/^' . preg_quote($moduleName, '/') . '\s*:\s*Module is enabled$/', $statusLine)) {
                 return true;
             }
-            if (preg_match('/^PCODE_M2Energetic\s*:\s*Module is disabled$/', $statusLine)) {
+            if (preg_match('/^' . preg_quote($moduleName, '/') . '\s*:\s*Module is disabled$/', $statusLine)) {
                 return false;
             }
+            if (preg_match('/^' . preg_quote($moduleName, '/') . '\s*:\s*Module does not exist$/', $statusLine)) {
+                return null;
+            }
         }
-        throw new RuntimeException('Magento returned an unexpected PCODE_M2Energetic status.');
+        throw new RuntimeException('Magento returned an unexpected ' . $moduleName . ' module status.');
     }
 
     private function setModuleEnabled(bool $enabled): void
+    {
+        if (!$enabled) {
+            $this->setOptionalModuleEnabled(false);
+        }
+
+        $this->setRequiredModuleEnabled($enabled);
+
+        if ($enabled) {
+            $this->setOptionalModuleEnabled(true);
+        }
+    }
+
+    private function setRequiredModuleEnabled(bool $enabled): void
     {
         $action = $enabled ? 'module:enable' : 'module:disable';
         if ($this->readModuleEnabled() === $enabled) {
@@ -514,6 +544,54 @@ final class EnergeticBenchmarkRunner
         }
         if ($this->workerMode) {
             $this->promptForWorkerRestart();
+        }
+    }
+
+    private function setOptionalModuleEnabled(bool $enabled): void
+    {
+        $currentState = $this->readOptionalModuleEnabled();
+        if ($currentState === $enabled) {
+            return;
+        }
+
+        $action = $enabled ? 'module:enable' : 'module:disable';
+        $this->executeCommandIgnoringResultCode(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', $action, 'PCODE_M2EnergeticCollector']
+        );
+
+        if ($currentState === null) {
+            return;
+        }
+
+        $this->executeCommand(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
+            false,
+            'Magento setup:di:compile failed after ' . $action . ' for PCODE_M2EnergeticCollector.'
+        );
+
+        $newState = $this->readOptionalModuleEnabled();
+        if ($newState === null
+            || $newState !== $enabled
+        ) {
+            throw new RuntimeException('PCODE_M2EnergeticCollector module status does not match the requested state.');
+        }
+
+        if ($this->workerMode) {
+            $this->promptForWorkerRestart();
+        }
+    }
+
+    private function executeCommandIgnoringResultCode(array $arguments): void
+    {
+        $shellCommand = implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
+        $output = [];
+        $status = 0;
+        if ($this->debug) {
+            echo sprintf("Executing %s\n", $shellCommand);
+        }
+        exec($shellCommand, $output, $status);
+        if ($this->debug) {
+            echo sprintf("Finished %s\n", $shellCommand);
         }
     }
 
@@ -731,11 +809,22 @@ final class EnergeticBenchmarkRunner
         if (!is_array($state)
             || !array_key_exists('module_enabled', $state)
             || !is_bool($state['module_enabled'])
+            || (array_key_exists('collector_module_enabled', $state)
+                && $state['collector_module_enabled'] !== null
+                && !is_bool($state['collector_module_enabled']))
         ) {
             throw new RuntimeException('Invalid recovery marker; manual module-state recovery is required.');
         }
 
-        $this->setModuleEnabled($state['module_enabled']);
+        if ($state['collector_module_enabled'] === true) {
+            $this->setRequiredModuleEnabled($state['module_enabled']);
+            $this->setOptionalModuleEnabled($state['collector_module_enabled']);
+        } else {
+            if ($state['collector_module_enabled'] === false) {
+                $this->setOptionalModuleEnabled(false);
+            }
+            $this->setRequiredModuleEnabled($state['module_enabled']);
+        }
 
         if (isset($state['temporary_directory'])) {
             $temp = $state['temporary_directory'];
