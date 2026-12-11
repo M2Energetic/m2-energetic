@@ -11,9 +11,10 @@ if (PHP_SAPI !== 'cli') {
 if (in_array('--help', $argv, true)
     || in_array('-h', $argv, true)
 ) {
-    echo "Usage: php run_benchmark.php [--debug] [--worker-mode] [--repeats N]\n\n";
+    echo "Usage: php run_benchmark.php [--debug] [--worker-mode] [--repeats N] [--include-customer-targets]\n\n";
     echo "Run from a Magento root. PHP, system curl, Vegeta and existing target files are required.\n";
     echo "--repeats N sets the measurement rounds per phase and state (default: 10).\n";
+    echo "--include-customer-targets opts in to targets_customer.txt (default: excluded).\n";
     echo "This script uses existing var/energetic/benchmark target files according to samples.txt;\n";
     echo "it never generates or modifies them. It toggles PCODE_M2Energetic and the optional\n";
     echo "PCODE_M2EnergeticCollector module, compiles DI after actual changes, and restores\n";
@@ -24,6 +25,7 @@ if (in_array('--help', $argv, true)
 $benchmarkOptions = [
     'debug' => false,
     'worker_mode' => false,
+    'include_customer_targets' => false,
     'repeats' => 10,
 ];
 $repeatsProvided = false;
@@ -35,6 +37,10 @@ for ($argumentIndex = 1; $argumentIndex < count($argv); $argumentIndex++) {
     }
     if ($argument === '--worker-mode') {
         $benchmarkOptions['worker_mode'] = true;
+        continue;
+    }
+    if ($argument === '--include-customer-targets') {
+        $benchmarkOptions['include_customer_targets'] = true;
         continue;
     }
     if ($argument === '--repeats') {
@@ -54,7 +60,7 @@ for ($argumentIndex = 1; $argumentIndex < count($argv); $argumentIndex++) {
         $value = substr($argument, strlen('--repeats='));
         $repeatsProvided = true;
     } else {
-        fwrite(STDERR, "This script only accepts --debug, --worker-mode and --repeats. Use --help for usage.\n");
+        fwrite(STDERR, "This script only accepts --debug, --worker-mode, --repeats and --include-customer-targets. Use --help for usage.\n");
         exit(2);
     }
 
@@ -89,6 +95,9 @@ final class EnergeticBenchmarkRunner
 
     private $debug = false;
     private $workerMode = false;
+    private $includeCustomerTargets = false;
+    private $pendingSignal;
+    private $recovering = false;
     private $progressBar;
     private $progressTotal = 0;
     private $progressCurrent = 0;
@@ -104,11 +113,13 @@ final class EnergeticBenchmarkRunner
     public function run(
         bool $debug = false,
         bool $workerMode = false,
-        int $benchmarkRepeats = self::DEFAULT_BENCHMARK_REPEATS
+        int $benchmarkRepeats = self::DEFAULT_BENCHMARK_REPEATS,
+        bool $includeCustomerTargets = false
     ): void
     {
         $this->debug = $debug;
         $this->workerMode = $workerMode;
+        $this->includeCustomerTargets = $includeCustomerTargets;
         if ($benchmarkRepeats < 1) {
             throw new RuntimeException('Benchmark repeats must be a positive integer.');
         }
@@ -134,6 +145,8 @@ final class EnergeticBenchmarkRunner
         $failure = null;
 
         try {
+            $this->installSignalHandlers();
+            $this->assertNotInterrupted();
             if (is_file($this->recoveryMarker)) {
                 $this->recoverFromMarker();
             }
@@ -158,6 +171,7 @@ final class EnergeticBenchmarkRunner
             if ($this->samples['cold_requests']) {
                 $this->reportMissingTargetGroups();
                 foreach ($coldStates as $enabled) {
+                    $this->assertNotInterrupted();
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
                     if ($this->debug) {
@@ -169,6 +183,7 @@ final class EnergeticBenchmarkRunner
             if ($this->samples['hot_requests']) {
                 $this->reportMissingTargetGroups();
                 foreach (array_reverse($coldStates) as $enabled) {
+                    $this->assertNotInterrupted();
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
                     if ($this->debug) {
@@ -177,6 +192,7 @@ final class EnergeticBenchmarkRunner
                     $results['hot'][$state] = $this->runHotPhase($state);
                 }
             }
+            $this->assertNotInterrupted();
             $this->finishProgressBar();
             $this->printSummary($results);
         } catch (Throwable $exception) {
@@ -191,12 +207,18 @@ final class EnergeticBenchmarkRunner
                 $this->recoverFromMarker();
             }
         } catch (Throwable $exception) {
-            $failure = new RuntimeException(
-                'Could not restore original module state. Recovery marker was retained. '
-                . $exception->getMessage(),
-                0,
-                $failure ?: $exception
-            );
+            if ($this->recoveryMarkerWritten
+                && is_file($this->recoveryMarker)
+            ) {
+                $failure = new RuntimeException(
+                    'Could not restore original module state. Recovery marker was retained. '
+                    . $exception->getMessage(),
+                    0,
+                    $failure ?: $exception
+                );
+            } else {
+                $failure = $exception;
+            }
         }
 
         if ($this->recoveryMarkerWritten
@@ -226,6 +248,42 @@ final class EnergeticBenchmarkRunner
         } catch (Throwable $exception) {
             fwrite(STDERR, "ERROR: Automatic module-state recovery failed; marker retained.\n");
         }
+    }
+
+    public function handleSignal(int $signal): void
+    {
+        $this->pendingSignal = $signal;
+    }
+
+    private function installSignalHandlers(): void
+    {
+        if (!function_exists('pcntl_signal')
+            || !defined('SIGINT')
+            || !defined('SIGTERM')
+        ) {
+            throw new RuntimeException('PHP pcntl is required for safe Ctrl+C module-state recovery.');
+        }
+
+        pcntl_signal(SIGINT, [$this, 'handleSignal']);
+        pcntl_signal(SIGTERM, [$this, 'handleSignal']);
+        if (function_exists('pcntl_async_signals')) {
+            pcntl_async_signals(true);
+        }
+    }
+
+    private function assertNotInterrupted(): void
+    {
+        if (function_exists('pcntl_signal_dispatch')) {
+            pcntl_signal_dispatch();
+        }
+        if ($this->recovering
+            || $this->pendingSignal === null
+        ) {
+            return;
+        }
+
+        $signalName = $this->pendingSignal === SIGINT ? 'SIGINT' : 'SIGTERM';
+        throw new RuntimeException('Benchmark interrupted by ' . $signalName . '.');
     }
 
     private function preflightExecutables(): void
@@ -355,9 +413,9 @@ final class EnergeticBenchmarkRunner
             throw new RuntimeException('samples.txt must define guest and customer flags.');
         }
         if (!$samples['guest']
-            && !$samples['customer']
+            && !$this->includeCustomerTargets
         ) {
-            throw new RuntimeException('samples.txt enables neither guest nor customer requests.');
+            throw new RuntimeException('No guest targets are enabled and customer targets were not requested.');
         }
         if (!$samples['cold_requests']
             && !$samples['hot_requests']
@@ -371,7 +429,10 @@ final class EnergeticBenchmarkRunner
     {
         $targets = [];
         foreach (['guest', 'customer'] as $group) {
-            if (!$this->samples[$group]) {
+            $includeGroup = $group === 'customer'
+                ? $this->includeCustomerTargets
+                : $this->samples['guest'];
+            if (!$includeGroup) {
                 continue;
             }
             $path = $this->benchmarkDirectory . '/targets_' . $group . '.txt';
@@ -512,47 +573,62 @@ final class EnergeticBenchmarkRunner
 
     private function setModuleEnabled(bool $enabled): void
     {
-        if (!$enabled) {
-            $this->setOptionalModuleEnabled(false);
-        }
-
-        $this->setRequiredModuleEnabled($enabled);
-
-        if ($enabled) {
-            $this->setOptionalModuleEnabled(true);
-        }
+        $this->setModuleStates($enabled, $enabled);
     }
 
-    private function setRequiredModuleEnabled(bool $enabled): void
+    private function setModuleStates(bool $requiredEnabled, ?bool $collectorEnabled): void
     {
-        $action = $enabled ? 'module:enable' : 'module:disable';
-        if ($this->readModuleEnabled() === $enabled) {
+        $changed = false;
+        if ($collectorEnabled === true) {
+            $changed = $this->setRequiredModuleEnabled($requiredEnabled) || $changed;
+            $changed = $this->setOptionalModuleEnabled(true) || $changed;
+        } else {
+            if ($collectorEnabled !== null) {
+                $changed = $this->setOptionalModuleEnabled($collectorEnabled) || $changed;
+            }
+            $changed = $this->setRequiredModuleEnabled($requiredEnabled) || $changed;
+        }
+
+        if (!$changed) {
             return;
         }
 
-        $this->executeCommandAllowNoModuleChanges(
-            [PHP_BINARY, $this->magentoRoot . '/bin/magento', $action, 'PCODE_M2Energetic'],
-            'Could not run Magento ' . $action . ' for PCODE_M2Energetic.'
-        );
         $this->executeCommand(
             [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
             false,
-            'Magento setup:di:compile failed after ' . $action . '.',
+            'Magento setup:di:compile failed after the module-state transition.',
+            true,
+            'Magento',
             true
         );
-        if ($this->readModuleEnabled() !== $enabled) {
-            throw new RuntimeException('Magento module status does not match the requested state.');
-        }
         if ($this->workerMode) {
             $this->promptForWorkerRestart();
         }
     }
 
-    private function setOptionalModuleEnabled(bool $enabled): void
+    private function setRequiredModuleEnabled(bool $enabled): bool
+    {
+        $action = $enabled ? 'module:enable' : 'module:disable';
+        if ($this->readModuleEnabled() === $enabled) {
+            return false;
+        }
+
+        $changed = $this->executeCommandAllowNoModuleChanges(
+            [PHP_BINARY, $this->magentoRoot . '/bin/magento', $action, 'PCODE_M2Energetic'],
+            'Could not run Magento ' . $action . ' for PCODE_M2Energetic.'
+        );
+        if ($this->readModuleEnabled() !== $enabled) {
+            throw new RuntimeException('Magento module status does not match the requested state.');
+        }
+
+        return $changed;
+    }
+
+    private function setOptionalModuleEnabled(bool $enabled): bool
     {
         $currentState = $this->readOptionalModuleEnabled();
         if ($currentState === $enabled) {
-            return;
+            return false;
         }
 
         $action = $enabled ? 'module:enable' : 'module:disable';
@@ -561,15 +637,8 @@ final class EnergeticBenchmarkRunner
         );
 
         if ($currentState === null) {
-            return;
+            return false;
         }
-
-        $this->executeCommand(
-            [PHP_BINARY, $this->magentoRoot . '/bin/magento', 'setup:di:compile'],
-            false,
-            'Magento setup:di:compile failed after ' . $action . ' for PCODE_M2EnergeticCollector.',
-            true
-        );
 
         $newState = $this->readOptionalModuleEnabled();
         if ($newState === null
@@ -578,9 +647,7 @@ final class EnergeticBenchmarkRunner
             throw new RuntimeException('PCODE_M2EnergeticCollector module status does not match the requested state.');
         }
 
-        if ($this->workerMode) {
-            $this->promptForWorkerRestart();
-        }
+        return true;
     }
 
     private function executeCommandIgnoringResultCode(array $arguments): void
@@ -592,6 +659,7 @@ final class EnergeticBenchmarkRunner
             echo sprintf("Executing %s\n", $shellCommand);
         }
         exec($shellCommand, $output, $status);
+        $this->assertNotInterrupted();
         if ($this->debug) {
             echo sprintf("Finished %s\n", $shellCommand);
         }
@@ -723,7 +791,7 @@ final class EnergeticBenchmarkRunner
         $this->displayFallbackProgress();
     }
 
-    private function executeCommandAllowNoModuleChanges(array $arguments, string $error): void
+    private function executeCommandAllowNoModuleChanges(array $arguments, string $error): bool
     {
         $shellCommand = implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1';
         $output = [];
@@ -732,16 +800,17 @@ final class EnergeticBenchmarkRunner
             echo sprintf("Executing %s\n", $shellCommand);
         }
         exec($shellCommand, $output, $status);
+        $this->assertNotInterrupted();
         if ($this->debug) {
             echo sprintf("Finished %s\n", $shellCommand);
         }
         if ($status === 0) {
-            return;
+            return true;
         }
         if ($status === 1
             && in_array('No modules were changed.', array_map('trim', $output), true)
         ) {
-            return;
+            return false;
         }
 
         $commandOutput = trim(implode(PHP_EOL, $output));
@@ -812,41 +881,45 @@ final class EnergeticBenchmarkRunner
 
     private function recoverFromMarker(): void
     {
-        $json = file_get_contents($this->recoveryMarker);
-        $state = $json === false ? null : json_decode($json, true);
-        if (!is_array($state)
-            || !array_key_exists('module_enabled', $state)
-            || !is_bool($state['module_enabled'])
-            || (array_key_exists('collector_module_enabled', $state)
-                && $state['collector_module_enabled'] !== null
-                && !is_bool($state['collector_module_enabled']))
-        ) {
-            throw new RuntimeException('Invalid recovery marker; manual module-state recovery is required.');
-        }
-
-        if ($state['collector_module_enabled'] === true) {
-            $this->setRequiredModuleEnabled($state['module_enabled']);
-            $this->setOptionalModuleEnabled($state['collector_module_enabled']);
-        } else {
-            if ($state['collector_module_enabled'] === false) {
-                $this->setOptionalModuleEnabled(false);
-            }
-            $this->setRequiredModuleEnabled($state['module_enabled']);
-        }
-
-        if (isset($state['temporary_directory'])) {
-            $temp = $state['temporary_directory'];
-            if (realpath(dirname($temp)) !== realpath($this->benchmarkDirectory)
-                || !preg_match('/^run_[a-f0-9]{16}$/', basename($temp))
+        $this->recovering = true;
+        try {
+            $json = file_get_contents($this->recoveryMarker);
+            $state = $json === false ? null : json_decode($json, true);
+            if (!is_array($state)
+                || !array_key_exists('module_enabled', $state)
+                || !is_bool($state['module_enabled'])
+                || (array_key_exists('collector_module_enabled', $state)
+                    && $state['collector_module_enabled'] !== null
+                    && !is_bool($state['collector_module_enabled']))
             ) {
-                throw new RuntimeException('Recovery marker has an invalid temporary directory.');
+                throw new RuntimeException('Invalid recovery marker; manual module-state recovery is required.');
             }
-            $this->removeDirectoryRecursively($temp);
+
+            if ($this->pendingSignal === SIGINT) {
+                fwrite(STDERR, "Restoring modules states\n");
+            }
+
+            $this->setModuleStates(
+                $state['module_enabled'],
+                $state['collector_module_enabled']
+            );
+
+            if (isset($state['temporary_directory'])) {
+                $temp = $state['temporary_directory'];
+                if (realpath(dirname($temp)) !== realpath($this->benchmarkDirectory)
+                    || !preg_match('/^run_[a-f0-9]{16}$/', basename($temp))
+                ) {
+                    throw new RuntimeException('Recovery marker has an invalid temporary directory.');
+                }
+                $this->removeDirectoryRecursively($temp);
+            }
+            if (!unlink($this->recoveryMarker)) {
+                throw new RuntimeException('Restored module state but could not remove recovery marker.');
+            }
+            $this->recoveryMarkerWritten = false;
+        } finally {
+            $this->recovering = false;
         }
-        if (!unlink($this->recoveryMarker)) {
-            throw new RuntimeException('Restored module state but could not remove recovery marker.');
-        }
-        $this->recoveryMarkerWritten = false;
     }
 
 
@@ -855,6 +928,7 @@ final class EnergeticBenchmarkRunner
         $attackFiles = [];
         for ($round = 1; $round <= $this->benchmarkRepeats; $round++) {
             foreach ($this->targetFiles as $index => $target) {
+                $this->assertNotInterrupted();
                 $this->flushMagentoCache();
                 $this->prewarmHomePages();
                 $attackPath = $this->attackPath('cold', $state, $round, $index);
@@ -878,8 +952,10 @@ final class EnergeticBenchmarkRunner
 
     private function runHotPhase(string $state): array
     {
+        $this->assertNotInterrupted();
         $this->prewarmHomePages();
         foreach ($this->targetFiles as $index => $target) {
+            $this->assertNotInterrupted();
             $warmPath = $this->temporaryDirectory . '/warm_' . $state . '_' . $index . '.bin';
             $this->runVegetaAttack(
                 $target,
@@ -892,6 +968,7 @@ final class EnergeticBenchmarkRunner
         $attackFiles = [];
         for ($round = 1; $round <= $this->benchmarkRepeats; $round++) {
             foreach ($this->targetFiles as $index => $target) {
+                $this->assertNotInterrupted();
                 $attackPath = $this->attackPath('hot', $state, $round, $index);
                 $this->runVegetaAttack(
                     $target,
@@ -1143,7 +1220,8 @@ final class EnergeticBenchmarkRunner
         bool $capture,
         string $error,
         bool $captureFailureOutput = false,
-        string $failureOutputContext = 'Command'
+        string $failureOutputContext = 'Command',
+        bool $retryOnGeneratedCodeRmdirWarning = false
     ): array
     {
         $command = implode(' ', array_map('escapeshellarg', $arguments));
@@ -1160,6 +1238,19 @@ final class EnergeticBenchmarkRunner
             echo sprintf("Executing %s\n", $command);
         }
         exec($command, $output, $status);
+        $this->assertNotInterrupted();
+        if ($status !== 0
+            && $retryOnGeneratedCodeRmdirWarning
+            && strpos(implode(PHP_EOL, $output), 'Warning!rmdir') !== false
+        ) {
+            $output = [];
+            $status = 0;
+            if ($this->debug) {
+                echo sprintf("Retrying %s after generated/code rmdir warning\n", $command);
+            }
+            exec($command, $output, $status);
+            $this->assertNotInterrupted();
+        }
         if ($this->debug) {
             echo sprintf("Finished %s\n", $command);
         }
@@ -1204,7 +1295,7 @@ final class EnergeticBenchmarkRunner
             $this->printMetrics('Energetic enabled', $enabled);
             $this->printSavings($disabled, $enabled);
         }
-        echo "\nModule changes and generated DI are applied with Magento CLI commands.\n";
+        echo "\nRestoring modules states\n";
     }
 
     private function printMetrics(string $label, array $metrics): void
@@ -1295,7 +1386,8 @@ try {
     (new EnergeticBenchmarkRunner())->run(
         $benchmarkOptions['debug'],
         $benchmarkOptions['worker_mode'],
-        $benchmarkOptions['repeats']
+        $benchmarkOptions['repeats'],
+        $benchmarkOptions['include_customer_targets']
     );
 } catch (Throwable $exception) {
     fwrite(STDERR, 'ERROR: ' . $exception->getMessage() . PHP_EOL);

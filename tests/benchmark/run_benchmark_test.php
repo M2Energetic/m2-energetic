@@ -9,6 +9,9 @@ $fixture = sys_get_temp_dir() . '/m2energetic-benchmark-test-' . getmypid();
 $root = $fixture . '/shop';
 $bin = $fixture . '/bin';
 $log = $fixture . '/commands.log';
+$runnerToInterrupt = null;
+$fixtureToInterrupt = null;
+$processToInterrupt = null;
 
 function assertBenchmark(bool $condition, string $message): void
 {
@@ -107,6 +110,25 @@ if ($command === 'module:status') {
         $state
     );
     file_put_contents($statePath, $state);
+} elseif ($command === 'setup:di:compile' && getenv('BLOCK_DI_COMPILE') === '1') {
+    file_put_contents(getenv('MAGE_ROOT') . '/app/etc/di-compile-started', '1');
+    while (!is_file(getenv('MAGE_ROOT') . '/app/etc/di-compile-continue')) {
+        usleep(10000);
+    }
+} elseif ($command === 'setup:di:compile' && getenv('BLOCK_BENCHMARK') === '1') {
+    file_put_contents(getenv('MAGE_ROOT') . '/app/etc/benchmark-started', '1');
+    while (!is_file(getenv('MAGE_ROOT') . '/app/etc/benchmark-continue')) {
+        usleep(10000);
+    }
+} elseif ($command === 'setup:di:compile' && getenv('FAIL_DI_COMPILE_RMDIR_ONCE') === '1') {
+    $failureMarker = getenv('MAGE_ROOT') . '/app/etc/di-compile-rmdir-failed-once';
+    if (getenv('FAIL_DI_COMPILE_RMDIR_ALWAYS') === '1'
+        || !is_file($failureMarker)
+    ) {
+        file_put_contents($failureMarker, '1');
+        fwrite(STDERR, "The directory cannot be deleted Warning!rmdir(/var/www/html/generated/code): Directory not empty\n");
+        exit(1);
+    }
 } elseif ($command === 'setup:di:compile' && getenv('FAIL_DI_COMPILE_ONCE') === '1') {
     $failureMarker = getenv('MAGE_ROOT') . '/app/etc/di-compile-failed-once';
     if (!is_file($failureMarker)) {
@@ -221,6 +243,12 @@ foreach ($args as $arg) {
     }
 }
 if ($command === 'attack') {
+    if (getenv('BLOCK_BENCHMARK') === '1') {
+        file_put_contents(getenv('MAGE_ROOT') . '/app/etc/benchmark-started', '1');
+        while (!is_file(getenv('MAGE_ROOT') . '/app/etc/benchmark-continue')) {
+            usleep(10000);
+        }
+    }
     if (getenv('FAIL_ATTACK') === '1' && strpos($options['-name'] ?? '', 'cold-disabled') === 0) exit(17);
     if (!isset($options['-name'], $options['-targets'], $options['-output'], $options['-duration'])) exit(18);
     preg_match_all('~^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?://\S+)~m', file_get_contents($options['-targets']), $matches, PREG_SET_ORDER);
@@ -280,7 +308,12 @@ function runBenchmarkFixture(
     bool $workerMode = false,
     ?string $repeats = null,
     bool $failModuleDisable = false,
-    bool $failDiCompileOnce = false
+    bool $failDiCompileOnce = false,
+    bool $includeCustomerTargets = false,
+    bool $blockDiCompile = false,
+    bool $blockBenchmark = false,
+    bool $failDiCompileRmdirOnce = false,
+    bool $failDiCompileRmdirAlways = false
 ): array
 {
     $environment = [
@@ -290,11 +323,16 @@ function runBenchmarkFixture(
         'FAIL_ATTACK' => $fail ? '1' : '0',
         'FAIL_MODULE_DISABLE' => $failModuleDisable ? '1' : '0',
         'FAIL_DI_COMPILE_ONCE' => $failDiCompileOnce ? '1' : '0',
+        'BLOCK_DI_COMPILE' => $blockDiCompile ? '1' : '0',
+        'BLOCK_BENCHMARK' => $blockBenchmark ? '1' : '0',
+        'FAIL_DI_COMPILE_RMDIR_ONCE' => $failDiCompileRmdirOnce ? '1' : '0',
+        'FAIL_DI_COMPILE_RMDIR_ALWAYS' => $failDiCompileRmdirAlways ? '1' : '0',
     ];
     $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner)
         . ($debug ? ' --debug' : '')
         . ($workerMode ? ' --worker-mode' : '')
-        . ($repeats !== null ? ' --repeats ' . escapeshellarg($repeats) : '');
+        . ($repeats !== null ? ' --repeats ' . escapeshellarg($repeats) : '')
+        . ($includeCustomerTargets ? ' --include-customer-targets' : '');
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
     if (!is_resource($process)) throw new RuntimeException('Cannot launch smoke benchmark.');
     if ($workerMode) {
@@ -304,6 +342,70 @@ function runBenchmarkFixture(
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]);
     return [proc_close($process), $output];
+}
+
+function runBenchmarkFixtureWithInterrupt(
+    string $runner,
+    string $root,
+    string $bin,
+    string $log,
+    bool $duringDiCompile = false
+): array
+{
+    $environment = [
+        'MAGE_ROOT' => $root,
+        'PATH' => $bin,
+        'BENCHMARK_LOG' => $log,
+        'FAIL_ATTACK' => '0',
+        'FAIL_MODULE_DISABLE' => '0',
+        'FAIL_DI_COMPILE_ONCE' => '0',
+        'BLOCK_DI_COMPILE' => $duringDiCompile ? '1' : '0',
+        'BLOCK_BENCHMARK' => $duringDiCompile ? '0' : '1',
+        'FAIL_DI_COMPILE_RMDIR_ONCE' => '0',
+    ];
+    $process = proc_open(
+        'exec ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner),
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $root,
+        $environment
+    );
+    if (!is_resource($process)) {
+        throw new RuntimeException('Cannot launch interrupt smoke benchmark.');
+    }
+
+    fclose($pipes[0]);
+    $status = proc_get_status($process);
+    $startMarker = $duringDiCompile ? 'di-compile-started' : 'benchmark-started';
+    $continueMarker = $duringDiCompile ? 'di-compile-continue' : 'benchmark-continue';
+    $signalled = false;
+    try {
+        for ($attempt = 0; $attempt < 500 && !is_file($root . '/app/etc/' . $startMarker); $attempt++) {
+            usleep(10000);
+        }
+        if (!is_file($root . '/app/etc/' . $startMarker)) {
+            throw new RuntimeException('Benchmark did not reach the interrupt fixture.');
+        }
+        if (!function_exists('posix_kill')
+            || !posix_kill($status['pid'], SIGINT)
+        ) {
+            throw new RuntimeException('Could not send SIGINT to the benchmark fixture.');
+        }
+        $signalled = true;
+    } finally {
+        file_put_contents($root . '/app/etc/' . $continueMarker, '1');
+        if (!$signalled
+            && function_exists('posix_kill')
+        ) {
+            @posix_kill($status['pid'], SIGINT);
+        }
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+    }
+
+    return [$exitCode, $output];
 }
 
 function removeBenchmarkFixture(string $directory): void
@@ -319,6 +421,11 @@ function removeBenchmarkFixture(string $directory): void
 
 try {
     $root = prepareBenchmarkFixture($fixture, $bin, $log);
+    $customerTargets = "GET https://energetic_de.shop.example.test/customer\nCookie: PHPSESSID=fixture-customer-session\nX-Customer-Fixture: customer-target-only\n";
+    file_put_contents(
+        $root . '/var/energetic/benchmark/targets_customer.txt',
+        $customerTargets
+    );
     $targets = file_get_contents($root . '/var/energetic/benchmark/targets_guest.txt');
     [$code, $output] = runBenchmarkFixture($runner, $root, $bin, $log, false);
     assertBenchmark($code === 0, 'Benchmark failed: ' . $output);
@@ -365,6 +472,10 @@ try {
         'Headers were not preserved in every single-target Vegeta attack.'
     );
     assertBenchmark(
+        strpos($commands, 'vegeta target-header=X-Customer-Fixture: customer-target-only') === false,
+        'Customer targets were included without --include-customer-targets.'
+    );
+    assertBenchmark(
         $attackCount === 84,
         'Expected a separate Vegeta attack for every target, measured round and hot warm-up.'
     );
@@ -374,23 +485,76 @@ try {
     assertBenchmark(strpos($commands, 'magento module:status PCODE_M2Energetic --no-ansi') !== false, 'Module status was not read.');
     assertBenchmark(strpos($commands, 'magento module:disable PCODE_M2Energetic') !== false, 'Energetic disable command missing.');
     assertBenchmark(strpos($commands, 'magento module:enable PCODE_M2Energetic') !== false, 'Energetic enable command missing.');
-    assertBenchmark(substr_count($commands, 'magento setup:di:compile') === 8, 'Expected a DI compile after every actual module toggle.');
+    assertBenchmark(substr_count($commands, 'magento setup:di:compile') === 4, 'Expected one DI compile after each batch of module-state changes.');
     $commandLines = array_values(array_filter(array_map('trim', explode("\n", $commands))));
-    foreach ($commandLines as $index => $commandLine) {
-        if (preg_match('/^magento module:(enable|disable) PCODE_M2Energetic(?:Collector)?$/', $commandLine)) {
-            assertBenchmark(
-                isset($commandLines[$index + 1])
-                && $commandLines[$index + 1] === 'magento setup:di:compile',
-                'DI compile must immediately follow each module toggle: '
-                . $commandLine . ' -> ' . ($commandLines[$index + 1] ?? '[missing]')
-            );
+    $stateChangeCommands = array_values(array_filter(
+        $commandLines,
+        static function (string $commandLine): bool {
+            return preg_match('/^magento module:(enable|disable) PCODE_M2Energetic(?:Collector)?$/', $commandLine)
+                || $commandLine === 'magento setup:di:compile';
         }
-    }
+    ));
+    assertBenchmark(
+        $stateChangeCommands === [
+            'magento module:disable PCODE_M2EnergeticCollector',
+            'magento module:disable PCODE_M2Energetic',
+            'magento setup:di:compile',
+            'magento module:enable PCODE_M2Energetic',
+            'magento module:enable PCODE_M2EnergeticCollector',
+            'magento setup:di:compile',
+            'magento module:disable PCODE_M2EnergeticCollector',
+            'magento module:disable PCODE_M2Energetic',
+            'magento setup:di:compile',
+            'magento module:enable PCODE_M2Energetic',
+            'magento module:enable PCODE_M2EnergeticCollector',
+            'magento setup:di:compile',
+        ],
+        'DI must compile once after all state changes in each benchmark/recovery transition.'
+    );
     assertBenchmark(strpos($output, 'Executing ') === false, 'Debug command output appeared without --debug.');
     assertBenchmark(
         file_get_contents($root . '/app/etc/config.php.state')
             === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
         'Original module states were not restored.'
+    );
+
+    $customerTargetsFixture = $fixture . '-with-customer-targets';
+    $customerTargetsBin = $customerTargetsFixture . '/bin';
+    $customerTargetsLog = $customerTargetsFixture . '/commands.log';
+    $customerTargetsRoot = prepareBenchmarkFixture(
+        $customerTargetsFixture,
+        $customerTargetsBin,
+        $customerTargetsLog
+    );
+    file_put_contents(
+        $customerTargetsRoot . '/var/energetic/benchmark/targets_customer.txt',
+        $customerTargets
+    );
+    file_put_contents(
+        $customerTargetsRoot . '/var/energetic/samples/catalog_product_view/samples.txt',
+        "guest: yes\ncustomer: no\ncold_requests: yes\nhot_requests: yes\n"
+    );
+    [$customerTargetsCode, $customerTargetsOutput] = runBenchmarkFixture(
+        $runner,
+        $customerTargetsRoot,
+        $customerTargetsBin,
+        $customerTargetsLog,
+        false,
+        false,
+        false,
+        null,
+        false,
+        false,
+        true
+    );
+    assertBenchmark($customerTargetsCode === 0, 'Benchmark failed with --include-customer-targets: ' . $customerTargetsOutput);
+    assertBenchmark(strpos($customerTargetsOutput, 'PROGRESS 126/126') !== false, 'Customer targets did not contribute their progress ticks.');
+    assertBenchmark(strpos($customerTargetsOutput, 'measured samples 30; failed samples 3') !== false, 'Customer target was not included in measured variations.');
+    $customerTargetCommands = file_get_contents($customerTargetsLog);
+    assertBenchmark(substr_count($customerTargetCommands, 'vegeta attack -lazy ') === 126, 'Customer target was not included in all measured and warm-up attacks.');
+    assertBenchmark(
+        substr_count($customerTargetCommands, 'vegeta target-header=X-Customer-Fixture: customer-target-only') === 42,
+        'Customer target headers were not passed through every expected attack.'
     );
 
     $customRepeatsFixture = $fixture . '-custom-repeats';
@@ -479,7 +643,7 @@ try {
     );
     assertBenchmark($diCompileFailureCode !== 0, 'Injected setup:di:compile failure unexpectedly succeeded.');
     assertBenchmark(
-        strpos($diCompileFailureOutput, 'Command exit status: 3.') !== false
+        strpos($diCompileFailureOutput, 'Magento exit status: 3.') !== false
         && strpos($diCompileFailureOutput, 'Injected setup:di:compile stdout detail') !== false
         && strpos($diCompileFailureOutput, 'Injected setup:di:compile stderr detail') !== false,
         'setup:di:compile failure output was not included in the benchmark error.'
@@ -488,6 +652,93 @@ try {
         file_get_contents($diCompileFailureRoot . '/app/etc/config.php.state')
             === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
         'Original module states were not restored after setup:di:compile failure.'
+    );
+
+    $diCompileRmdirFixture = $fixture . '-di-compile-rmdir-retry';
+    $diCompileRmdirBin = $diCompileRmdirFixture . '/bin';
+    $diCompileRmdirLog = $diCompileRmdirFixture . '/commands.log';
+    $diCompileRmdirRoot = prepareBenchmarkFixture(
+        $diCompileRmdirFixture,
+        $diCompileRmdirBin,
+        $diCompileRmdirLog
+    );
+    [$diCompileRmdirCode, $diCompileRmdirOutput] = runBenchmarkFixture(
+        $runner,
+        $diCompileRmdirRoot,
+        $diCompileRmdirBin,
+        $diCompileRmdirLog,
+        false,
+        false,
+        false,
+        '2',
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+    );
+    assertBenchmark(
+        $diCompileRmdirCode === 0,
+        'Benchmark did not recover from one transient generated/code rmdir error: ' . $diCompileRmdirOutput
+    );
+    $diCompileRmdirCommands = file_get_contents($diCompileRmdirLog);
+    assertBenchmark(
+        substr_count($diCompileRmdirCommands, 'magento setup:di:compile') === 5,
+        'A single transient rmdir failure must add exactly one retry to the module-state transitions.'
+    );
+    assertBenchmark(
+        file_get_contents($diCompileRmdirRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'Original module states were not restored after transient DI compile retry.'
+    );
+    assertBenchmark(
+        strpos($diCompileRmdirOutput, 'Warning!rmdir') === false,
+        'Transient rmdir compile failure should be recovered without surfacing the initial warning.'
+    );
+
+    $diCompileRmdirPersistentFixture = $fixture . '-di-compile-rmdir-persistent';
+    $diCompileRmdirPersistentBin = $diCompileRmdirPersistentFixture . '/bin';
+    $diCompileRmdirPersistentLog = $diCompileRmdirPersistentFixture . '/commands.log';
+    $diCompileRmdirPersistentRoot = prepareBenchmarkFixture(
+        $diCompileRmdirPersistentFixture,
+        $diCompileRmdirPersistentBin,
+        $diCompileRmdirPersistentLog
+    );
+    [$diCompileRmdirPersistentCode, $diCompileRmdirPersistentOutput] = runBenchmarkFixture(
+        $runner,
+        $diCompileRmdirPersistentRoot,
+        $diCompileRmdirPersistentBin,
+        $diCompileRmdirPersistentLog,
+        false,
+        false,
+        false,
+        '1',
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
+    );
+    assertBenchmark(
+        $diCompileRmdirPersistentCode !== 0,
+        'Persistent generated/code rmdir failures must fail after the single retry.'
+    );
+    $diCompileRmdirPersistentCommands = file_get_contents($diCompileRmdirPersistentLog);
+    assertBenchmark(
+        substr_count($diCompileRmdirPersistentCommands, 'magento setup:di:compile') === 4,
+        'A persistent generated/code rmdir failure exceeded one retry for the failed transition and one retry for recovery.'
+    );
+    assertBenchmark(
+        strpos($diCompileRmdirPersistentOutput, 'Warning!rmdir') !== false,
+        'The final generated/code rmdir failure details were not surfaced.'
+    );
+    assertBenchmark(
+        file_get_contents($diCompileRmdirPersistentRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'Original module states were not restored after the retry also failed.'
     );
 
     $missingCollectorFixture = $fixture . '-missing-collector';
@@ -582,16 +833,20 @@ try {
         $missingCustomerRoot,
         $missingCustomerFixture . '/bin',
         $missingCustomerFixture . '/commands.log',
-        false
+        false,
+        false,
+        false,
+        null,
+        false,
+        false,
+        true
     );
     assertBenchmark(
         $missingCustomerCode === 0,
         'Benchmark failed when targets_customer.txt is missing: ' . $missingCustomerOutput
     );
-    assertBenchmark(
-        strpos($missingCustomerOutput, 'Skipping customer benchmarks: targets_customer.txt is missing.') !== false,
-        'Missing customer targets were not reported.'
-    );
+    assertBenchmark(strpos($missingCustomerOutput, 'Skipping customer benchmarks: targets_customer.txt is missing.') !== false, 'Opted-in customer target should be skipped when its file is missing.');
+    assertBenchmark(strpos($missingCustomerOutput, 'PROGRESS 84/84') !== false, 'Missing customer target changed progress accounting.');
 
     [$workerModeCode, $workerModeOutput] = runBenchmarkFixture(
         $runner,
@@ -607,8 +862,8 @@ try {
         substr_count(
             $workerModeOutput,
             'Now restart your worker mode application (e.g. FrankenPHP container) and press Enter'
-        ) === 8,
-        'Worker-mode restart prompt was not shown after every actual module-state change.'
+        ) === 4,
+        'Worker-mode restart prompt was not shown once after each compiled module-state batch.'
     );
 
     $disabledFixture = $fixture . '-initially-disabled';
@@ -634,6 +889,67 @@ try {
     );
     assertBenchmark(strpos($failureOutput, 'Vegeta attack failed') !== false, 'Injected failure was not reported.');
 
+    $interruptFixture = $fixture . '-interrupt';
+    $interruptBin = $interruptFixture . '/bin';
+    $interruptLog = $interruptFixture . '/commands.log';
+    $interruptRoot = prepareBenchmarkFixture($interruptFixture, $interruptBin, $interruptLog);
+    [$interruptCode, $interruptOutput] = runBenchmarkFixtureWithInterrupt(
+        $runner,
+        $interruptRoot,
+        $interruptBin,
+        $interruptLog
+    );
+    assertBenchmark($interruptCode !== 0, 'SIGINT did not stop the benchmark.');
+    assertBenchmark(
+        file_get_contents($interruptRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'SIGINT did not restore the original module states.'
+    );
+    assertBenchmark(
+        !is_file($interruptRoot . '/var/energetic/benchmark/run_benchmark.recovery.json'),
+        'SIGINT recovery left the recovery marker behind.'
+    );
+    assertBenchmark(
+        substr_count(file_get_contents($interruptLog), 'magento setup:di:compile') === 2,
+        'SIGINT recovery did not compile DI once for benchmark transition and once for restoration.'
+    );
+    assertBenchmark(strpos($interruptOutput, 'Restoring modules states') !== false, 'SIGINT restoration notice was not printed.');
+    assertBenchmark(strpos($interruptOutput, 'SIGINT') !== false, 'SIGINT interruption was not reported.');
+
+    $compileInterruptFixture = $fixture . '-compile-interrupt';
+    $compileInterruptBin = $compileInterruptFixture . '/bin';
+    $compileInterruptLog = $compileInterruptFixture . '/commands.log';
+    $compileInterruptRoot = prepareBenchmarkFixture(
+        $compileInterruptFixture,
+        $compileInterruptBin,
+        $compileInterruptLog
+    );
+    [$compileInterruptCode, $compileInterruptOutput] = runBenchmarkFixtureWithInterrupt(
+        $runner,
+        $compileInterruptRoot,
+        $compileInterruptBin,
+        $compileInterruptLog,
+        true
+    );
+    assertBenchmark($compileInterruptCode !== 0, 'SIGINT during DI compilation did not stop the benchmark.');
+    assertBenchmark(
+        file_get_contents($compileInterruptRoot . '/app/etc/config.php.state')
+            === "PCODE_M2ENERGETIC_ENABLED=1\nPCODE_M2ENERGETICCOLLECTOR_ENABLED=1\n",
+        'SIGINT during DI compilation did not restore the original module states.'
+    );
+    assertBenchmark(
+        substr_count(file_get_contents($compileInterruptLog), 'magento setup:di:compile') === 2,
+        'SIGINT during DI compilation did not compile once for transition and once for restoration.'
+    );
+    assertBenchmark(
+        strpos($compileInterruptOutput, 'SIGINT') !== false,
+        'SIGINT during DI compilation was not reported.'
+    );
+    assertBenchmark(
+        strpos($compileInterruptOutput, 'Restoring modules states') !== false,
+        'SIGINT during DI compilation did not print the restoration notice.'
+    );
+
     echo "Benchmark smoke tests passed.\n";
 } finally {
     removeBenchmarkFixture($fixture);
@@ -644,4 +960,8 @@ try {
     removeBenchmarkFixture($fixture . '-missing-collector');
     removeBenchmarkFixture($fixture . '-module-failure');
     removeBenchmarkFixture($fixture . '-di-compile-failure');
+    removeBenchmarkFixture($fixture . '-di-compile-rmdir-retry');
+    removeBenchmarkFixture($fixture . '-di-compile-rmdir-persistent');
+    removeBenchmarkFixture($fixture . '-interrupt');
+    removeBenchmarkFixture($fixture . '-compile-interrupt');
 }
