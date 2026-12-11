@@ -58,6 +58,9 @@ class Registry
         unset($this->store[$key]);
     }
 
+    /**
+     * @return void
+     */
     public function _resetState(): void
     {
         $this->store = [];

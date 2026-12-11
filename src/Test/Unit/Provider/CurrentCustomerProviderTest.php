@@ -142,6 +142,51 @@ final class CurrentCustomerProviderTest extends TestCase
         );
     }
 
+    public function testResetStateClearsCachedCustomerData()
+    {
+        $registry = $this->createCollectRegistry();
+
+        $customerSession = $this->createMock(CustomerSession::class);
+        $customerSession->expects($this->exactly(2))
+            ->method('isLoggedIn')
+            ->willReturnOnConsecutiveCalls(false, false);
+        $customerSession->expects($this->never())
+            ->method('getCustomerId');
+        $customerSession->expects($this->never())
+            ->method('getCustomerGroupId');
+
+        $resourceConnection = $this->createMock(ResourceConnection::class);
+        $resourceConnection->expects($this->never())
+            ->method('getConnection');
+
+        $metadataPool = $this->createMock(MetadataPool::class);
+        $metadataPool->expects($this->never())
+            ->method('getMetadata');
+
+        $energeticUtil = $this->createMock(SqlUtil::class);
+        $energeticUtil->expects($this->never())
+            ->method('normalizeEnergeticSql');
+
+        $subject = $this->createSubject(
+            $customerSession,
+            $resourceConnection,
+            $metadataPool,
+            $registry,
+            $this->createConfigProviderMock(),
+            $energeticUtil
+        );
+
+        $expected = [
+            'entity_id' => null,
+            'customer_group_id' => null,
+            'email' => null,
+        ];
+
+        $this->assertSame($expected, $subject->provide());
+        $subject->_resetState();
+        $this->assertSame($expected, $subject->provide());
+    }
+
     private function createSubject(
         CustomerSession $customerSession,
         ResourceConnection $resourceConnection,

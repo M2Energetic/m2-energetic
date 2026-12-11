@@ -162,7 +162,9 @@ class ConfigProvider
 
             } finally {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
+                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] = (
+                    $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] ?? 0
+                ) + microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
@@ -194,7 +196,9 @@ class ConfigProvider
                 || $isCollect
             ) {
                 $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS);
-                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] += microtime(true) - $mt;
+                $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] = (
+                    $stats[StatsMetadataInterface::GENERATE_CACHED_CONFIG] ?? 0
+                ) + microtime(true) - $mt;
                 $this->energeticRegistry->set(RegistryMetadataInterface::STATS, $stats);
             }
         }
