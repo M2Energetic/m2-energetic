@@ -93,6 +93,23 @@ PHP;
 
     $bootstrap = <<<'PHP'
 <?php
+namespace Symfony\Component\Console\Output {
+    class ConsoleOutput {}
+}
+namespace Symfony\Component\Console\Helper {
+    class ProgressBar
+    {
+        private $current = 0;
+        private $maximum = 0;
+        public function __construct($output) {}
+        public function setFormat($format) {}
+        public function start($maximum) { $this->maximum = $maximum; }
+        public function advance() { $this->current++; }
+        public function finish() { fwrite(STDERR, sprintf("PROGRESS %d/%d\n", $this->current, $this->maximum)); }
+        public function clear() {}
+        public function display() {}
+    }
+}
 namespace Magento\Framework\App {
     class Bootstrap
     {
@@ -229,7 +246,8 @@ function runBenchmarkFixture(
     string $log,
     bool $fail,
     bool $debug = false,
-    bool $workerMode = false
+    bool $workerMode = false,
+    ?string $repeats = null
 ): array
 {
     $environment = [
@@ -240,7 +258,8 @@ function runBenchmarkFixture(
     ];
     $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner)
         . ($debug ? ' --debug' : '')
-        . ($workerMode ? ' --worker-mode' : '');
+        . ($workerMode ? ' --worker-mode' : '')
+        . ($repeats !== null ? ' --repeats ' . escapeshellarg($repeats) : '');
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
     if (!is_resource($process)) throw new RuntimeException('Cannot launch smoke benchmark.');
     if ($workerMode) {
@@ -272,6 +291,15 @@ try {
     foreach (['Cold requests:', 'Hot requests:', 'All measured cold + hot requests', 'Average latency saved: +100.000 ms/request', 'Average latency saved: +50.000 ms/request', 'Average latency saved: +75.000 ms/request', 'fastest-per-URL mean'] as $expected) {
         assertBenchmark(strpos($output, $expected) !== false, 'Missing summary field: ' . $expected);
     }
+    foreach ([
+        'Cold benchmark with Energetic disabled',
+        'Cold benchmark with Energetic enabled',
+        'Hot benchmark with Energetic disabled',
+        'Hot benchmark with Energetic enabled',
+    ] as $phaseTitle) {
+        assertBenchmark(strpos($output, $phaseTitle) === false, 'Non-debug output included phase title: ' . $phaseTitle);
+    }
+    assertBenchmark(strpos($output, 'PROGRESS 84/84') !== false, 'Progress bar did not complete the expected 84 ticks.');
     $commands = file_get_contents($log);
     assertBenchmark(strpos($commands, 'curl -q -sS -o /dev/null -L -k') !== false, 'Home page curl warming missing.');
     assertBenchmark(
@@ -328,10 +356,57 @@ try {
         'Original module state was not restored.'
     );
 
+    $customRepeatsFixture = $fixture . '-custom-repeats';
+    $customRepeatsBin = $customRepeatsFixture . '/bin';
+    $customRepeatsLog = $customRepeatsFixture . '/commands.log';
+    $customRepeatsRoot = prepareBenchmarkFixture(
+        $customRepeatsFixture,
+        $customRepeatsBin,
+        $customRepeatsLog
+    );
+    [$customRepeatsCode, $customRepeatsOutput] = runBenchmarkFixture(
+        $runner,
+        $customRepeatsRoot,
+        $customRepeatsBin,
+        $customRepeatsLog,
+        false,
+        false,
+        false,
+        '3'
+    );
+    assertBenchmark($customRepeatsCode === 0, 'Benchmark failed with --repeats 3: ' . $customRepeatsOutput);
+    assertBenchmark(strpos($customRepeatsOutput, 'PROGRESS 28/28') !== false, 'Custom repeat count did not set the expected 28 progress ticks.');
+    assertBenchmark(strpos($customRepeatsOutput, 'measured samples 6; failed samples 2') !== false, 'Custom repeat count was not used in measured requests.');
+    assertBenchmark(substr_count(file_get_contents($customRepeatsLog), 'vegeta attack -lazy ') === 28, '--repeats 3 did not control the number of Vegeta attacks.');
+
+    $invalidRepeatsProcess = proc_open(
+        escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner) . ' --repeats 0',
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $invalidRepeatsPipes,
+        $root
+    );
+    assertBenchmark(is_resource($invalidRepeatsProcess), 'Cannot launch invalid --repeats smoke check.');
+    fclose($invalidRepeatsPipes[0]);
+    $invalidRepeatsOutput = stream_get_contents($invalidRepeatsPipes[1])
+        . stream_get_contents($invalidRepeatsPipes[2]);
+    fclose($invalidRepeatsPipes[1]);
+    fclose($invalidRepeatsPipes[2]);
+    assertBenchmark(proc_close($invalidRepeatsProcess) === 2, 'Non-positive --repeats was not rejected as an option error.');
+    assertBenchmark(strpos($invalidRepeatsOutput, '--repeats must be a positive integer.') !== false, 'Invalid --repeats error was not explained.');
+
     [$debugCode, $debugOutput] = runBenchmarkFixture($runner, $root, $bin, $log, false, true);
     assertBenchmark($debugCode === 0, 'Benchmark failed with --debug: ' . $debugOutput);
     assertBenchmark(strpos($debugOutput, 'Executing ') !== false, 'Debug command start output is missing.');
     assertBenchmark(strpos($debugOutput, 'Finished ') !== false, 'Debug command completion output is missing.');
+    foreach ([
+        'Cold benchmark with Energetic disabled',
+        'Cold benchmark with Energetic enabled',
+        'Hot benchmark with Energetic disabled',
+        'Hot benchmark with Energetic enabled',
+    ] as $phaseTitle) {
+        assertBenchmark(strpos($debugOutput, $phaseTitle) !== false, 'Debug output is missing phase title: ' . $phaseTitle);
+    }
+    assertBenchmark(strpos($debugOutput, 'PROGRESS ') === false, 'Debug output unexpectedly included the progress bar.');
     assertBenchmark(
         preg_match('/^Executing .*module:disable.*PCODE_M2Energetic/m', $debugOutput) === 1,
         'Debug command start output for module-state changes is missing.'
@@ -439,4 +514,5 @@ try {
     removeBenchmarkFixture($fixture . '-failure');
     removeBenchmarkFixture($fixture . '-initially-disabled');
     removeBenchmarkFixture($fixture . '-missing-customer-target');
+    removeBenchmarkFixture($fixture . '-custom-repeats');
 }

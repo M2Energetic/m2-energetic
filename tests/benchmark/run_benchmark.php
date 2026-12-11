@@ -11,24 +11,69 @@ if (PHP_SAPI !== 'cli') {
 if (in_array('--help', $argv, true)
     || in_array('-h', $argv, true)
 ) {
-    echo "Usage: php run_benchmark.php [--debug] [--worker-mode]\n\n";
+    echo "Usage: php run_benchmark.php [--debug] [--worker-mode] [--repeats N]\n\n";
     echo "Run from a Magento root. PHP, system curl, Vegeta and existing target files are required.\n";
+    echo "--repeats N sets the measurement rounds per phase and state (default: 10).\n";
     echo "This script uses existing var/energetic/benchmark target files according to samples.txt;\n";
     echo "it never generates or modifies them. It toggles PCODE_M2Energetic and compiles DI\n";
     echo "after each actual module-state change, then restores the original state.\n";
     exit(0);
 }
 
-if (count(array_diff(array_slice($argv, 1), ['--debug', '--worker-mode'])) > 0) {
-    fwrite(STDERR, "This script only accepts --debug and --worker-mode. Use --help for usage.\n");
-    exit(2);
+$benchmarkOptions = [
+    'debug' => false,
+    'worker_mode' => false,
+    'repeats' => 10,
+];
+$repeatsProvided = false;
+for ($argumentIndex = 1; $argumentIndex < count($argv); $argumentIndex++) {
+    $argument = $argv[$argumentIndex];
+    if ($argument === '--debug') {
+        $benchmarkOptions['debug'] = true;
+        continue;
+    }
+    if ($argument === '--worker-mode') {
+        $benchmarkOptions['worker_mode'] = true;
+        continue;
+    }
+    if ($argument === '--repeats') {
+        if ($repeatsProvided
+            || !isset($argv[$argumentIndex + 1])
+        ) {
+            fwrite(STDERR, "--repeats requires one positive integer. Use --help for usage.\n");
+            exit(2);
+        }
+        $value = $argv[++$argumentIndex];
+        $repeatsProvided = true;
+    } elseif (strpos($argument, '--repeats=') === 0) {
+        if ($repeatsProvided) {
+            fwrite(STDERR, "--repeats may only be specified once. Use --help for usage.\n");
+            exit(2);
+        }
+        $value = substr($argument, strlen('--repeats='));
+        $repeatsProvided = true;
+    } else {
+        fwrite(STDERR, "This script only accepts --debug, --worker-mode and --repeats. Use --help for usage.\n");
+        exit(2);
+    }
+
+    $repeats = filter_var(
+        $value,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($repeats === false) {
+        fwrite(STDERR, "--repeats must be a positive integer. Use --help for usage.\n");
+        exit(2);
+    }
+    $benchmarkOptions['repeats'] = $repeats;
 }
 
 final class EnergeticBenchmarkRunner
 {
     private const FULL_ACTION_NAME = 'catalog_product_view';
     private const VEGETA_RATE = '1/2s';
-    private const BENCHMARK_REPEATS = 10;
+    private const DEFAULT_BENCHMARK_REPEATS = 10;
     private const VEGETA_SINGLE_REQUEST_DURATION = '1s';
     private const VEGETA_TIMEOUT = '30s';
     private const VEGETA_REDIRECTS = 2;
@@ -43,6 +88,11 @@ final class EnergeticBenchmarkRunner
 
     private $debug = false;
     private $workerMode = false;
+    private $progressBar;
+    private $progressTotal = 0;
+    private $progressCurrent = 0;
+    private $progressActive = false;
+    private $benchmarkRepeats = self::DEFAULT_BENCHMARK_REPEATS;
 
     private $homePageUrls = [];
     private $targetFiles = [];
@@ -50,10 +100,18 @@ final class EnergeticBenchmarkRunner
     private $samples = [];
     private $recoveryMarkerWritten = false;
 
-    public function run(bool $debug = false, bool $workerMode = false): void
+    public function run(
+        bool $debug = false,
+        bool $workerMode = false,
+        int $benchmarkRepeats = self::DEFAULT_BENCHMARK_REPEATS
+    ): void
     {
         $this->debug = $debug;
         $this->workerMode = $workerMode;
+        if ($benchmarkRepeats < 1) {
+            throw new RuntimeException('Benchmark repeats must be a positive integer.');
+        }
+        $this->benchmarkRepeats = $benchmarkRepeats;
         $this->magentoRoot = $this->findMagentoRoot();
         $this->benchmarkDirectory = $this->magentoRoot . '/var/energetic/benchmark';
         $this->recoveryMarker = $this->benchmarkDirectory . '/run_benchmark.recovery.json';
@@ -88,6 +146,7 @@ final class EnergeticBenchmarkRunner
             $this->snapshotTargetFiles();
             $initialState['temporary_directory'] = $this->temporaryDirectory;
             $this->writeRecoveryMarker($initialState);
+            $this->initializeProgressBar();
 
             $coldStates = [false, true];
             $results = ['cold' => [], 'hot' => []];
@@ -97,7 +156,9 @@ final class EnergeticBenchmarkRunner
                 foreach ($coldStates as $enabled) {
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
-                    echo sprintf("\nCold benchmark with Energetic %s\n", $state);
+                    if ($this->debug) {
+                        echo sprintf("\nCold benchmark with Energetic %s\n", $state);
+                    }
                     $results['cold'][$state] = $this->runColdPhase($state);
                 }
             }
@@ -106,12 +167,16 @@ final class EnergeticBenchmarkRunner
                 foreach (array_reverse($coldStates) as $enabled) {
                     $state = $enabled ? 'enabled' : 'disabled';
                     $this->setModuleEnabled($enabled);
-                    echo sprintf("\nHot benchmark with Energetic %s\n", $state);
+                    if ($this->debug) {
+                        echo sprintf("\nHot benchmark with Energetic %s\n", $state);
+                    }
                     $results['hot'][$state] = $this->runHotPhase($state);
                 }
             }
+            $this->finishProgressBar();
             $this->printSummary($results);
         } catch (Throwable $exception) {
+            $this->clearProgressBar();
             $failure = $exception;
         }
 
@@ -448,9 +513,134 @@ final class EnergeticBenchmarkRunner
             throw new RuntimeException('Magento module status does not match the requested state.');
         }
         if ($this->workerMode) {
-            echo "Now restart your worker mode application (e.g. FrankenPHP container) and press Enter\n";
-            fgets(STDIN);
+            $this->promptForWorkerRestart();
         }
+    }
+
+    private function initializeProgressBar(): void
+    {
+        if ($this->debug) {
+            return;
+        }
+
+        $phaseTicks = 0;
+        if ($this->samples['cold_requests']) {
+            $phaseTicks += $this->benchmarkRepeats * 2;
+        }
+        if ($this->samples['hot_requests']) {
+            $phaseTicks += ($this->benchmarkRepeats + 1) * 2;
+        }
+        $this->progressTotal = count($this->targetFiles) * $phaseTicks;
+        if ($this->progressTotal === 0) {
+            return;
+        }
+        $this->progressActive = true;
+
+        $progressBarClass = \Symfony\Component\Console\Helper\ProgressBar::class;
+        $consoleOutputClass = \Symfony\Component\Console\Output\ConsoleOutput::class;
+        if (class_exists($progressBarClass)
+            && class_exists($consoleOutputClass)
+            && $this->hasPublicProgressBarMethods($progressBarClass)
+        ) {
+            $output = new $consoleOutputClass();
+            $this->progressBar = new $progressBarClass($output);
+            $this->progressBar->setFormat('%current%/%max% [%bar%] %percent:3s%%');
+            $this->progressBar->start($this->progressTotal);
+            return;
+        }
+
+        $this->displayFallbackProgress();
+    }
+
+    private function hasPublicProgressBarMethods(string $progressBarClass): bool
+    {
+        foreach (['setFormat', 'start', 'advance', 'finish', 'clear', 'display'] as $methodName) {
+            if (!method_exists($progressBarClass, $methodName)) {
+                return false;
+            }
+            $method = new ReflectionMethod($progressBarClass, $methodName);
+            if (!$method->isPublic()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function advanceProgressBar(): void
+    {
+        if ($this->progressTotal === 0) {
+            return;
+        }
+
+        $this->progressCurrent++;
+        if ($this->progressBar !== null) {
+            $this->progressBar->advance();
+            return;
+        }
+
+        $this->displayFallbackProgress();
+    }
+
+    private function displayFallbackProgress(): void
+    {
+        fwrite(
+            STDERR,
+            sprintf("\rBenchmark progress %d/%d", $this->progressCurrent, $this->progressTotal)
+        );
+    }
+
+    private function finishProgressBar(): void
+    {
+        $this->progressActive = false;
+        if ($this->progressBar !== null) {
+            $this->progressBar->finish();
+            $this->progressBar = null;
+            return;
+        }
+
+        if ($this->progressTotal > 0) {
+            fwrite(STDERR, PHP_EOL);
+        }
+    }
+
+    private function clearProgressBar(): void
+    {
+        $this->progressActive = false;
+        if ($this->progressBar !== null) {
+            $this->progressBar->clear();
+            fwrite(STDERR, PHP_EOL);
+            $this->progressBar = null;
+            return;
+        }
+
+        if ($this->progressTotal > 0) {
+            fwrite(STDERR, PHP_EOL);
+        }
+    }
+
+    private function promptForWorkerRestart(): void
+    {
+        $hasProgress = $this->progressActive;
+        if ($hasProgress) {
+            if ($this->progressBar !== null) {
+                $this->progressBar->clear();
+            }
+            fwrite(STDERR, PHP_EOL);
+        }
+
+        echo "Now restart your worker mode application (e.g. FrankenPHP container) and press Enter\n";
+        fgets(STDIN);
+
+        if (!$hasProgress) {
+            return;
+        }
+        if ($this->progressBar !== null) {
+            $this->progressBar->display();
+            return;
+        }
+
+        $this->displayFallbackProgress();
     }
 
     private function executeCommandAllowNoModuleChanges(array $arguments, string $error): void
@@ -566,7 +756,7 @@ final class EnergeticBenchmarkRunner
     private function runColdPhase(string $state): array
     {
         $attackFiles = [];
-        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+        for ($round = 1; $round <= $this->benchmarkRepeats; $round++) {
             foreach ($this->targetFiles as $index => $target) {
                 $this->flushMagentoCache();
                 $this->prewarmHomePages();
@@ -581,6 +771,7 @@ final class EnergeticBenchmarkRunner
                         $index
                     )
                 );
+                $this->advanceProgressBar();
                 $attackFiles[] = $attackPath;
             }
         }
@@ -598,10 +789,11 @@ final class EnergeticBenchmarkRunner
                 $warmPath,
                 'warm-' . $state . '-t' . $index
             );
+            $this->advanceProgressBar();
         }
 
         $attackFiles = [];
-        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+        for ($round = 1; $round <= $this->benchmarkRepeats; $round++) {
             foreach ($this->targetFiles as $index => $target) {
                 $attackPath = $this->attackPath('hot', $state, $round, $index);
                 $this->runVegetaAttack(
@@ -614,6 +806,7 @@ final class EnergeticBenchmarkRunner
                         $index
                     )
                 );
+                $this->advanceProgressBar();
                 $attackFiles[] = $attackPath;
             }
         }
@@ -691,7 +884,7 @@ final class EnergeticBenchmarkRunner
                 $round = (int) $attackParts[3];
                 $targetIndex = (int) $attackParts[4];
                 if ($round < 1
-                    || $round > self::BENCHMARK_REPEATS
+                    || $round > $this->benchmarkRepeats
                     || !isset($this->targetFiles[$targetIndex])
                 ) {
                     throw new RuntimeException('Vegeta result has an out-of-range round or target index.');
@@ -760,7 +953,7 @@ final class EnergeticBenchmarkRunner
             throw new RuntimeException('Vegeta results do not contain every product target.');
         }
         $expectedTargetIndexes = array_keys($this->targetFiles);
-        for ($round = 1; $round <= self::BENCHMARK_REPEATS; $round++) {
+        for ($round = 1; $round <= $this->benchmarkRepeats; $round++) {
             if (!isset($roundTargetCounts[$round])) {
                 throw new RuntimeException('Vegeta produced incomplete target coverage for a benchmark round.');
             }
@@ -781,7 +974,7 @@ final class EnergeticBenchmarkRunner
         $totalSamples = 0;
         $failedSamples = 0;
         foreach ($observations as $observation) {
-            if (count($observation['rounds']) !== self::BENCHMARK_REPEATS) {
+            if (count($observation['rounds']) !== $this->benchmarkRepeats) {
                 throw new RuntimeException('A target does not have exactly the configured repeat count.');
             }
             $totalSamples += $observation['samples'];
@@ -916,7 +1109,7 @@ final class EnergeticBenchmarkRunner
         echo sprintf(
             "  %s: fastest-per-URL mean across %d rounds %.3f ms/request; %d/%d URLs had a success; measured samples %d; failed samples %d\n",
             $label,
-            self::BENCHMARK_REPEATS,
+            $this->benchmarkRepeats,
             $metrics['mean_ms'],
             $metrics['successful_targets'],
             $metrics['total_targets'],
@@ -997,8 +1190,9 @@ final class EnergeticBenchmarkRunner
 
 try {
     (new EnergeticBenchmarkRunner())->run(
-        in_array('--debug', $argv, true),
-        in_array('--worker-mode', $argv, true)
+        $benchmarkOptions['debug'],
+        $benchmarkOptions['worker_mode'],
+        $benchmarkOptions['repeats']
     );
 } catch (Throwable $exception) {
     fwrite(STDERR, 'ERROR: ' . $exception->getMessage() . PHP_EOL);
