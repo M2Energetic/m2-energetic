@@ -16,6 +16,8 @@ Flat lists of SQL queries for a page view are parallelized, and the entire batch
 - Magento Open Source / Commerce 2.4.6–2.4.10+
 - MageOS 3.0.0–4.0.0+
 - Hyva
+- [Opengento FrankenPHP](https://github.com/opengento/magento2-frankengento)
+- [MageOS Labs module worker mode](https://github.com/mage-os-lab/module-worker-mode)
 
 The PDP (product detail page) is currently supported. On a clean Magento installation, the optimization delivers a speed improvement of around 25 ms—roughly the time taken by regular queries during a Magento 2 PDP request.
 
@@ -234,6 +236,8 @@ Magento 2 (Energetic module)
 Magento and the scheduler need access to the same MySQL database and Redis service. In addition to UDP triggers, the scheduler listens for TCP messages on its configured TCP address for request/response operations.
 
 ## Benchmarking
+
+For reliable results, run the benchmark on a quiet machine with no CPU-intensive tasks and low I/O activity.
 
 Run both commands from the Magento root. First, generate the Vegeta target files from previously collected samples. `max-urls` is the positive maximum number of product URLs to generate per product type per store. Then run the benchmark using those target files:
 
