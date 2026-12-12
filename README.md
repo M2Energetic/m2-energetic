@@ -9,6 +9,7 @@ Flat lists of SQL queries for a page view are parallelized, and the entire batch
 ## Requirements
 
 - PHP 7.1–8.5+
+- Go and [Vegeta](https://github.com/tsenart/vegeta) — required to run the benchmark
 
 ## Compatibility
 
@@ -20,7 +21,7 @@ The PDP (product detail page) is currently supported. On a clean Magento install
 
 The project includes an extensive benchmark script for evaluating the effectiveness of the optimization.
 
-Much greater speed improvements, in the range of 130 ms+ are possible in feature-rich Magento projects with extensive functionality on product pages. This requires collecting samples of SQL query lists for the relevant pages and processing them into schedules. This capability will be provided by the `m2-energetic-collector` module, which is currently in preparation.
+Much greater speed improvements, in the range of 130 ms+ are possible in feature-rich Magento projects with extensive functionality on product pages. This requires collecting samples of SQL query lists for the relevant pages and processing them into schedules. This capability will be provided by the `m2-energetic-collector` module, which is currently in preparation. This is also the case when you have DB table prefix set on your Magento 2 DB.
 
 ## Installation
 
@@ -35,7 +36,7 @@ bin/magento cache:flush
 
 ## Configuration
 
-Add the `energetic` array to the top level of `app/etc/env.php`. The example below shows the available settings and their defaults. Optional connection overrides and the API key are commented out.
+By default no specific configuration is required. If you want to change settings add the `energetic` array to the top level of `app/etc/env.php`. The example below shows the available settings and their defaults. Optional connection overrides and the API key are commented out.
 
 ```php
 'energetic' => [
@@ -45,7 +46,8 @@ Add the `energetic` array to the top level of `app/etc/env.php`. The example bel
     // Enable table blacklisting based on database writes. Default: true.
     'tables_blacklist_enabled' => true,
 
-    // Select the schedule set to use. Default: 'default'.
+    // Select the schedule set to use. Default: 'default'
+    // or 'custom' in case of schedule generated from custom samples
     'schedule_type' => 'default',
 
     // Optional API key for schedule-generation API integrations.
@@ -213,3 +215,55 @@ crypt_key = "<generated-64-character-hex-key>"
 ```
 
 The durations use Go duration syntax (for example, `"10s"`, `"20ms"`, or `"2m"`). The scheduler also accepts environment-variable overrides prefixed with `M2ENERGETIC_SCHEDULER_` (for example, `M2ENERGETIC_SCHEDULER_PIPELINE_CONCURRENCY`). `enable_cron` is read by the Magento module; the other listed options are scheduler settings.
+
+## Scheduler component
+
+The scheduler is a separate, long-running process packaged with M2Energetic as a platform-specific binary. Magento cron manages its lifecycle, so it stays available between storefront requests rather than being launched for each request.
+
+For a supported page request, the Energetic module sends the scheduler an encrypted UDP trigger with the request context. The scheduler selects the corresponding schedule and runs its SQL queries concurrently against Magento's MySQL database, then publishes the results to Redis. While Magento renders the page, the module looks up query results in Redis. If a result is not available, Magento executes that query against MySQL as usual.
+
+```text
+Magento 2 (Energetic module)
+  ├── encrypted UDP trigger ──> Scheduler (long-running process)
+  │                               ├── executes scheduled SQL ──> MySQL
+  │                               └── publishes results ───────> Redis
+  ├── reads scheduled results <───────────────────────────────── Redis
+  └── cache miss: executes query ───────────────────────────────> MySQL
+```
+
+Magento and the scheduler need access to the same MySQL database and Redis service. In addition to UDP triggers, the scheduler listens for TCP messages on its configured TCP address for request/response operations.
+
+## Benchmarking
+
+Run both commands from the Magento root. First, generate the Vegeta target files from previously collected samples. `max-urls` is the positive maximum number of product URLs to generate per product type per store. Then run the benchmark using those target files:
+
+```bash
+php vendor/pcode/m2-energetic/tests/benchmark/generate_targets_files.php <max-urls>
+```
+
+```bash
+php vendor/pcode/m2-energetic/tests/benchmark/run_benchmark.php
+```
+
+The benchmark requires the Vegeta CLI (`attack`, `report`, and `encode`) and system `curl`. The CI benchmark uses Vegeta `12.12.0`. To install that pinned release on Linux x86_64 into `~/.local/bin`:
+
+```bash
+VEGETA_VERSION=12.12.0
+VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_amd64.tar.gz"
+VEGETA_ARCHIVE_PATH="$HOME/.cache/$VEGETA_ARCHIVE"
+VEGETA_URL="https://github.com/tsenart/vegeta/releases/download/v${VEGETA_VERSION}/${VEGETA_ARCHIVE}"
+VEGETA_SHA256=e7ce26c8fa4b9e1a3668aa7f82a4d77fca6a6d955f8dd5e843816115cc568450
+
+mkdir -p "$HOME/.cache" "$HOME/.local/bin"
+curl --fail --location "$VEGETA_URL" --output "$VEGETA_ARCHIVE_PATH"
+printf '%s  %s\n' "$VEGETA_SHA256" "$VEGETA_ARCHIVE_PATH" | sha256sum --check
+tar -xzf "$VEGETA_ARCHIVE_PATH" -C "$HOME/.local/bin" vegeta
+export PATH="$HOME/.local/bin:$PATH"
+vegeta -version
+```
+
+On macOS, install Vegeta with Homebrew:
+
+```bash
+brew install vegeta
+```
