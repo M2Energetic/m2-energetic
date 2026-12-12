@@ -429,6 +429,10 @@ try {
     $targets = file_get_contents($root . '/var/energetic/benchmark/targets_guest.txt');
     [$code, $output] = runBenchmarkFixture($runner, $root, $bin, $log, false);
     assertBenchmark($code === 0, 'Benchmark failed: ' . $output);
+    assertBenchmark(
+        strpos($output, 'For stable benchmark make sure testing machine is quiet (no high CPU tasks, no high I/O)') !== false,
+        'Benchmark did not display the machine-load notice.'
+    );
     assertBenchmark(file_get_contents($root . '/var/energetic/benchmark/targets_guest.txt') === $targets, 'Targets were modified.');
     foreach (['Cold requests:', 'Hot requests:', 'All measured cold + hot requests', 'Average latency saved: +100.000 ms/request', 'Average latency saved: +50.000 ms/request', 'Average latency saved: +75.000 ms/request', 'fastest-per-URL mean'] as $expected) {
         assertBenchmark(strpos($output, $expected) !== false, 'Missing summary field: ' . $expected);

@@ -163,6 +163,7 @@ final class EnergeticBenchmarkRunner
             $this->snapshotTargetFiles();
             $initialState['temporary_directory'] = $this->temporaryDirectory;
             $this->writeRecoveryMarker($initialState);
+            echo "For stable benchmark make sure testing machine is quiet (no high CPU tasks, no high I/O)\n";
             $this->initializeProgressBar();
 
             $coldStates = [false, true];
