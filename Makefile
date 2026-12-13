@@ -1,4 +1,4 @@
-.PHONY: test test-all test-php test-php-local test-benchmark
+.PHONY: test test-all test-php test-php-local
 
 PHPUNIT ?= ../../../vendor/bin/phpunit
 PHP ?= php
@@ -35,7 +35,7 @@ define run_phpunit_local
 	$(PHP) -d auto_prepend_file=$(CURDIR)/tests/local_component_registrar.php $(PHPUNIT) -c "$$config"
 endef
 
-test: test-php test-php-local test-benchmark
+test: test-php test-php-local
 
 test-all: test
 
@@ -44,6 +44,3 @@ test-php:
 
 test-php-local:
 	$(call run_phpunit_local,phpunit-local)
-
-test-benchmark:
-	$(PHP) tests/benchmark/run_benchmark_test.php

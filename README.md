@@ -23,7 +23,7 @@ The PDP (product detail page) is currently supported. On a clean Magento install
 
 The project includes an extensive benchmark script for evaluating the effectiveness of the optimization.
 
-Much greater speed improvements, in the range of 130 ms+ are possible in feature-rich Magento projects with extensive functionality on product pages. This requires collecting samples of SQL query lists for the relevant pages and processing them into schedules. This capability is provided by the [`m2-energetic-collector` module](https://github.com/M2Energetic/m2-energetic-collector). This is also the case when you have DB table prefix set on your Magento 2 DB.
+Much greater speed improvements, in the range of 130 ms+ are possible in feature-rich Magento projects with extensive functionality on product pages. This requires collecting samples of SQL query lists for the relevant pages and processing them into schedules. This capability is provided by the [`pcode/m2-energetic-collector` module](https://github.com/M2Energetic/m2-energetic-collector). This is also the case when you have DB table prefix set on your Magento 2 DB.
 
 ## Installation
 
@@ -238,37 +238,6 @@ Magento and the scheduler need access to the same MySQL database and Redis servi
 
 ## Benchmarking
 
+Refer to the documentation of [`pcode/m2-energetic-benchmark` module](https://github.com/M2Energetic/m2-energetic-benchmark)
+
 For reliable results, run the benchmark on a quiet machine with no CPU-intensive tasks and low I/O activity.
-
-Run both commands from the Magento root. First, generate the Vegeta target files from previously collected samples. `max-urls` is the positive maximum number of product URLs to generate per product type per store. Then run the benchmark using those target files:
-
-```bash
-php vendor/pcode/m2-energetic/tests/benchmark/generate_targets_files.php <max-urls>
-```
-
-```bash
-php vendor/pcode/m2-energetic/tests/benchmark/run_benchmark.php
-```
-
-The benchmark requires the Vegeta CLI (`attack`, `report`, and `encode`) and system `curl`. The CI benchmark uses Vegeta `12.12.0`. To install that pinned release on Linux x86_64 into `~/.local/bin`:
-
-```bash
-VEGETA_VERSION=12.12.0
-VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_amd64.tar.gz"
-VEGETA_ARCHIVE_PATH="$HOME/.cache/$VEGETA_ARCHIVE"
-VEGETA_URL="https://github.com/tsenart/vegeta/releases/download/v${VEGETA_VERSION}/${VEGETA_ARCHIVE}"
-VEGETA_SHA256=e7ce26c8fa4b9e1a3668aa7f82a4d77fca6a6d955f8dd5e843816115cc568450
-
-mkdir -p "$HOME/.cache" "$HOME/.local/bin"
-curl --fail --location "$VEGETA_URL" --output "$VEGETA_ARCHIVE_PATH"
-printf '%s  %s\n' "$VEGETA_SHA256" "$VEGETA_ARCHIVE_PATH" | sha256sum --check
-tar -xzf "$VEGETA_ARCHIVE_PATH" -C "$HOME/.local/bin" vegeta
-export PATH="$HOME/.local/bin:$PATH"
-vegeta -version
-```
-
-On macOS, install Vegeta with Homebrew:
-
-```bash
-brew install vegeta
-```
