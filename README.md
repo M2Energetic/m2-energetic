@@ -173,8 +173,9 @@ pipeline_concurrency = 4
 max_materialized_queries = 10000
 # Per-pipeline execution limit. Use a Go duration string. Default: 10s.
 max_execution_time = "10s"
-# Lifetime, in seconds, of scheduler results cached in Redis. Default: 100.
-redis_cache_lifetime_sec = 100
+# Lifetime of scheduler results cached in Redis. Use a Go duration string.
+# Default: 100s. Set to "0s" to disable expiration.
+redis_cache_lifetime = "100s"
 # How often partial cache results are saved. Default: 20ms.
 part_cache_save_interval = "20ms"
 
