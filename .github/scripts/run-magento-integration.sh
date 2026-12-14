@@ -598,6 +598,12 @@ composer() {
     php "$COMPOSER_BIN" "$@"
 }
 
+if [[ "$MAGENTO_VERSION" == 2.4.9 ]]; then
+    log 'Allowing Magento 2.4.9 CI dependency resolution for the reviewed Predis advisories'
+    composer config --global --merge --json policy.advisories.ignore-id \
+        '{"PKSA-b567-hr8h-6y87":{"on-block":false,"reason":"Magento 2.4.9 CI requires Predis 2.x; retain audit reporting while allowing dependency resolution."},"PKSA-f9j7-4qg7-xnh7":{"on-block":false,"reason":"Magento 2.4.9 CI requires Predis 2.x; retain audit reporting while allowing dependency resolution."}}'
+fi
+
 log 'Checking Magento runtime requirements and PHP extensions'
 [[ "$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" == "$PHP_VERSION" ]] || {
     echo "The active PHP CLI version does not match $PHP_VERSION." >&2
