@@ -131,7 +131,13 @@ class SqlResultFromRedisProvider
                         $partsDatas[] = $partData;
                     }
 
-                    $this->allData = array_merge($this->allData ?? [], ...$partsDatas);
+                    $this->allData = $this->allData ?? [];
+                    // $key can be long numeric - do not use array_merge() here
+                    foreach ($partsDatas as $partsData) {
+                        foreach ($partsData as $key => $value) {
+                            $this->allData[$key] = $value;
+                        }
+                    }
 
                     if ($shouldDoStats) {
                         if (false !== $this->allData) {
