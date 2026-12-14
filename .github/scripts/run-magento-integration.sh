@@ -171,6 +171,87 @@ wait_for_opensearch() {
     return 1
 }
 
+configure_opensearch_ci_disk_watermarks() {
+    local base_url="http://${OPENSEARCH_HOST}:${OPENSEARCH_PORT}"
+    local settings_file="$LOG_DIR/opensearch-disk-settings.json"
+    local disk_stats_file="$LOG_DIR/opensearch-disk-stats.json"
+    local preflight_index="m2energetic-ci-disk-preflight-$(date +%s)-$$"
+    local settings_payload='{"persistent":{"cluster.routing.allocation.disk.watermark.low":"5gb","cluster.routing.allocation.disk.watermark.high":"3gb","cluster.routing.allocation.disk.watermark.flood_stage":"2gb"}}'
+
+    log 'Configuring OpenSearch CI disk watermarks with absolute free-space limits'
+    curl --fail --silent --show-error --max-time 15 \
+        --request PUT \
+        --header 'Content-Type: application/json' \
+        --data-binary "$settings_payload" \
+        "$base_url/_cluster/settings" > "$settings_file"
+    php -r '
+        $response = json_decode(file_get_contents($argv[1]), true);
+        exit(is_array($response) && ($response["acknowledged"] ?? false) ? 0 : 1);
+    ' "$settings_file" || {
+        echo 'OpenSearch did not acknowledge the CI disk watermark settings.' >&2
+        return 1
+    }
+
+    curl --fail --silent --show-error --max-time 15 \
+        "$base_url/_nodes/stats/fs" \
+        > "$disk_stats_file"
+    php -r '
+        $response = json_decode(file_get_contents($argv[1]), true);
+        $minimumAvailableBytes = null;
+        foreach (($response["nodes"] ?? []) as $node) {
+            foreach (($node["fs"]["data"] ?? []) as $dataPath) {
+                if (!isset($dataPath["available_in_bytes"])) {
+                    continue;
+                }
+                $availableBytes = (int) $dataPath["available_in_bytes"];
+                if (null === $minimumAvailableBytes || $availableBytes < $minimumAvailableBytes) {
+                    $minimumAvailableBytes = $availableBytes;
+                }
+            }
+        }
+        if (null === $minimumAvailableBytes) {
+            fwrite(STDERR, "OpenSearch did not report available disk space.\n");
+            exit(1);
+        }
+        printf("OpenSearch minimum available disk space: %.2f GiB\n", $minimumAvailableBytes / 1073741824);
+        if ($minimumAvailableBytes < 5 * 1073741824) {
+            fwrite(STDERR, "OpenSearch has less than the configured 5 GiB low watermark available.\n");
+            exit(1);
+        }
+    ' "$disk_stats_file" || {
+        echo 'OpenSearch disk preflight failed; refusing to continue Magento setup.' >&2
+        return 1
+    }
+
+    curl --fail --silent --show-error --max-time 15 \
+        --request PUT \
+        --header 'Content-Type: application/json' \
+        --data-binary '{"persistent":{"cluster.blocks.create_index":false}}' \
+        "$base_url/_cluster/settings" > "$LOG_DIR/opensearch-create-index-block.json"
+    php -r '
+        $response = json_decode(file_get_contents($argv[1]), true);
+        exit(is_array($response) && ($response["acknowledged"] ?? false) ? 0 : 1);
+    ' "$LOG_DIR/opensearch-create-index-block.json" || {
+        echo 'OpenSearch did not acknowledge clearing the create-index block after passing disk preflight.' >&2
+        return 1
+    }
+
+    curl --fail --silent --show-error --max-time 15 \
+        --request PUT \
+        --header 'Content-Type: application/json' \
+        --data-binary '{"settings":{"index.number_of_shards":1,"index.number_of_replicas":0}}' \
+        "$base_url/$preflight_index" > "$LOG_DIR/opensearch-index-preflight.json" || {
+        echo 'OpenSearch still blocks index creation after applying the absolute disk watermarks.' >&2
+        return 1
+    }
+    curl --fail --silent --show-error --max-time 15 \
+        --request DELETE \
+        "$base_url/$preflight_index" > "$LOG_DIR/opensearch-index-preflight-delete.json" || {
+        echo 'Could not remove the temporary OpenSearch disk-preflight index.' >&2
+        return 1
+    }
+}
+
 stop_pid() {
     local pid=${1:-}
     local attempt
@@ -560,6 +641,7 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         echo 'OpenSearch snapshot returned an unexpected version.' >&2
         exit 1
     }
+    configure_opensearch_ci_disk_watermarks || exit 1
     kill -0 "$OPENSEARCH_PID" 2>/dev/null || {
         echo 'The OpenSearch process is no longer running after the readiness check.' >&2
         exit 1
@@ -578,6 +660,7 @@ else
         echo 'OpenSearch service container did not become ready.' >&2
         exit 1
     }
+    configure_opensearch_ci_disk_watermarks || exit 1
 fi
 
 COMPOSER_BIN=$(command -v composer)
