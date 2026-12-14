@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 MAGENTO_ROOT=${MAGENTO_ROOT:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/magento}
 MODULE_ROOT="$MAGENTO_ROOT/ci-module"
+BENCHMARK_PACKAGE="$MAGENTO_ROOT/vendor/pcode/m2-energetic-benchmark"
+BENCHMARK_SOURCE=${BENCHMARK_PACKAGE_SOURCE_DIR:-$MODULE_ROOT/.github/benchmark-package}
 BENCHMARK_DIRECTORY="$MAGENTO_ROOT/var/energetic/benchmark"
 WEB_PORT=${MAGENTO_WEB_PORT:-8080}
 VEGETA_VERSION=12.12.0
@@ -32,11 +34,28 @@ SCHEDULER_STARTED_BY_BENCHMARK=false
     printf 'Magento bootstrap not found below %s\n' "$MAGENTO_ROOT" >&2
     exit 1
 }
-[[ -f "$MODULE_ROOT/tests/benchmark/generate_targets_files.php" \
-    && -f "$MODULE_ROOT/tests/benchmark/run_benchmark.php" ]] || {
-    printf 'Magento benchmark scripts are missing from %s\n' "$MODULE_ROOT" >&2
+[[ -x "$MAGENTO_ROOT/bin/magento" \
+    && -f "$MAGENTO_ROOT/app/etc/config.php" \
+    && -f "$BENCHMARK_SOURCE/composer.json" \
+    && -f "$BENCHMARK_SOURCE/benchmark/run_benchmark.php" ]] || {
+    printf 'Magento CLI or benchmark package source is missing below %s\n' "$MODULE_ROOT" >&2
     exit 1
 }
+[[ -L "$BENCHMARK_PACKAGE" ]] || {
+    printf 'Benchmark package is not installed from the local checkout: %s\n' "$BENCHMARK_PACKAGE" >&2
+    exit 1
+}
+[[ "$(cd "$BENCHMARK_PACKAGE" && pwd -P)" == "$(cd "$BENCHMARK_SOURCE" && pwd -P)" ]] || {
+    printf 'Magento resolved the benchmark package to an unexpected source: %s\n' "$BENCHMARK_PACKAGE" >&2
+    exit 1
+}
+php -r '
+$config = require $argv[1];
+if (1 !== ($config["modules"]["PCODE_M2EnergeticBenchmark"] ?? 0)) {
+    fwrite(STDERR, "PCODE_M2EnergeticBenchmark is not enabled.\n");
+    exit(1);
+}
+' "$MAGENTO_ROOT/app/etc/config.php"
 
 mkdir -p "$MAGENTO_ROOT/var/log" "$BENCHMARK_DIRECTORY" "$VEGETA_INSTALL_DIRECTORY"
 
@@ -332,14 +351,13 @@ done
     cat "$WEB_LOG" >&2 2>/dev/null || true
     exit 1
 }
-
 (
     cd "$MAGENTO_ROOT"
-    php "$MODULE_ROOT/tests/benchmark/generate_targets_files.php" 1
+    php bin/magento energetic-benchmark:generate-targets 1 --use-samples
 )
 
 printf 'Running the Energetic benchmark using the generated targets. This changes module state and runs DI compilation; the runner restores the original module state.\n'
 (
     cd "$MAGENTO_ROOT"
-    php "$MODULE_ROOT/tests/benchmark/run_benchmark.php"
+    php "$BENCHMARK_PACKAGE/benchmark/run_benchmark.php"
 )

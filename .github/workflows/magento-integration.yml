@@ -141,6 +141,16 @@ jobs:
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/install-m2energetic-collector.sh"
 
+      - name: Install M2EnergeticBenchmark (act only)
+        if: ${{ env.ACT }}
+        env:
+          MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
+          MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
+          BENCHMARK_PACKAGE_SOURCE_DIR: /opt/act-input/m2-energetic-benchmark
+        run: >-
+          bash
+          "$RUNNER_TEMP/magento/ci-module/.github/scripts/install-m2energetic-benchmark.sh"
+
       - name: Collect Magento samples (act only)
         if: ${{ env.ACT }}
         run: >-
@@ -149,6 +159,8 @@ jobs:
 
       - name: Run Magento benchmark (act only)
         if: ${{ env.ACT }}
+        env:
+          BENCHMARK_PACKAGE_SOURCE_DIR: /opt/act-input/m2-energetic-benchmark
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/run-benchmark.sh"
