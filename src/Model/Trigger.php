@@ -192,7 +192,7 @@ class Trigger
             }
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::DEBUG_WAIT_AFTER_TRIGGER)) {
-                // giva scheduler time to finish schedule processing
+                // give scheduler time to finish schedule processing
                 sleep(3);
             }
 
