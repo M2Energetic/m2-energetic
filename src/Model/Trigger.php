@@ -192,9 +192,8 @@ class Trigger
             }
 
             if ($this->energeticConfigProvider->getConfig(ConfigMetadataInterface::DEBUG_WAIT_AFTER_TRIGGER)) {
-                // has to match DefaultMaxExecutionTime / MaxExecutionTime
-                // set in scheduler / config.toml
-                sleep(10);
+                // giva scheduler time to finish schedule processing
+                sleep(3);
             }
 
         } finally {
