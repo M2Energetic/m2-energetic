@@ -7,8 +7,11 @@ namespace PCODE\M2Energetic\Api;
 interface CollectMetadataInterface
 {
     public const FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW = 'catalog_product_view';
+    // TODO: productDetails is not reliable identifier (depends on GraphQl stack used on the frontend)
+    // public const FULL_ACTION_NAME_GRAPHQL_PRODUCT_DETAILS = 'graphql_productDetails';
     public const SUPPORTED_FULL_ACTION_NAMES = [
         self::FULL_ACTION_NAME_CATALOG_PRODUCT_VIEW,
+        // self::FULL_ACTION_NAME_GRAPHQL_PRODUCT_DETAILS,
     ];
     public const SUPPORTED_PRODUCT_TYPES = [
         'bundle',

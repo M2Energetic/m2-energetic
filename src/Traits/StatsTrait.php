@@ -14,7 +14,7 @@ trait StatsTrait
     /**
      * @return void
      */
-    private function initializeStats()
+    protected function initializeStats()
     {
         $stats = $this->energeticRegistry->get(RegistryMetadataInterface::STATS) ?? [];
         $stats = array_merge(

@@ -11,7 +11,7 @@ trait CollectTrait
     /**
      * @return bool
      */
-    private function isCollect()
+    protected function isCollect()
     {
         return $this->energeticRegistry->get(RegistryMetadataInterface::IS_COLLECT);
     }

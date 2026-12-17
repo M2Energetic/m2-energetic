@@ -31,57 +31,59 @@ class Trigger
     use DeferredDependenciesTrait;
     use StatsTrait;
 
-    private const INDEX_PHP_PREFIX = '/index.php';
+    protected const INDEX_PHP_PREFIX = '/index.php';
+
     /**
      * @var RequestInterface
      */
-    private $request;
+    protected $request;
 
     /**
      * @var StoreManagerInterface
      */
-    private $storeManager;
+    protected $storeManager;
 
     /**
      * @var ResourceConnection
      */
-    private $resourceConnection;
+    protected $resourceConnection;
 
     /**
      * @var MetadataPool
      */
-    private $metadataPool;
+    protected $metadataPool;
 
     /**
      * @var ConfigProvider
      */
-    private $energeticConfigProvider;
+    protected $energeticConfigProvider;
 
     /**
      * @var Registry
      */
-    private $energeticRegistry;
+    protected $energeticRegistry;
 
-    // TODO: duplicate and use in scheduler, remove from here
-    /**
-     * @var IsColdRequestProvider
-     */
-    private $isColdRequestProvider;
+    // TODO: remove
+    // // TODO: duplicate and use in scheduler, remove from here
+    // /**
+    //  * @var IsColdRequestProvider
+    //  */
+    // protected $isColdRequestProvider;
 
     /**
      * @var SqlUtil
      */
-    private $energeticSqlUtil;
+    protected $energeticSqlUtil;
 
     /**
      * @var TriggerPayloadProvider
      */
-    private $triggerPayloadProvider;
+    protected $triggerPayloadProvider;
 
     /**
      * @var SendPayloadService
      */
-    private $sendPayloadService;
+    protected $sendPayloadService;
 
     public function __construct(
         RequestInterface $request,
@@ -90,8 +92,9 @@ class Trigger
         MetadataPool $metadataPool,
         ConfigProvider $energeticConfigProvider,
         Registry $energeticRegistry,
+        // TODO: remove
         // TODO: duplicate and use in scheduler, remove from here
-        IsColdRequestProvider $isColdRequestProvider,
+        // IsColdRequestProvider $isColdRequestProvider,
         SqlUtil $energeticSqlUtil,
         TriggerPayloadProvider $triggerPayloadProvider,
         SendPayloadService $sendPayloadService
@@ -102,8 +105,9 @@ class Trigger
         $this->metadataPool = $metadataPool;
         $this->energeticConfigProvider = $energeticConfigProvider;
         $this->energeticRegistry = $energeticRegistry;
+        // TODO: remove
         // TODO: duplicate and use in scheduler, remove from here
-        $this->isColdRequestProvider = $isColdRequestProvider;
+        // $this->isColdRequestProvider = $isColdRequestProvider;
         $this->energeticSqlUtil = $energeticSqlUtil;
         $this->triggerPayloadProvider = $triggerPayloadProvider;
         $this->sendPayloadService = $sendPayloadService;
@@ -153,7 +157,7 @@ class Trigger
                 $storeCode,
                 $websiteId,
                 $websiteCode
-             ) = $this->getStoreAndWebsite($isLogStats);
+            ) = $this->getStoreAndWebsite($isLogStats);
 
             $currentProductId = $this->getCurrentProductId(
                 $storeId,
@@ -210,7 +214,7 @@ class Trigger
      *
      * @return array
      */
-    private function getStoreAndWebsite($isLogStats)
+    protected function getStoreAndWebsite($isLogStats)
     {
         $mtSMGS = null;
         if ($isLogStats) {
@@ -243,7 +247,7 @@ class Trigger
     /**
      * @return string|null
      */
-    private function getUri()
+    protected function getUri()
     {
         $uri = $this->request->getServerValue('REQUEST_URI');
         if (!$uri) {
@@ -262,7 +266,7 @@ class Trigger
      *
      * @return bool
      */
-    private function isRestApiRequest($fullUri)
+    protected function isRestApiRequest($fullUri)
     {
         return 0 === strpos($fullUri, '/rest/');
     }
@@ -272,7 +276,7 @@ class Trigger
      *
      * @return bool
      */
-    private function isGraphqlRequest($fullUri)
+    protected function isGraphqlRequest($fullUri)
     {
         return '/graphql' === $fullUri;
     }
@@ -282,7 +286,7 @@ class Trigger
      *
      * @return bool
      */
-    private function isBackendRequest($fullUri)
+    protected function isBackendRequest($fullUri)
     {
         $backendFrontName = $this->energeticConfigProvider->getConfig(ConfigMetadataInterface::BACKEND_FRONT_NAME);
         if ('/'.$backendFrontName.'/' === substr($fullUri, 0, strlen($backendFrontName) + 2)) {
@@ -298,7 +302,7 @@ class Trigger
      *
      * @return int|null
      */
-    private function getCurrentProductId($storeId, $uri)
+    protected function getCurrentProductId($storeId, $uri)
     {
         // if $uri contains /catalog/product/view/ then get ID from /id/NNNN part
         // (with or without trailing slash)
@@ -346,7 +350,7 @@ class Trigger
      *
      * @return bool
      */
-    private function validateProductId($productId)
+    protected function validateProductId($productId)
     {
         $this->energeticRegistry->set(RegistryMetadataInterface::INSIDE_ENERGETIC_QUERY, true);
         try {
@@ -376,7 +380,7 @@ class Trigger
     /**
      * @return void
      */
-    private function clearLogs()
+    protected function clearLogs()
     {
         if (!$this->energeticConfigProvider->getConfig(ConfigMetadataInterface::IS_LOG_PER_SESSION)
             && (
@@ -419,7 +423,7 @@ class Trigger
         $currentProductId
     ) {
         // TODO: duplicate and use in scheduler, remove from here
-        $isColdRequest = $this->isColdRequestProvider->provide($currentProductId);
+        $isColdRequest = $this->getIsColdRequestProvider()->provide($currentProductId);
         $this->energeticRegistry->set(RegistryMetadataInterface::IS_COLD_REQUEST, $isColdRequest);
 
         return $this->triggerPayloadProvider->provide(
