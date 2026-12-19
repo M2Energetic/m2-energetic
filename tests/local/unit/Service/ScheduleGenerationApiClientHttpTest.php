@@ -34,7 +34,7 @@ final class ScheduleGenerationApiClientHttpTest extends TestCase
         }
 
         $this->assertSame('awaiting_upload', $job['status']);
-        $this->assertSame('https://energetic.pczerkas.info/api/schedules', $transport->requests[0]['url']);
+        $this->assertSame('https://energetic.scors.net/api/schedules', $transport->requests[0]['url']);
         $this->assertSame('test-api-key', $transport->requests[0]['headers']['X-Energetic-Api-Key']);
         $this->assertSame('idempotency-test-1', $transport->requests[0]['headers']['Idempotency-Key']);
         $this->assertArrayNotHasKey('X-Energetic-Api-Key', $transport->requests[1]['headers']);
@@ -189,7 +189,7 @@ final class ScheduleGenerationTransportFake implements ScheduleGenerationTranspo
             'headers' => $this->headers,
             'body' => $body,
         ];
-        if (false !== strpos($url, 'energetic.pczerkas.info')) {
+        if (false !== strpos($url, 'energetic.scors.net')) {
             if (false !== strpos($url, '/complete') && null !== $this->nextApiStatus) {
                 $this->status = $this->nextApiStatus;
                 $this->body = $this->nextApiBody;
