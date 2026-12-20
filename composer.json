@@ -2,7 +2,6 @@
     "name": "pcode/m2-energetic",
     "description": "PCODE Magento 2 Energetic",
     "type": "magento2-component",
-    "version": "1.0.0",
     "license": [
         "MIT"
     ],
