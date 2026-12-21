@@ -2,14 +2,13 @@
 
 ![Magento 2 Energetic](media/M2Energetic.png)
 
-Magento 2 optimization operating at the SQL level.
+Magento 2 preloader optimization operating at the SQL level.
 
-Flat lists of SQL queries for a page view are parallelized, and the entire batch of parallelized queries is executed at the beginning of the request.
+Flat lists of SQL queries for a page view are templated, and the entire batch of parallelized queries is executed at the beginning of the request.
 
 ## Requirements
 
 - PHP 8.2–8.5+
-- Go and [Vegeta](https://github.com/tsenart/vegeta) — required to run the benchmark
 
 ## Compatibility
 
