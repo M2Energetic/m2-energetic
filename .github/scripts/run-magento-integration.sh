@@ -719,8 +719,9 @@ log 'Adding the current M2Energetic checkout as an in-project Composer path repo
 mv "$MODULE_SOURCE_DIR" "$MAGENTO_ROOT/ci-module"
 (
     cd "$MAGENTO_ROOT"
+    # Give the untagged path checkout a stable version matching the ^1.0 test requirement.
     composer config repositories.m2energetic \
-        '{"type":"path","url":"ci-module","options":{"symlink":true}}' --json
+        '{"type":"path","url":"ci-module","options":{"symlink":true,"versions":{"energetic/m2-energetic":"1.0.0"}}}' --json
     composer require --no-interaction --no-progress --prefer-dist energetic/m2-energetic:^1.0
 )
 

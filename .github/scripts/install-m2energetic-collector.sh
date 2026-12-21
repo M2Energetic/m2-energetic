@@ -25,8 +25,9 @@ log() {
 log 'Adding the local M2EnergeticCollector checkout to Magento Composer'
 (
     cd "$MAGENTO_ROOT"
+    # Give the untagged path checkout a stable version matching the ^1.0 test requirement.
     composer config repositories.m2energetic-collector \
-        "{\"type\":\"path\",\"url\":\"$COLLECTOR_SOURCE_DIR\",\"options\":{\"symlink\":true}}" --json
+        "{\"type\":\"path\",\"url\":\"$COLLECTOR_SOURCE_DIR\",\"options\":{\"symlink\":true,\"versions\":{\"energetic/m2-energetic-collector\":\"1.0.0\"}}}" --json
     composer require --no-interaction --no-progress energetic/m2-energetic-collector:^1.0
 )
 

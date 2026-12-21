@@ -38,8 +38,9 @@ if (1 !== ($config["modules"]["Energetic_M2EnergeticCollector"] ?? 0)) {
 log 'Adding the local M2EnergeticBenchmark package checkout to Magento Composer'
 (
     cd "$MAGENTO_ROOT"
+    # Give the untagged path checkout a stable version matching the ^1.0 test requirement.
     composer config repositories.m2energetic-benchmark \
-        "{\"type\":\"path\",\"url\":\"$BENCHMARK_PACKAGE_SOURCE\",\"options\":{\"symlink\":true}}" --json
+        "{\"type\":\"path\",\"url\":\"$BENCHMARK_PACKAGE_SOURCE\",\"options\":{\"symlink\":true,\"versions\":{\"energetic/m2-energetic-benchmark\":\"1.0.0\"}}}" --json
     composer require --no-interaction --no-progress energetic/m2-energetic-benchmark:^1.0
 )
 
