@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Test\Unit\Provider;
+namespace Energetic\M2Energetic\Test\Unit\Provider;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
-use PCODE\M2Energetic\Service\RedisDataService;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\SqlResultFromRedisProvider;
+use Energetic\M2Energetic\Service\RedisDataService;
 use PHPUnit\Framework\TestCase;
 
 final class SqlResultFromRedisProviderResetTest extends TestCase

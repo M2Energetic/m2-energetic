@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function ($class): void {
-    $prefix = 'PCODE\\M2Energetic\\';
+    $prefix = 'Energetic\\M2Energetic\\';
     if (strpos($class, $prefix) !== 0) {
         return;
     }
@@ -16,7 +16,7 @@ spl_autoload_register(static function ($class): void {
 });
 
 spl_autoload_register(static function ($class): void {
-    $prefix = 'PCODE\\M2EnergeticCollector\\';
+    $prefix = 'Energetic\\M2EnergeticCollector\\';
     if (strpos($class, $prefix) !== 0) {
         return;
     }

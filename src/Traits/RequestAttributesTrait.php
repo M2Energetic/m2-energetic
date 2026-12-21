@@ -2,29 +2,27 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Traits;
+namespace Energetic\M2Energetic\Traits;
 
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Framework\Locale\Resolver as LocaleResolver;
 use Magento\Store\Model\StoreManagerInterface;
-use PCODE\M2Energetic\Api\CollectMetadataInterface;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\UrlRequesterMetadataInterface;
-use PCODE\M2Energetic\Traits\CollectTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\SessionIdProvider;
+use Energetic\M2Energetic\Api\CollectMetadataInterface;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\UrlRequesterMetadataInterface;
+use Energetic\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Traits\DeferredDependenciesTrait;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\SessionIdProvider;
 use Psr\Log\LoggerInterface;
 
 trait RequestAttributesTrait
 {
     use CollectTrait;
     use DeferredDependenciesTrait;
-
-    private const FORWARD_MARK = '__';
 
     /**
      * @var StoreManagerInterface

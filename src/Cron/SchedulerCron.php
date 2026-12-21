@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
 
-namespace PCODE\M2Energetic\Cron;
+namespace Energetic\M2Energetic\Cron;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
-use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
+use Energetic\M2Energetic\Api\SchedulerMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\SchedulerConfigProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
 class SchedulerCron
 {
-    private const ENERGETIC_VENDOR_DIRECTORY = 'vendor/pcode/m2-energetic';
+    private const ENERGETIC_VENDOR_DIRECTORY = 'vendor/energetic/m2-energetic';
     private const PROCESS_NAME_MARKER = 'm2energetic-scheduler';
     private const LOCK_FILE = 'scheduler/cron.lock';
     private const START_WAIT_SECONDS = 5;

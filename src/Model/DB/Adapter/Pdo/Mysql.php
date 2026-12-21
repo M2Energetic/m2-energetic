@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 
-namespace PCODE\M2Energetic\Model\DB\Adapter\Pdo;
+namespace Energetic\M2Energetic\Model\DB\Adapter\Pdo;
 
 use Magento\Framework\DB\Adapter\Pdo\Mysql as CoreMysql;
 use Magento\Framework\DB\LoggerInterface;
@@ -13,17 +13,17 @@ use Magento\Framework\Serialize\SerializerInterface;
 use Magento\Framework\Stdlib\DateTime;
 use Magento\Framework\Stdlib\StringUtils;
 // use Magento\Framework\Exception\LocalizedException; // TODO: remove
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Provider\SqlCacheIdProvider as EnergeticSqlCacheIdProvider;
-use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider as EnergeticSqlResultFromRedisProvider;
-use PCODE\M2Energetic\Traits\CollectTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
-use PCODE\M2Energetic\Traits\StatsTrait;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\ResultTypeMetadataInterface;
+use Energetic\M2Energetic\Api\StatsMetadataInterface;
+use Energetic\M2Energetic\Model\Registry as EnergeticRegistry;
+use Energetic\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
+use Energetic\M2Energetic\Provider\SqlCacheIdProvider as EnergeticSqlCacheIdProvider;
+use Energetic\M2Energetic\Provider\SqlResultFromRedisProvider as EnergeticSqlResultFromRedisProvider;
+use Energetic\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Traits\DeferredDependenciesTrait;
+use Energetic\M2Energetic\Traits\StatsTrait;
 use Zend_Db_Select;
 
 /**

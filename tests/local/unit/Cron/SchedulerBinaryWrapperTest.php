@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Tests\Local\Unit\Cron;
+namespace Energetic\M2Energetic\Tests\Local\Unit\Cron;
 
 use PHPUnit\Framework\TestCase;
 

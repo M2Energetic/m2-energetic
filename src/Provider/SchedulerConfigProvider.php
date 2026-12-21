@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
-use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
+use Energetic\M2Energetic\Api\SchedulerMetadataInterface;
 
 class SchedulerConfigProvider
 {

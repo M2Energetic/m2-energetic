@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Framework\App\ResourceConnection;
-use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Model\Registry as EnergeticRegistry;
+use Energetic\M2Energetic\Traits\CollectTrait;
 
 class ProductLinkProductIdsProvider
 {

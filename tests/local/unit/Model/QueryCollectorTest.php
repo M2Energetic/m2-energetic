@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Model\MySqlComments;
-use PCODE\M2Energetic\Model\QueryCollector;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\BacktraceProvider;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2EnergeticCollector\Model\CollectionIteratorManager;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\ResultTypeMetadataInterface;
+use Energetic\M2Energetic\Model\MySqlComments;
+use Energetic\M2Energetic\Model\QueryCollector;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\BacktraceProvider;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2EnergeticCollector\Model\CollectionIteratorManager;
 use PHPUnit\Framework\TestCase;
 
 final class QueryCollectorTest extends TestCase

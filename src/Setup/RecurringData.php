@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Setup;
+namespace Energetic\M2Energetic\Setup;
 
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Setup\InstallDataInterface;
 use Magento\Framework\Setup\ModuleContextInterface;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
-use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
+use Energetic\M2Energetic\Provider\SchedulerConfigProvider;
 use RuntimeException;
 
 class RecurringData implements InstallDataInterface

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Traits;
+namespace Energetic\M2Energetic\Traits;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\StatsMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
 
 trait StatsTrait
 {

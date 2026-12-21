@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Api;
+namespace Energetic\M2Energetic\Api;
 
 interface CacheMetadataInterface
 {

@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Catalog\Api\Data\CategoryInterface;
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Model\Util\Sql as SqlUtil;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Traits\DeferredDependenciesTrait;
 use Zend_Db_Expr;
 use Zend_Db_Select;
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model\Util;
+namespace Energetic\M2Energetic\Model\Util;
 
 class Sql
 {

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 namespace {
-    use PCODE\M2Energetic\Provider\ConfigProvider;
+    use Energetic\M2Energetic\Provider\ConfigProvider;
     use PHPUnit\Framework\TestCase;
 
     final class ConfigProviderRedisConnectionTest extends TestCase

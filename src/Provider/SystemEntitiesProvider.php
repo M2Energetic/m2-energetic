@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Directory\Model\Currency;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Store\Model\StoreManagerInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Model\Util\Sql as SqlUtil;
 use Zend_Db_Expr;
 
 class SystemEntitiesProvider

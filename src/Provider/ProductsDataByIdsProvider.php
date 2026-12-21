@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\UrlRewrite\Service\V1\Data\UrlRewrite;
-use PCODE\M2Energetic\Api\CollectMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Api\CollectMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
 
 class ProductsDataByIdsProvider
 {

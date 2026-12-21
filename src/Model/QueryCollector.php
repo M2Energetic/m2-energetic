@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 
-namespace PCODE\M2Energetic\Model;
+namespace Energetic\M2Energetic\Model;
 
 use InvalidArgumentException;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Model\MySqlComments;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
-use PCODE\M2Energetic\Traits\HtmlBlockExclusionTrait;
-use PCODE\M2Energetic\Traits\SqlTrait;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\ResultTypeMetadataInterface;
+use Energetic\M2Energetic\Model\MySqlComments;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Traits\DeferredDependenciesTrait;
+use Energetic\M2Energetic\Traits\HtmlBlockExclusionTrait;
+use Energetic\M2Energetic\Traits\SqlTrait;
 use Zend_Db_Expr;
 use Zend_Db_Select;
 

@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Framework\Exception\LocalizedException;
-use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\Payload\AutoProductsPayloadProvider;
-use PCODE\M2Energetic\Provider\ProductsDataByIdsProvider;
-use PCODE\M2Energetic\Service\SendPayloadService;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Api\MessageTypeMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\Payload\AutoProductsPayloadProvider;
+use Energetic\M2Energetic\Provider\ProductsDataByIdsProvider;
+use Energetic\M2Energetic\Service\SendPayloadService;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
 
 class AutoProductsProvider
 {

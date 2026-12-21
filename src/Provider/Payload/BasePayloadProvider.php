@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider\Payload;
+namespace Energetic\M2Energetic\Provider\Payload;
 
 class BasePayloadProvider
 {

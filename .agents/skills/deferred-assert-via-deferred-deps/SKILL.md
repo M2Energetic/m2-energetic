@@ -1,11 +1,11 @@
 ---
 name: deferred-assert-via-deferred-deps
-description: Enforces that any new PHP class using PCODE\M2Energetic\Traits\DeferredAssertTrait is consumed elsewhere in the M2Energetic module only through PCODE\M2Energetic\Traits\DeferredDependenciesTrait (and never via direct constructor injection or instantiation). Use whenever a new class with DeferredAssertTrait is added under repository src/.
+description: Enforces that any new PHP class using Energetic\M2Energetic\Traits\DeferredAssertTrait is consumed elsewhere in the M2Energetic module only through Energetic\M2Energetic\Traits\DeferredDependenciesTrait (and never via direct constructor injection or instantiation). Use whenever a new class with DeferredAssertTrait is added under repository src/.
 ---
 
 # DeferredAssert classes must always be resolved through DeferredDependenciesTrait
 
-This skill governs how PHP classes that `use PCODE\M2Energetic\Traits\DeferredAssertTrait`
+This skill governs how PHP classes that `use Energetic\M2Energetic\Traits\DeferredAssertTrait`
 are consumed by the rest of the M2Energetic module.
 
 ## Context and rationale
@@ -20,7 +20,7 @@ the context for which the class was designed.
 For that reason, the M2Energetic module follows a strict convention:
 
 > Every class that uses `DeferredAssertTrait` is consumed elsewhere **only** via
-> the getters defined in `PCODE\M2Energetic\Traits\DeferredDependenciesTrait`
+> the getters defined in `Energetic\M2Energetic\Traits\DeferredDependenciesTrait`
 > (e.g. `$this->getXxxProvider()`, `$this->getXxxService()`), which resolve the
 > dependency through `ObjectManager::getInstance()->get(...)` lazily, at the moment
 > of first use.
@@ -33,19 +33,19 @@ must not duplicate `use DeferredDependenciesTrait;` if another trait it already 
 ## When to use
 
 Whenever you add a new class under repository `src/` that has
-`use PCODE\M2Energetic\Traits\DeferredAssertTrait;` (directly or transitively, e.g.
+`use Energetic\M2Energetic\Traits\DeferredAssertTrait;` (directly or transitively, e.g.
 through `UrlRequesterTrait`).
 
 ## Steps
 
 1. **Identify the new class** - for example
-   `PCODE\M2Energetic\Provider\FooProvider`, which lists `DeferredAssertTrait`
+   `Energetic\M2Energetic\Provider\FooProvider`, which lists `DeferredAssertTrait`
    among its used traits.
 
 2. **Add a getter in `DeferredDependenciesTrait`**
    (repository `src/Traits/DeferredDependenciesTrait.php`):
 
-   - add `use PCODE\M2Energetic\Provider\FooProvider;` at the top of the file,
+   - add `use Energetic\M2Energetic\Provider\FooProvider;` at the top of the file,
    - add a private property with PHPDoc `@var FooProvider`,
    - add a private getter method following the style of the existing ones, e.g.:
 

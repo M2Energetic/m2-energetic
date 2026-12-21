@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 namespace {
-    use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-    use PCODE\M2Energetic\Provider\Payload\TriggerPayloadProvider;
+    use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+    use Energetic\M2Energetic\Provider\Payload\TriggerPayloadProvider;
     use PHPUnit\Framework\TestCase;
 
     final class TriggerPayloadProviderTest extends TestCase

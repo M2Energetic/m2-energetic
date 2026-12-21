@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model;
+namespace Energetic\M2Energetic\Model;
 
 class MySqlComments
 {

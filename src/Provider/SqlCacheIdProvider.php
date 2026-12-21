@@ -5,15 +5,15 @@ declare(strict_types=1);
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 // phpcs:disable Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\MySqlComments;
-use PCODE\M2Energetic\Traits\SqlTrait;
-use PCODE\M2Energetic\Traits\StatsTrait;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\StatsMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Model\MySqlComments;
+use Energetic\M2Energetic\Traits\SqlTrait;
+use Energetic\M2Energetic\Traits\StatsTrait;
+use Energetic\M2Energetic\Provider\ConfigProvider;
 use Psr\Log\LoggerInterface;
 use Zend_Db_Select;
 

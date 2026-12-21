@@ -103,11 +103,11 @@ namespace {
     use Magento\Customer\Model\Session as CustomerSession;
     use Magento\Framework\App\ResourceConnection;
     use Magento\Framework\EntityManager\MetadataPool;
-    use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-    use PCODE\M2Energetic\Model\Registry;
-    use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
-    use PCODE\M2Energetic\Provider\ConfigProvider;
-    use PCODE\M2EnergeticCollector\Provider\CurrentCustomerProvider;
+    use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+    use Energetic\M2Energetic\Model\Registry;
+    use Energetic\M2Energetic\Model\Util\Sql as SqlUtil;
+    use Energetic\M2Energetic\Provider\ConfigProvider;
+    use Energetic\M2EnergeticCollector\Provider\CurrentCustomerProvider;
     use PHPUnit\Framework\TestCase;
 
     final class CurrentCustomerProviderTest extends TestCase

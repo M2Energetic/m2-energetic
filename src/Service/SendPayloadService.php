@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Service;
+namespace Energetic\M2Energetic\Service;
 
 use Magento\Framework\Exception\LocalizedException;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Service\CryptographyService;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\MessageTypeMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Service\CryptographyService;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 

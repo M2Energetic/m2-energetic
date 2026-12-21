@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
+namespace Energetic\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
 
 use Magento\Framework\HTTP\Client\Curl;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationCurlClient;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationCurlClient;
 use PHPUnit\Framework\TestCase;
 
 final class ScheduleGenerationCurlClientTest extends TestCase

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Legacy.RestrictedCode.ZendDbSelect
 
-namespace PCODE\M2Energetic\Model;
+namespace Energetic\M2Energetic\Model;
 
-use PCODE\M2Energetic\Api\ResultTypeMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Api\ResultTypeMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Traits\CollectTrait;
 use Zend_Db_Select;
 
 class CollectSampleProcessor

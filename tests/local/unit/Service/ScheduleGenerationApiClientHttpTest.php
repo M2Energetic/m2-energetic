@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
+namespace Energetic\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
 
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationApiClientHttp;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationTransportInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationApiClientHttp;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationTransportInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

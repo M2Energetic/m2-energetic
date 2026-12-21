@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider\Payload;
+namespace Energetic\M2Energetic\Provider\Payload;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Model\Registry as EnergeticRegistry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\Payload\BasePayloadProvider;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Model\Registry as EnergeticRegistry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\Payload\BasePayloadProvider;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
 
 class AutoProductsPayloadProvider
 {

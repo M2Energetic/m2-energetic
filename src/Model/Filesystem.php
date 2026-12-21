@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model;
+namespace Energetic\M2Energetic\Model;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem as CoreFilesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
 
 class Filesystem
 {

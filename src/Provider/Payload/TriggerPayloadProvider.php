@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Provider\Payload;
+namespace Energetic\M2Energetic\Provider\Payload;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\SessionIdProvider;
-use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\SessionIdProvider;
+use Energetic\M2Energetic\Provider\SqlCacheIdProvider;
 
 class TriggerPayloadProvider
 {

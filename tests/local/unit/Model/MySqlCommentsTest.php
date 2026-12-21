@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use PCODE\M2Energetic\Model\MySqlComments;
+use Energetic\M2Energetic\Model\MySqlComments;
 use PHPUnit\Framework\TestCase;
 
 final class MySqlCommentsTest extends TestCase

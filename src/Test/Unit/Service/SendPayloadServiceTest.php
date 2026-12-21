@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Service;
+namespace Energetic\M2Energetic\Service;
 
 require_once __DIR__ . '/SendPayloadServiceSocketStub.php';
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\MessageTypeMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 

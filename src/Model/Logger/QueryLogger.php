@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model\Logger;
+namespace Energetic\M2Energetic\Model\Logger;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Traits\LoggerTrait;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Traits\LoggerTrait;
 
 class QueryLogger
 {
@@ -161,7 +161,7 @@ EOT
                 continue;
             }
 
-            $bindTemplate = isset($data['bind_template']) 
+            $bindTemplate = isset($data['bind_template'])
                 ? $this->formatBindTemplateForLog($data['bind_template'])
                 : 'null';
 
@@ -210,7 +210,7 @@ EOT
                 $formatted[$key] = $entry;
             }
         }
-        
+
         return var_export($formatted, true);
     }
 

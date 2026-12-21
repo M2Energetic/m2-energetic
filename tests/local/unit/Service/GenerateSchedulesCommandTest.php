@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2EnergeticCollector\Tests\Local\Unit\Console\Command;
+namespace Energetic\M2EnergeticCollector\Tests\Local\Unit\Console\Command;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2EnergeticCollector\Console\Command\GenerateSchedulesCommand;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationService;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2EnergeticCollector\Console\Command\GenerateSchedulesCommand;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationService;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 

@@ -6,6 +6,6 @@ use Magento\Framework\Component\ComponentRegistrar;
 
 ComponentRegistrar::register(
     ComponentRegistrar::MODULE,
-    'PCODE_M2Energetic',
+    'Energetic_M2Energetic',
     __DIR__
 );

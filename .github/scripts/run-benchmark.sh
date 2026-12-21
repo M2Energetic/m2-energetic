@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 MAGENTO_ROOT=${MAGENTO_ROOT:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/magento}
 MODULE_ROOT="$MAGENTO_ROOT/ci-module"
-BENCHMARK_PACKAGE="$MAGENTO_ROOT/vendor/pcode/m2-energetic-benchmark"
+BENCHMARK_PACKAGE="$MAGENTO_ROOT/vendor/energetic/m2-energetic-benchmark"
 BENCHMARK_SOURCE=${BENCHMARK_PACKAGE_SOURCE_DIR:-$MODULE_ROOT/.github/benchmark-package}
 BENCHMARK_DIRECTORY="$MAGENTO_ROOT/var/energetic/benchmark"
 WEB_PORT=${MAGENTO_WEB_PORT:-8080}
@@ -16,7 +16,7 @@ WEB_PID=
 WEB_LOG="$MAGENTO_ROOT/var/log/energetic-ci-benchmark-web.log"
 SCHEDULER_PID_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.pid"
 SCHEDULER_LOCK_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.lock"
-SCHEDULER_WRAPPER="$MAGENTO_ROOT/vendor/pcode/m2-energetic/bin/m2energetic-scheduler"
+SCHEDULER_WRAPPER="$MAGENTO_ROOT/vendor/energetic/m2-energetic/bin/m2energetic-scheduler"
 SCHEDULER_HOST=
 SCHEDULER_PORT=
 SCHEDULER_PID=
@@ -51,8 +51,8 @@ SCHEDULER_STARTED_BY_BENCHMARK=false
 }
 php -r '
 $config = require $argv[1];
-if (1 !== ($config["modules"]["PCODE_M2EnergeticBenchmark"] ?? 0)) {
-    fwrite(STDERR, "PCODE_M2EnergeticBenchmark is not enabled.\n");
+if (1 !== ($config["modules"]["Energetic_M2EnergeticBenchmark"] ?? 0)) {
+    fwrite(STDERR, "Energetic_M2EnergeticBenchmark is not enabled.\n");
     exit(1);
 }
 ' "$MAGENTO_ROOT/app/etc/config.php"

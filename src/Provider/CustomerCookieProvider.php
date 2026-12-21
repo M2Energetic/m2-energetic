@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 // phpcs:disable Magento2.Functions.DiscouragedFunction.Discouraged
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\Session\SaveHandlerInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider as EnergeticConfigProvider;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
 
 class CustomerCookieProvider
 {

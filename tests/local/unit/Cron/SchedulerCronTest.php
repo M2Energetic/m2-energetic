@@ -50,9 +50,9 @@ namespace Psr\Log {
 
 namespace {
     use Magento\Framework\App\Filesystem\DirectoryList;
-    use PCODE\M2Energetic\Cron\SchedulerCron;
-    use PCODE\M2Energetic\Provider\ConfigProvider;
-    use PCODE\M2Energetic\Provider\SchedulerConfigProvider;
+    use Energetic\M2Energetic\Cron\SchedulerCron;
+    use Energetic\M2Energetic\Provider\ConfigProvider;
+    use Energetic\M2Energetic\Provider\SchedulerConfigProvider;
     use PHPUnit\Framework\TestCase;
     use Psr\Log\LoggerInterface;
 

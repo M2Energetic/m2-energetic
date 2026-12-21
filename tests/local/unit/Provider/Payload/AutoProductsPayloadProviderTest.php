@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 namespace {
-    use PCODE\M2Energetic\Provider\Payload\AutoProductsPayloadProvider;
+    use Energetic\M2Energetic\Provider\Payload\AutoProductsPayloadProvider;
     use PHPUnit\Framework\TestCase;
 
     final class AutoProductsPayloadProviderTest extends TestCase

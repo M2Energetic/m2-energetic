@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2EnergeticCollector\Model\CollectionIteratorManager;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2EnergeticCollector\Model\CollectionIteratorManager;
 use PHPUnit\Framework\TestCase;
 
 final class CollectionIteratorManagerTest extends TestCase

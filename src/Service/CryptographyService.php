@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Service;
+namespace Energetic\M2Energetic\Service;
 
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Provider\ConfigProvider;
 
 class CryptographyService
 {

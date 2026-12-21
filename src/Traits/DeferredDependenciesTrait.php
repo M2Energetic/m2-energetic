@@ -2,39 +2,39 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Traits;
+namespace Energetic\M2Energetic\Traits;
 
 use Magento\Framework\App\ObjectManager;
-use PCODE\M2Energetic\Model\CollectSampleProcessor;
-use PCODE\M2Energetic\Model\Filesystem;
-use PCODE\M2Energetic\Model\Logger\QueryLogger;
-use PCODE\M2Energetic\Model\Logger\StatsLogger;
-use PCODE\M2Energetic\Model\Logger\TriggerTimeLogger;
-use PCODE\M2Energetic\Model\QueryCollector;
-use PCODE\M2Energetic\Model\Util\Reflection as ReflectionUtil;
-use PCODE\M2Energetic\Provider\AutoProductsProvider;
-use PCODE\M2Energetic\Provider\BacktraceProvider;
-use PCODE\M2Energetic\Provider\CurrentProductProvider;
-use PCODE\M2Energetic\Provider\CustomerCookieProvider;
-use PCODE\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
-use PCODE\M2EnergeticCollector\Model\CollectionIteratorManager;
-use PCODE\M2EnergeticCollector\Provider\AutoPathsProvider;
-use PCODE\M2EnergeticCollector\Provider\ConceptsProvider;
-use PCODE\M2EnergeticCollector\Provider\CurrentCustomerProvider;
-use PCODE\M2EnergeticCollector\Provider\DBSchemaProvider;
-use PCODE\M2EnergeticCollector\Provider\HomepageProductIdsProvider;
-use PCODE\M2EnergeticCollector\Provider\HomePageUrlProvider;
-use PCODE\M2EnergeticCollector\Provider\IsHtmlProvider;
-use PCODE\M2EnergeticCollector\Provider\IsHyvaProvider;
-use PCODE\M2EnergeticCollector\Provider\MetadataTablesDataProvider;
-use PCODE\M2EnergeticCollector\Provider\ProductsDataByPathsProvider;
-use PCODE\M2EnergeticCollector\Provider\SystemConfigProvider;
-use PCODE\M2EnergeticCollector\Service\FlushCachesService;
-use PCODE\M2EnergeticCollector\Service\ProcessCreatorService;
-use PCODE\M2EnergeticCollector\Service\UrlFetcherService;
-use PCODE\M2EnergeticCollector\Service\UrlRequester\UrlRequesterCurlService;
-use PCODE\M2EnergeticCollector\Service\UrlRequester\UrlRequesterNativeService;
+use Energetic\M2Energetic\Model\CollectSampleProcessor;
+use Energetic\M2Energetic\Model\Filesystem;
+use Energetic\M2Energetic\Model\Logger\QueryLogger;
+use Energetic\M2Energetic\Model\Logger\StatsLogger;
+use Energetic\M2Energetic\Model\Logger\TriggerTimeLogger;
+use Energetic\M2Energetic\Model\QueryCollector;
+use Energetic\M2Energetic\Model\Util\Reflection as ReflectionUtil;
+use Energetic\M2Energetic\Provider\AutoProductsProvider;
+use Energetic\M2Energetic\Provider\BacktraceProvider;
+use Energetic\M2Energetic\Provider\CurrentProductProvider;
+use Energetic\M2Energetic\Provider\CustomerCookieProvider;
+use Energetic\M2Energetic\Provider\IsColdRequestProvider; // TODO: duplicate and use in scheduler, remove from here
+use Energetic\M2Energetic\Provider\SystemEntitiesProvider;
+use Energetic\M2EnergeticCollector\Model\CollectionIteratorManager;
+use Energetic\M2EnergeticCollector\Provider\AutoPathsProvider;
+use Energetic\M2EnergeticCollector\Provider\ConceptsProvider;
+use Energetic\M2EnergeticCollector\Provider\CurrentCustomerProvider;
+use Energetic\M2EnergeticCollector\Provider\DBSchemaProvider;
+use Energetic\M2EnergeticCollector\Provider\HomepageProductIdsProvider;
+use Energetic\M2EnergeticCollector\Provider\HomePageUrlProvider;
+use Energetic\M2EnergeticCollector\Provider\IsHtmlProvider;
+use Energetic\M2EnergeticCollector\Provider\IsHyvaProvider;
+use Energetic\M2EnergeticCollector\Provider\MetadataTablesDataProvider;
+use Energetic\M2EnergeticCollector\Provider\ProductsDataByPathsProvider;
+use Energetic\M2EnergeticCollector\Provider\SystemConfigProvider;
+use Energetic\M2EnergeticCollector\Service\FlushCachesService;
+use Energetic\M2EnergeticCollector\Service\ProcessCreatorService;
+use Energetic\M2EnergeticCollector\Service\UrlFetcherService;
+use Energetic\M2EnergeticCollector\Service\UrlRequester\UrlRequesterCurlService;
+use Energetic\M2EnergeticCollector\Service\UrlRequester\UrlRequesterNativeService;
 
 trait DeferredDependenciesTrait
 {

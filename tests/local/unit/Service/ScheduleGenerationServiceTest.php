@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
+namespace Energetic\M2EnergeticCollector\Tests\Local\Unit\Service\Generation;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationApiClient;
-use PCODE\M2EnergeticCollector\Service\ScheduleGenerationService;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationApiClient;
+use Energetic\M2EnergeticCollector\Service\ScheduleGenerationService;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

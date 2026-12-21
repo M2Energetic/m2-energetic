@@ -13,7 +13,7 @@ COLLECTOR_SOURCE_DIR=$(cd "$COLLECTOR_SOURCE_INPUT" && pwd -P)
     printf 'Collector composer.json not found: %s\n' "$COLLECTOR_SOURCE_DIR" >&2
     exit 1
 }
-grep -Fq '"name": "pcode/m2-energetic-collector"' "$COLLECTOR_SOURCE_DIR/composer.json" || {
+grep -Fq '"name": "energetic/m2-energetic-collector"' "$COLLECTOR_SOURCE_DIR/composer.json" || {
     printf 'Unexpected Composer package in %s\n' "$COLLECTOR_SOURCE_DIR/composer.json" >&2
     exit 1
 }
@@ -27,13 +27,13 @@ log 'Adding the local M2EnergeticCollector checkout to Magento Composer'
     cd "$MAGENTO_ROOT"
     composer config repositories.m2energetic-collector \
         "{\"type\":\"path\",\"url\":\"$COLLECTOR_SOURCE_DIR\",\"options\":{\"symlink\":true}}" --json
-    composer require --no-interaction --no-progress pcode/m2-energetic-collector:^1.0
+    composer require --no-interaction --no-progress energetic/m2-energetic-collector:^1.0
 )
 
-COLLECTOR_PACKAGE_LINK="$MAGENTO_ROOT/vendor/pcode/m2-energetic-collector"
+COLLECTOR_PACKAGE_LINK="$MAGENTO_ROOT/vendor/energetic/m2-energetic-collector"
 [[ -L "$COLLECTOR_PACKAGE_LINK" ]] || {
     printf 'Composer did not create the expected collector path-repository symlink: %s\n' "$COLLECTOR_PACKAGE_LINK" >&2
-    ls -la "$MAGENTO_ROOT/vendor/pcode" >&2 || true
+    ls -la "$MAGENTO_ROOT/vendor/energetic" >&2 || true
     exit 1
 }
 [[ "$(cd "$COLLECTOR_PACKAGE_LINK" && pwd -P)" == "$COLLECTOR_SOURCE_DIR" ]] || {
@@ -44,9 +44,9 @@ COLLECTOR_PACKAGE_LINK="$MAGENTO_ROOT/vendor/pcode/m2-energetic-collector"
 log 'Enabling M2EnergeticCollector and applying its Magento schema'
 (
     cd "$MAGENTO_ROOT"
-    php bin/magento module:enable PCODE_M2EnergeticCollector
+    php bin/magento module:enable Energetic_M2EnergeticCollector
     php bin/magento setup:upgrade --no-interaction
-    php bin/magento module:status --enabled | grep -Fx 'PCODE_M2EnergeticCollector'
+    php bin/magento module:status --enabled | grep -Fx 'Energetic_M2EnergeticCollector'
 )
 
 log 'M2EnergeticCollector is installed and enabled'

@@ -721,17 +721,17 @@ mv "$MODULE_SOURCE_DIR" "$MAGENTO_ROOT/ci-module"
     cd "$MAGENTO_ROOT"
     composer config repositories.m2energetic \
         '{"type":"path","url":"ci-module","options":{"symlink":true}}' --json
-    composer require --no-interaction --no-progress --prefer-dist pcode/m2-energetic:^1.0
+    composer require --no-interaction --no-progress --prefer-dist energetic/m2-energetic:^1.0
 )
 
-PACKAGE_LINK="$MAGENTO_ROOT/vendor/pcode/m2-energetic"
+PACKAGE_LINK="$MAGENTO_ROOT/vendor/energetic/m2-energetic"
 [[ -L "$PACKAGE_LINK" ]] || {
     echo 'Composer did not create the expected symlink for the local M2Energetic path package.' >&2
-    ls -la "$MAGENTO_ROOT/vendor/pcode" >&2 || true
+    ls -la "$MAGENTO_ROOT/vendor/energetic" >&2 || true
     exit 1
 }
 [[ "$(cd "$PACKAGE_LINK" && pwd -P)" == "$MAGENTO_ROOT/ci-module" ]] || {
-    echo 'Composer resolved pcode/m2-energetic to a package other than the current workflow checkout.' >&2
+    echo 'Composer resolved energetic/m2-energetic to a package other than the current workflow checkout.' >&2
     exit 1
 }
 [[ -f "$MAGENTO_ROOT/var/energetic/schedules/default_luma/magento/catalog_product_view/cold/simple/guest.yaml" ]] || {
@@ -811,10 +811,10 @@ foreach (["catalog_product_entity", "catalog_category_entity", "cms_page"] as $t
 log 'Verifying module registration, enablement and Magento schema state'
 (
     cd "$MAGENTO_ROOT"
-    php bin/magento module:enable PCODE_M2Energetic
+    php bin/magento module:enable Energetic_M2Energetic
     php bin/magento setup:upgrade
     php bin/magento module:status --enabled > "$LOG_DIR/enabled-modules.log"
-    grep -Fx 'PCODE_M2Energetic' "$LOG_DIR/enabled-modules.log"
+    grep -Fx 'Energetic_M2Energetic' "$LOG_DIR/enabled-modules.log"
     php bin/magento setup:db:status
     php bin/magento cache:flush
 )

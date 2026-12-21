@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model\Logger;
+namespace Energetic\M2Energetic\Model\Logger;
 
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Traits\LoggerTrait;
-use PCODE\M2Energetic\Provider\SqlCacheIdProvider;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Traits\LoggerTrait;
+use Energetic\M2Energetic\Provider\SqlCacheIdProvider;
 
 class TriggerTimeLogger
 {

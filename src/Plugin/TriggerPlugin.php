@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Plugin;
+namespace Energetic\M2Energetic\Plugin;
 
 use Magento\Framework\App\Http as HttpApp;
 use Magento\Framework\App\RequestInterface;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\EnergeticHeaderMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Model\Registry;
-use PCODE\M2Energetic\Model\Trigger;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Traits\CollectTrait;
-use PCODE\M2Energetic\Traits\EnergeticHeaderTrait;
-use PCODE\M2Energetic\Traits\StatsTrait;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\EnergeticHeaderMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Model\Trigger;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Traits\EnergeticHeaderTrait;
+use Energetic\M2Energetic\Traits\StatsTrait;
 
 class TriggerPlugin
 {

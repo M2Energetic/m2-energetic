@@ -1,6 +1,6 @@
 {
-    "name": "pcode/m2-energetic",
-    "description": "PCODE Magento 2 Energetic",
+    "name": "energetic/m2-energetic",
+    "description": "Magento 2 Energetic",
     "type": "magento2-component",
     "license": [
         "MIT"
@@ -24,7 +24,7 @@
             "src/registration.php"
         ],
         "psr-4": {
-            "PCODE\\M2Energetic\\": "src/"
+            "Energetic\\M2Energetic\\": "src/"
         }
     },
     "extra": {

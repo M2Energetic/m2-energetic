@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model\ResourceModel\Type\Db\Pdo;
+namespace Energetic\M2Energetic\Model\ResourceModel\Type\Db\Pdo;
 
 use Magento\Framework\Model\ResourceModel\Type\Db\Pdo\Mysql as CoreMysql;
-use PCODE\M2Energetic\Model\DB\Adapter\Pdo\Mysql as MysqlAdapter;
+use Energetic\M2Energetic\Model\DB\Adapter\Pdo\Mysql as MysqlAdapter;
 
 class Mysql extends CoreMysql
 {

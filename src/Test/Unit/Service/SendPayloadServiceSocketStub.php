@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Service;
+namespace Energetic\M2Energetic\Service;
 
 final class SendPayloadServiceSocketStub
 {

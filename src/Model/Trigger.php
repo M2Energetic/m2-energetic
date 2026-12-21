@@ -2,26 +2,26 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model;
+namespace Energetic\M2Energetic\Model;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Store\Model\StoreManagerInterface;
-use PCODE\M2Energetic\Api\CollectMetadataInterface;
-use PCODE\M2Energetic\Api\ConfigMetadataInterface;
-use PCODE\M2Energetic\Api\MessageTypeMetadataInterface;
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Model\Util\Sql as SqlUtil;
-use PCODE\M2Energetic\Provider\ConfigProvider;
-use PCODE\M2Energetic\Provider\IsColdRequestProvider;
-use PCODE\M2Energetic\Provider\Payload\TriggerPayloadProvider;
-use PCODE\M2Energetic\Service\SendPayloadService;
-use PCODE\M2Energetic\Traits\CollectTrait;
-use PCODE\M2Energetic\Traits\DeferredDependenciesTrait;
-use PCODE\M2Energetic\Traits\StatsTrait;
+use Energetic\M2Energetic\Api\CollectMetadataInterface;
+use Energetic\M2Energetic\Api\ConfigMetadataInterface;
+use Energetic\M2Energetic\Api\MessageTypeMetadataInterface;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\StatsMetadataInterface;
+use Energetic\M2Energetic\Model\Util\Sql as SqlUtil;
+use Energetic\M2Energetic\Provider\ConfigProvider;
+use Energetic\M2Energetic\Provider\IsColdRequestProvider;
+use Energetic\M2Energetic\Provider\Payload\TriggerPayloadProvider;
+use Energetic\M2Energetic\Service\SendPayloadService;
+use Energetic\M2Energetic\Traits\CollectTrait;
+use Energetic\M2Energetic\Traits\DeferredDependenciesTrait;
+use Energetic\M2Energetic\Traits\StatsTrait;
 
 class Trigger
 {

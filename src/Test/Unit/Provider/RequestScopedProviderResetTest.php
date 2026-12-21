@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Test\Unit\Provider;
+namespace Energetic\M2Energetic\Test\Unit\Provider;
 
-use PCODE\M2Energetic\Provider\CurrentProductProvider;
-use PCODE\M2Energetic\Provider\SystemEntitiesProvider;
+use Energetic\M2Energetic\Provider\CurrentProductProvider;
+use Energetic\M2Energetic\Provider\SystemEntitiesProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;

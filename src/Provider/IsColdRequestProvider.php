@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 // TODO: duplicate and use in scheduler
 
-namespace PCODE\M2Energetic\Provider;
+namespace Energetic\M2Energetic\Provider;
 
 use Magento\Framework\App\Cache\Frontend\Pool as CacheFrontendPool;
-use PCODE\M2Energetic\Traits\DeferredAssertTrait;
-use PCODE\M2Energetic\Model\Registry;
+use Energetic\M2Energetic\Traits\DeferredAssertTrait;
+use Energetic\M2Energetic\Model\Registry;
 
 class IsColdRequestProvider
 {

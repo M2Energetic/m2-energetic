@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace PCODE\M2Energetic\Model\Logger;
+namespace Energetic\M2Energetic\Model\Logger;
 
-use PCODE\M2Energetic\Api\RegistryMetadataInterface;
-use PCODE\M2Energetic\Api\StatsMetadataInterface;
-use PCODE\M2Energetic\Provider\SqlResultFromRedisProvider;
-use PCODE\M2Energetic\Traits\LoggerTrait;
+use Energetic\M2Energetic\Api\RegistryMetadataInterface;
+use Energetic\M2Energetic\Api\StatsMetadataInterface;
+use Energetic\M2Energetic\Provider\SqlResultFromRedisProvider;
+use Energetic\M2Energetic\Traits\LoggerTrait;
 
 class StatsLogger
 {

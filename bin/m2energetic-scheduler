@@ -2,7 +2,7 @@
 <?php
 
 use Magento\Framework\App\Filesystem\DirectoryList;
-use PCODE\M2Energetic\Api\SchedulerMetadataInterface;
+use Energetic\M2Energetic\Api\SchedulerMetadataInterface;
 
 const MAGENTO_ENV_FILE = 'app/etc/env.php';
 
