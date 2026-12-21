@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}
+    name: 'Linux / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -117,7 +117,6 @@ jobs:
           CI_PLATFORM: linux
           CI_ARCH: ${{ matrix.arch }}
           MAGENTO_VERSION: ${{ matrix.magento }}
-          ACT: ${{ env.ACT }}
           PHP_VERSION: ${{ matrix.php }}
           MARIADB_VERSION: ${{ matrix.mariadb }}
           REDIS_VERSION: ${{ matrix.redis }}
@@ -136,36 +135,58 @@ jobs:
           bash module-checkout/.github/scripts/run-magento-integration.sh
           module-checkout
 
-      - name: Install M2EnergeticCollector (act only)
-        if: ${{ env.ACT }}
+      - name: Checkout M2EnergeticCollector
+        shell: bash
+        run: |
+          checkout_path="$GITHUB_WORKSPACE/collector-checkout"
+          local_source=/opt/act-input/m2-energetic-collector
+          if [[ -f "$local_source/composer.json" ]]; then
+              ln -s "$local_source" "$checkout_path"
+          else
+              git clone --depth 1 --single-branch --branch main \
+                  https://github.com/M2Energetic/m2-energetic-collector.git \
+                  "$checkout_path"
+          fi
+
+      - name: Install M2EnergeticCollector
         env:
           MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
           MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
-          COLLECTOR_SOURCE_DIR: /opt/act-input/m2-energetic-collector
+          COLLECTOR_SOURCE_DIR: collector-checkout
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/install-m2energetic-collector.sh"
 
-      - name: Install M2EnergeticBenchmark (act only)
-        if: ${{ env.ACT }}
+      - name: Checkout M2EnergeticBenchmark
+        shell: bash
+        run: |
+          checkout_path="$GITHUB_WORKSPACE/benchmark-checkout"
+          local_source=/opt/act-input/m2-energetic-benchmark
+          if [[ -f "$local_source/composer.json" ]]; then
+              ln -s "$local_source" "$checkout_path"
+          else
+              git clone --depth 1 --single-branch --branch main \
+                  https://github.com/M2Energetic/m2-energetic-benchmark.git \
+                  "$checkout_path"
+          fi
+
+      - name: Install M2EnergeticBenchmark
         env:
           MAGENTO_PUBLIC_KEY: ${{ secrets.MAGENTO_PUBLIC_KEY }}
           MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
-          BENCHMARK_PACKAGE_SOURCE_DIR: /opt/act-input/m2-energetic-benchmark
+          BENCHMARK_PACKAGE_SOURCE_DIR: benchmark-checkout
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/install-m2energetic-benchmark.sh"
 
-      - name: Collect Magento samples (act only)
-        if: ${{ env.ACT }}
+      - name: Collect Magento samples
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/collect-samples.sh"
 
-      - name: Run Magento benchmark (act only)
-        if: ${{ env.ACT }}
+      - name: Run Magento benchmark
         env:
-          BENCHMARK_PACKAGE_SOURCE_DIR: /opt/act-input/m2-energetic-benchmark
+          BENCHMARK_PACKAGE_SOURCE_DIR: benchmark-checkout
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/run-benchmark.sh"

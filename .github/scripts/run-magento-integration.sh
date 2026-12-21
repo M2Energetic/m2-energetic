@@ -5,7 +5,7 @@ MODULE_SOURCE_INPUT=${1:?Usage: run-magento-integration.sh <module-checkout>}
 MODULE_SOURCE_DIR=$(cd "$MODULE_SOURCE_INPUT" && pwd -P)
 CI_PLATFORM=${CI_PLATFORM:?CI_PLATFORM must be linux or macos}
 CI_ARCH=${CI_ARCH:-}
-if [[ "${ACT:-}" == true || -z "$CI_ARCH" ]]; then
+if [[ -z "$CI_ARCH" ]]; then
     case "$(uname -m)" in
         x86_64) CI_ARCH=amd64 ;;
         aarch64|arm64) CI_ARCH=arm64 ;;
@@ -768,11 +768,7 @@ PACKAGE_LINK="$MAGENTO_ROOT/vendor/energetic/m2-energetic"
 
 log 'Installing Magento'
 ADMIN_PASSWORD="Ci-Magento-$(openssl rand -hex 10)!aA1"
-MAGENTO_BASE_URL='http://127.0.0.1/'
-if [[ "${ACT:-}" == true ]]; then
-    MAGENTO_BASE_URL="http://127.0.0.1:${MAGENTO_WEB_PORT}/"
-    log "ACT detected; using the temporary Magento HTTP endpoint at $MAGENTO_BASE_URL"
-fi
+MAGENTO_BASE_URL="http://127.0.0.1:${MAGENTO_WEB_PORT}/"
 (
     cd "$MAGENTO_ROOT"
     php bin/magento setup:install \

@@ -23,6 +23,8 @@ log() {
 }
 
 log 'Adding the local M2EnergeticCollector checkout to Magento Composer'
+source "$MAGENTO_ROOT/ci-module/.github/scripts/configure-magento-composer-auth.sh"
+configure_magento_composer_auth
 (
     cd "$MAGENTO_ROOT"
     # Give the untagged path checkout a stable version matching the ^1.0 test requirement.

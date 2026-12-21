@@ -8,10 +8,23 @@ BENCHMARK_SOURCE=${BENCHMARK_PACKAGE_SOURCE_DIR:-$MODULE_ROOT/.github/benchmark-
 BENCHMARK_DIRECTORY="$MAGENTO_ROOT/var/energetic/benchmark"
 WEB_PORT=${MAGENTO_WEB_PORT:-8080}
 VEGETA_VERSION=12.12.0
-VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_amd64.tar.gz"
+case "$(uname -s):$(uname -m)" in
+    Linux:x86_64)
+        CI_ARCH=amd64
+        VEGETA_SHA256=e7ce26c8fa4b9e1a3668aa7f82a4d77fca6a6d955f8dd5e843816115cc568450
+        ;;
+    Linux:aarch64|Linux:arm64)
+        CI_ARCH=arm64
+        VEGETA_SHA256=b531e93c02727bc84938f3762910fcd3b676cc75d73715960f3cde9c02f5293c
+        ;;
+    *)
+        printf 'Unsupported benchmark runner platform: %s/%s.\n' "$(uname -s)" "$(uname -m)" >&2
+        exit 1
+        ;;
+esac
+VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_${CI_ARCH}.tar.gz"
 VEGETA_ARCHIVE_PATH="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/$VEGETA_ARCHIVE"
-VEGETA_INSTALL_DIRECTORY="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/vegeta-$VEGETA_VERSION"
-VEGETA_SHA256=e7ce26c8fa4b9e1a3668aa7f82a4d77fca6a6d955f8dd5e843816115cc568450
+VEGETA_INSTALL_DIRECTORY="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/vegeta-$VEGETA_VERSION-$CI_ARCH"
 WEB_PID=
 WEB_LOG="$MAGENTO_ROOT/var/log/energetic-ci-benchmark-web.log"
 SCHEDULER_PID_FILE="$MAGENTO_ROOT/var/energetic/scheduler/process.pid"
@@ -22,10 +35,6 @@ SCHEDULER_PORT=
 SCHEDULER_PID=
 SCHEDULER_STARTED_BY_BENCHMARK=false
 
-[[ "$(uname -s):$(uname -m)" == 'Linux:x86_64' ]] || {
-    printf 'The ACT benchmark runner currently supports Linux x86_64 only.\n' >&2
-    exit 1
-}
 [[ -x "$MAGENTO_ROOT/bin/magento" ]] || {
     printf 'Magento CLI is not executable: %s\n' "$MAGENTO_ROOT/bin/magento" >&2
     exit 1
