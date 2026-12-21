@@ -20,7 +20,7 @@ concurrency:
 jobs:
   linux:
     name: Linux / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -33,12 +33,16 @@ jobs:
             mariadb: '10.11'
             redis: '7.4.11'
             opensearch: '2.19.8'
+            runner: ubuntu-24.04-arm
+            arch: arm64
           - magento: 2.4.9
             php: '8.5'
             composer: '2.10.0'
             mariadb: '12.3'
             redis: '7.4.11'
             opensearch: '3.9.0'
+            runner: ubuntu-24.04
+            arch: amd64
     services:
       mariadb:
         image: mariadb:${{ matrix.mariadb }}
@@ -100,9 +104,9 @@ jobs:
         with:
           path: ~/.composer/cache
           key: >-
-            linux-composer-${{ matrix.magento }}-${{ matrix.php }}-${{
-            hashFiles('module-checkout/composer.json') }}
-          restore-keys: linux-composer-${{ matrix.magento }}-${{ matrix.php }}-
+            linux-composer-${{ matrix.arch }}-${{ matrix.magento }}-
+            ${{ matrix.php }}-${{ hashFiles('module-checkout/composer.json') }}
+          restore-keys: linux-${{ matrix.arch }}-${{ matrix.magento }}-
 
       - name: Run Magento, Sample Data, module and scheduler integration
         env:
@@ -111,6 +115,7 @@ jobs:
           MAGENTO_PRIVATE_KEY: ${{ secrets.MAGENTO_PRIVATE_KEY }}
           COMPOSER_VERSION: ${{ matrix.composer }}
           CI_PLATFORM: linux
+          CI_ARCH: ${{ matrix.arch }}
           MAGENTO_VERSION: ${{ matrix.magento }}
           ACT: ${{ env.ACT }}
           PHP_VERSION: ${{ matrix.php }}
@@ -169,8 +174,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-magento-${{ matrix.magento }}-php-${{ matrix.php }}
-          path: ${{ runner.temp }}/m2energetic-ci/linux-magento-${{ matrix.magento }}-php-${{ matrix.php }}/diagnostics
+          name: linux-${{ matrix.arch }}-${{ matrix.magento }}
+          path: ${{ runner.temp }}/m2energetic-ci/linux-${{ matrix.arch }}-magento-${{ matrix.magento }}-php-${{ matrix.php }}/diagnostics  # yamllint disable-line rule:line-length
           if-no-files-found: ignore
           retention-days: 1
 
@@ -243,6 +248,7 @@ jobs:
           COMPOSER_VERSION: ${{ matrix.composer }}
           PHP_VERSION: ${{ matrix.php }}
           CI_PLATFORM: macos
+          CI_ARCH: amd64
           MAGENTO_VERSION: ${{ matrix.magento }}
           MARIADB_VERSION: ${{ matrix.mariadb }}
           REDIS_VERSION: ${{ matrix.redis }}
@@ -266,6 +272,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-intel-magento-${{ matrix.magento }}-php-${{ matrix.php }}
-          path: ${{ runner.temp }}/m2energetic-ci/macos-magento-${{ matrix.magento }}-php-${{ matrix.php }}/diagnostics
+          path: ${{ runner.temp }}/m2energetic-ci/macos-amd64-magento-${{ matrix.magento }}-php-${{ matrix.php }}/diagnostics  # yamllint disable-line rule:line-length
           if-no-files-found: ignore
           retention-days: 1

@@ -4,6 +4,17 @@ set -Eeuo pipefail
 MODULE_SOURCE_INPUT=${1:?Usage: run-magento-integration.sh <module-checkout>}
 MODULE_SOURCE_DIR=$(cd "$MODULE_SOURCE_INPUT" && pwd -P)
 CI_PLATFORM=${CI_PLATFORM:?CI_PLATFORM must be linux or macos}
+CI_ARCH=${CI_ARCH:-}
+if [[ "${ACT:-}" == true || -z "$CI_ARCH" ]]; then
+    case "$(uname -m)" in
+        x86_64) CI_ARCH=amd64 ;;
+        aarch64|arm64) CI_ARCH=arm64 ;;
+        *)
+            echo "Unsupported runner architecture: $(uname -m)." >&2
+            exit 1
+            ;;
+    esac
+fi
 MAGENTO_VERSION=${MAGENTO_VERSION:?MAGENTO_VERSION is required}
 PHP_VERSION=${PHP_VERSION:?PHP_VERSION is required}
 COMPOSER_VERSION=${COMPOSER_VERSION:?COMPOSER_VERSION is required}
@@ -17,7 +28,7 @@ OPENSEARCH_PORT=${OPENSEARCH_PORT:-9200}
 MAGENTO_WEB_PORT=8080
 
 RUNNER_TEMP=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
-CI_ROOT="$RUNNER_TEMP/m2energetic-ci/${CI_PLATFORM}-magento-${MAGENTO_VERSION}-php-${PHP_VERSION}"
+CI_ROOT="$RUNNER_TEMP/m2energetic-ci/${CI_PLATFORM}-${CI_ARCH}-magento-${MAGENTO_VERSION}-php-${PHP_VERSION}"
 LOG_DIR="$CI_ROOT/diagnostics"
 MAGENTO_ROOT="$RUNNER_TEMP/magento"
 OPENSEARCH_HOME=
@@ -38,6 +49,21 @@ case "$MAGENTO_VERSION" in
         ;;
     *)
         echo "Unsupported Magento matrix version: $MAGENTO_VERSION" >&2
+        exit 1
+        ;;
+esac
+case "$CI_PLATFORM:$CI_ARCH:$(uname -m)" in
+    linux:amd64:x86_64)
+        SCHEDULER_BINARY=m2energetic-scheduler-linux-amd64
+        ;;
+    linux:arm64:aarch64|linux:arm64:arm64)
+        SCHEDULER_BINARY=m2energetic-scheduler-linux-arm64
+        ;;
+    macos:amd64:x86_64)
+        SCHEDULER_BINARY=m2energetic-scheduler-darwin-amd64
+        ;;
+    *)
+        echo "Runner architecture mismatch or unsupported target: $CI_PLATFORM/$CI_ARCH on $(uname -m)." >&2
         exit 1
         ;;
 esac
@@ -305,7 +331,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "Starting Magento $MAGENTO_VERSION / PHP $PHP_VERSION integration on $CI_PLATFORM"
+log "Starting Magento $MAGENTO_VERSION / PHP $PHP_VERSION integration on $CI_PLATFORM/$CI_ARCH"
 log "Redis is an explicit user requirement. Adobe marks Redis cache unsupported for these Magento releases; the version rows are experimental."
 if [[ -z "${MAGENTO_PUBLIC_KEY:-}" || -z "${MAGENTO_PRIVATE_KEY:-}" ]]; then
     echo 'Configure the MAGENTO_PUBLIC_KEY and MAGENTO_PRIVATE_KEY GitHub Actions secrets to install Magento dependencies.' >&2
@@ -394,8 +420,8 @@ install_homebrew_mariadb_10_11_bottle() {
 
 case "$CI_PLATFORM" in
     linux)
-        [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || {
-            echo 'The Linux matrix requires an x86_64 Linux runner.' >&2
+        [[ "$(uname -s)" == Linux ]] || {
+            echo 'The Linux matrix requires a Linux runner.' >&2
             exit 1
         }
         ;;
@@ -854,11 +880,6 @@ grep -Eq '^crypt_key = "[0-9a-f]{64}"$' "$MAGENTO_ROOT/var/energetic/scheduler/c
     exit 1
 }
 
-case "$CI_PLATFORM:$(uname -m)" in
-    linux:x86_64) SCHEDULER_BINARY=m2energetic-scheduler-linux-amd64 ;;
-    macos:x86_64) SCHEDULER_BINARY=m2energetic-scheduler-darwin-amd64 ;;
-    *) echo "No scheduler artifact is mapped for $CI_PLATFORM/$(uname -m)." >&2; exit 1 ;;
-esac
 SCHEDULER_PATH="$MAGENTO_ROOT/ci-module/bin/$SCHEDULER_BINARY"
 [[ -x "$SCHEDULER_PATH" ]] || chmod +x "$SCHEDULER_PATH"
 [[ -x "$SCHEDULER_PATH" ]] || {
@@ -872,10 +893,20 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         exit 1
     }
 else
-    file "$SCHEDULER_PATH" | grep -Eq 'ELF 64-bit.*x86-64' || {
-        echo 'The Linux scheduler artifact is not an x86_64 ELF executable.' >&2
-        exit 1
-    }
+    case "$CI_ARCH" in
+        amd64)
+            file "$SCHEDULER_PATH" | grep -Eq 'ELF 64-bit.*x86-64' || {
+                echo 'The Linux scheduler artifact is not an x86_64 ELF executable.' >&2
+                exit 1
+            }
+            ;;
+        arm64)
+            file "$SCHEDULER_PATH" | grep -Eq 'ELF 64-bit.*ARM aarch64' || {
+                echo 'The Linux scheduler artifact is not an ARM64 ELF executable.' >&2
+                exit 1
+            }
+            ;;
+    esac
 fi
 
 log "Magento $MAGENTO_VERSION, PHP $PHP_VERSION, current M2Energetic checkout, Sample Data, Redis and OpenSearch integration checks passed."
