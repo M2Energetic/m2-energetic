@@ -70,7 +70,17 @@ stop_magento_web_server() {
 
 is_scheduler_lock_held() {
     [[ -f "$SCHEDULER_LOCK_FILE" ]] || return 1
-    ! flock -n "$SCHEDULER_LOCK_FILE" -c true >/dev/null 2>&1
+    php -r '
+        $lock = @fopen($argv[1], "c");
+        if (false === $lock) {
+            exit(2);
+        }
+        if (flock($lock, LOCK_EX | LOCK_NB)) {
+            flock($lock, LOCK_UN);
+            exit(1);
+        }
+        exit(0);
+    ' "$SCHEDULER_LOCK_FILE"
 }
 
 is_expected_scheduler_process() {
@@ -79,16 +89,30 @@ is_expected_scheduler_process() {
 
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] \
         && kill -0 "$pid" 2>/dev/null \
-        && [[ -r "/proc/$pid/cmdline" ]] \
-        && [[ -r "/proc/$pid/status" ]] \
-        && [[ -x "/proc/$pid/exe" ]] \
         || return 1
 
-    process_args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
-    [[ "$process_args" == *m2energetic-scheduler* ]] \
-        && [[ "$(readlink "/proc/$pid/exe")" == *m2energetic-scheduler* ]] \
-        || return 1
-    awk '/^State:/ {exit ($2 == "Z" || $2 == "X")}' "/proc/$pid/status"
+    case "$(uname -s)" in
+        Linux)
+            [[ -r "/proc/$pid/cmdline" \
+                && -r "/proc/$pid/status" \
+                && -x "/proc/$pid/exe" \
+            ]] || return 1
+            process_args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+            [[ "$process_args" == *m2energetic-scheduler* \
+                && "$(readlink "/proc/$pid/exe")" == *m2energetic-scheduler* \
+            ]] || return 1
+            awk '/^State:/ {exit ($2 == "Z" || $2 == "X")}' "/proc/$pid/status"
+            ;;
+        Darwin)
+            process_args=$(ps -p "$pid" -o command=) || return 1
+            [[ "$process_args" == *m2energetic-scheduler* ]] \
+                && lsof -a -p "$pid" -d txt -Fn 2>/dev/null \
+                    | grep -Fq '/m2energetic-scheduler'
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 is_scheduler_tcp_reachable() {
@@ -193,18 +217,27 @@ has_scheduler_tcp_listener() {
     local socket_inode
     local port_hex
 
-    port_hex=$(printf '%04X' "$SCHEDULER_PORT")
-    for listening_inode in $(awk -v port="$port_hex" \
-        '$2 ~ ":" port "$" && $4 == "0A" {print $10}' /proc/net/tcp); do
-        for process_fd in /proc/"$pid"/fd/*; do
-            socket_inode=$(readlink "$process_fd" 2>/dev/null || true)
-            if [[ "$socket_inode" == "socket:[$listening_inode]" ]]; then
-                return 0
-            fi
-        done
-    done
-
-    return 1
+    case "$(uname -s)" in
+        Linux)
+            port_hex=$(printf '%04X' "$SCHEDULER_PORT")
+            for listening_inode in $(awk -v port="$port_hex" \
+                '$2 ~ ":" port "$" && $4 == "0A" {print $10}' /proc/net/tcp); do
+                for process_fd in /proc/"$pid"/fd/*; do
+                    socket_inode=$(readlink "$process_fd" 2>/dev/null || true)
+                    if [[ "$socket_inode" == "socket:[$listening_inode]" ]]; then
+                        return 0
+                    fi
+                done
+            done
+            return 1
+            ;;
+        Darwin)
+            lsof -nP -a -p "$pid" -iTCP:"$SCHEDULER_PORT" -sTCP:LISTEN >/dev/null 2>&1
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 read_scheduler_config() {

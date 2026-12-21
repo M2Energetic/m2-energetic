@@ -17,12 +17,20 @@ case "$(uname -s):$(uname -m)" in
         CI_ARCH=arm64
         VEGETA_SHA256=b531e93c02727bc84938f3762910fcd3b676cc75d73715960f3cde9c02f5293c
         ;;
+    Darwin:x86_64)
+        CI_ARCH=darwin_amd64
+        VEGETA_SHA256=683b3300b0c7acf4b875c39a3a6ffd5a185231281ac190736411a888ae8cc587
+        ;;
     *)
         printf 'Unsupported benchmark runner platform: %s/%s.\n' "$(uname -s)" "$(uname -m)" >&2
         exit 1
         ;;
 esac
-VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_${CI_ARCH}.tar.gz"
+if [[ "$CI_ARCH" == darwin_amd64 ]]; then
+    VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_${CI_ARCH}.tar.gz"
+else
+    VEGETA_ARCHIVE="vegeta_${VEGETA_VERSION}_linux_${CI_ARCH}.tar.gz"
+fi
 VEGETA_ARCHIVE_PATH="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/$VEGETA_ARCHIVE"
 VEGETA_INSTALL_DIRECTORY="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/vegeta-$VEGETA_VERSION-$CI_ARCH"
 WEB_PID=
@@ -98,8 +106,16 @@ install_vegeta() {
         curl --fail --location --retry 3 --retry-delay 2 \
             "$url" \
             --output "$VEGETA_ARCHIVE_PATH"
-        printf '%s  %s\n' "$VEGETA_SHA256" "$VEGETA_ARCHIVE_PATH" \
-            | sha256sum --check
+        case "$(uname -s)" in
+            Linux)
+                printf '%s  %s\n' "$VEGETA_SHA256" "$VEGETA_ARCHIVE_PATH" \
+                    | sha256sum --check
+                ;;
+            Darwin)
+                printf '%s  %s\n' "$VEGETA_SHA256" "$VEGETA_ARCHIVE_PATH" \
+                    | shasum -a 256 --check
+                ;;
+        esac
         tar -xzf "$VEGETA_ARCHIVE_PATH" \
             -C "$VEGETA_INSTALL_DIRECTORY" \
             vegeta
@@ -121,8 +137,18 @@ install_vegeta() {
 }
 
 is_scheduler_lock_held() {
-    [[ -f "$SCHEDULER_LOCK_FILE" ]] \
-        && ! flock -n "$SCHEDULER_LOCK_FILE" -c true >/dev/null 2>&1
+    [[ -f "$SCHEDULER_LOCK_FILE" ]] || return 1
+    php -r '
+        $lock = @fopen($argv[1], "c");
+        if (false === $lock) {
+            exit(2);
+        }
+        if (flock($lock, LOCK_EX | LOCK_NB)) {
+            flock($lock, LOCK_UN);
+            exit(1);
+        }
+        exit(0);
+    ' "$SCHEDULER_LOCK_FILE"
 }
 
 is_expected_scheduler_process() {
@@ -131,16 +157,60 @@ is_expected_scheduler_process() {
 
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] \
         && kill -0 "$pid" 2>/dev/null \
-        && [[ -r "/proc/$pid/cmdline" ]] \
-        && [[ -r "/proc/$pid/status" ]] \
-        && [[ -x "/proc/$pid/exe" ]] \
         || return 1
 
-    process_args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
-    [[ "$process_args" == *m2energetic-scheduler* ]] \
-        && [[ "$(readlink "/proc/$pid/exe")" == *m2energetic-scheduler* ]] \
-        || return 1
-    awk '/^State:/ {exit ($2 == "Z" || $2 == "X")}' "/proc/$pid/status"
+    case "$(uname -s)" in
+        Linux)
+            [[ -r "/proc/$pid/cmdline" \
+                && -r "/proc/$pid/status" \
+                && -x "/proc/$pid/exe" \
+            ]] || return 1
+            process_args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+            [[ "$process_args" == *m2energetic-scheduler* \
+                && "$(readlink "/proc/$pid/exe")" == *m2energetic-scheduler* \
+            ]] || return 1
+            awk '/^State:/ {exit ($2 == "Z" || $2 == "X")}' "/proc/$pid/status"
+            ;;
+        Darwin)
+            process_args=$(ps -p "$pid" -o command=) || return 1
+            [[ "$process_args" == *m2energetic-scheduler* ]] \
+                && lsof -a -p "$pid" -d txt -Fn 2>/dev/null \
+                    | grep -Fq '/m2energetic-scheduler'
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+has_scheduler_tcp_listener() {
+    local pid=$1
+    local listening_inode
+    local process_fd
+    local socket_inode
+    local port_hex
+
+    case "$(uname -s)" in
+        Linux)
+            port_hex=$(printf '%04X' "$SCHEDULER_PORT")
+            for listening_inode in $(awk -v port="$port_hex" \
+                '$2 ~ ":" port "$" && $4 == "0A" {print $10}' /proc/net/tcp); do
+                for process_fd in /proc/"$pid"/fd/*; do
+                    socket_inode=$(readlink "$process_fd" 2>/dev/null || true)
+                    if [[ "$socket_inode" == "socket:[$listening_inode]" ]]; then
+                        return 0
+                    fi
+                done
+            done
+            return 1
+            ;;
+        Darwin)
+            lsof -nP -a -p "$pid" -iTCP:"$SCHEDULER_PORT" -sTCP:LISTEN >/dev/null 2>&1
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 is_scheduler_tcp_reachable() {
@@ -301,6 +371,7 @@ start_benchmark_scheduler() {
     for attempt in {1..50}; do
         if is_expected_scheduler_process "$SCHEDULER_PID" \
             && is_scheduler_lock_held \
+            && has_scheduler_tcp_listener "$SCHEDULER_PID" \
             && is_scheduler_tcp_reachable
         then
             printf 'Energetic scheduler is ready for benchmark (PID %s, %s:%s)\n' \
@@ -314,7 +385,7 @@ start_benchmark_scheduler() {
     if ! is_scheduler_tcp_reachable; then
         echo 'Could not connect to scheduler for benchmark.' >&2
     else
-        echo 'Energetic scheduler did not pass PID and lock checks for benchmark.' >&2
+        echo 'Energetic scheduler did not pass PID, lock, and listener checks for benchmark.' >&2
     fi
     tail -n 80 "$scheduler_log" >&2 || true
     tail -n 80 "$MAGENTO_ROOT/var/energetic/scheduler/process.log" >&2 || true
