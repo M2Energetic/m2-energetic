@@ -817,6 +817,9 @@ log 'Deploying Adobe Sample Data Composer packages and upgrading Magento'
     php bin/magento setup:upgrade --no-interaction
 )
 
+log 'Enabling Energetic stats and per-session logging in env.php'
+bash "$MAGENTO_ROOT/ci-module/.github/scripts/enable-energetic-stats-logging.sh"
+
 log 'Verifying Sample Data fixture records'
 php -r '
 $dsn = sprintf("mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4", getenv("DB_HOST"), getenv("DB_PORT"), getenv("DB_NAME"));

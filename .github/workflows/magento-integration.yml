@@ -19,7 +19,9 @@ concurrency:
 
 jobs:
   linux:
-    name: 'Linux ${{ matrix.arch }} / Magento ${{ matrix.magento }} / PHP ${{ matrix.php }}'
+    name: >-
+      Linux ${{ matrix.arch }} / Magento ${{ matrix.magento }}
+      / PHP ${{ matrix.php }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -191,6 +193,12 @@ jobs:
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/run-benchmark.sh"
 
+      - name: Validate Energetic per-session stats
+        run: >-
+          php
+          "$RUNNER_TEMP/magento/ci-module/.github/scripts/validate-energetic-session-stats.php"
+          "$RUNNER_TEMP/magento"
+
       - name: Upload integration diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -343,6 +351,12 @@ jobs:
         run: >-
           bash
           "$RUNNER_TEMP/magento/ci-module/.github/scripts/run-benchmark.sh"
+
+      - name: Validate Energetic per-session stats
+        run: >-
+          php
+          "$RUNNER_TEMP/magento/ci-module/.github/scripts/validate-energetic-session-stats.php"
+          "$RUNNER_TEMP/magento"
 
       - name: Upload integration diagnostics
         if: failure()
