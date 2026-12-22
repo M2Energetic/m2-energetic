@@ -52,7 +52,7 @@ class ConfigProvider
     private const TCP_DEFAULT_WAIT_TIME = 10;
     private const BACKTRACE_DEFAULT_DEPTH = 12;
     public const DEFAULT_SCHEDULE_TYPE = 'default';
-    private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 10;
+    private const DEFAULT_MAX_VERSION_EMPTY_LOAD_COUNT = 20;
 
     private const URL_REQUESTER_MODES = [
         ConfigMetadataInterface::URL_REQUESTER_MODE_CURL,

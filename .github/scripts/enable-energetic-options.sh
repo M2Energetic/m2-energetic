@@ -34,13 +34,20 @@ $env = array_replace_recursive($env, [
             "stats" => 1,
             "per_session" => 1,
         ],
+        "debug" => [
+            "wait_after_trigger" => 1,
+        ],
     ],
 ]);
 $deploymentConfigWriter->saveConfig([
     $configFilePool::APP_ENV => $env,
 ], true);
 
-foreach (["energetic/log/stats", "energetic/log/per_session"] as $path) {
+foreach ([
+    "energetic/log/stats",
+    "energetic/log/per_session",
+    "energetic/debug/wait_after_trigger",
+] as $path) {
     if ((string) $deploymentConfig->get($path) !== "1") {
         fwrite(STDERR, "Effective deployment configuration is not 1 for {$path}.\n");
         exit(1);
@@ -48,12 +55,17 @@ foreach (["energetic/log/stats", "energetic/log/per_session"] as $path) {
 }
 
 $writtenEnv = require $envFile;
-foreach (["stats", "per_session"] as $key) {
-    if ((string) ($writtenEnv["energetic"]["log"][$key] ?? null) !== "1") {
-        fwrite(STDERR, "app/etc/env.php does not contain 1 for energetic/log/{$key}.\n");
+foreach ([
+    "log/stats" => 1,
+    "log/per_session" => 1,
+    "debug/wait_after_trigger" => 1,
+] as $path => $expectedValue) {
+    [$section, $key] = explode("/", $path, 2);
+    if ((string) ($writtenEnv["energetic"][$section][$key] ?? null) !== (string) $expectedValue) {
+        fwrite(STDERR, "app/etc/env.php does not contain {$expectedValue} for energetic/{$path}.\n");
         exit(1);
     }
 }
 '
 
-printf 'Verified app/etc/env.php and effective deployment config: energetic/log/stats=1, energetic/log/per_session=1\n'
+printf 'Verified app/etc/env.php and effective deployment config: energetic/log/stats=1, energetic/log/per_session=1, energetic/debug/wait_after_trigger=1\n'

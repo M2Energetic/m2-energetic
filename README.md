@@ -68,8 +68,8 @@ By default no specific configuration is required. If you want to change settings
     ],
 
     // Missing scheduler-version reads tolerated before Energetic marks the
-    // scheduler unavailable for the request. Default: 10.
-    'max_version_empty_load_count' => 10,
+    // scheduler unavailable for the request. Default: 20.
+    'max_version_empty_load_count' => 20,
 
     // HTML block names whose queries should be excluded from query logging.
     // Default: [].

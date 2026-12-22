@@ -744,7 +744,7 @@ mv "$MODULE_SOURCE_DIR" "$MAGENTO_ROOT/ci-module"
     cd "$MAGENTO_ROOT"
     # Give the untagged path checkout a stable version matching the ^1.0 test requirement.
     composer config repositories.m2energetic \
-        '{"type":"path","url":"ci-module","options":{"symlink":true,"versions":{"energetic/m2-energetic":"1.0.0"}}}' --json
+        '{"type":"path","url":"ci-module","options":{"symlink":true,"versions":{"energetic/m2-energetic":"1.999.0"}}}' --json
     composer require --no-interaction --no-progress --prefer-dist energetic/m2-energetic:^1.0
 )
 
@@ -814,8 +814,8 @@ log 'Deploying Adobe Sample Data Composer packages and upgrading Magento'
     php bin/magento setup:upgrade --no-interaction
 )
 
-log 'Enabling Energetic stats and per-session logging in env.php'
-bash "$MAGENTO_ROOT/ci-module/.github/scripts/enable-energetic-stats-logging.sh"
+log 'Enabling Energetic stats, per-session logging and trigger wait in env.php'
+bash "$MAGENTO_ROOT/ci-module/.github/scripts/enable-energetic-options.sh"
 
 log 'Verifying Sample Data fixture records'
 php -r '
