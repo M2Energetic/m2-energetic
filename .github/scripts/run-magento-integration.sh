@@ -38,6 +38,7 @@ MARIADB_BASEDIR=
 MARIADB_BASEDIR_ARGS=()
 MYSQL_SOCKET="$CI_ROOT/mysql.sock"
 MYSQL_DATA="$CI_ROOT/mysql-data"
+MARIADB_LAUNCHER_PID_FILE="$CI_ROOT/mariadb-launcher.pid"
 MYSQL_LOG="$CI_ROOT/mariadb.log"
 OPENSEARCH_LOG="$CI_ROOT/opensearch.log"
 case "$MAGENTO_VERSION" in
@@ -278,22 +279,6 @@ configure_opensearch_ci_disk_watermarks() {
     }
 }
 
-stop_pid() {
-    local pid=${1:-}
-    local attempt
-    [[ -n "$pid" ]] || return 0
-    kill -0 "$pid" 2>/dev/null || return 0
-    kill -TERM "$pid" 2>/dev/null || true
-    for attempt in {1..30}; do
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 1
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-        kill -KILL "$pid" 2>/dev/null || true
-    fi
-    wait "$pid" 2>/dev/null || true
-}
-
 collect_diagnostics() {
     mkdir -p "$LOG_DIR"
     if [[ -d "$MAGENTO_ROOT/var/log" ]]; then
@@ -317,13 +302,24 @@ collect_diagnostics() {
 
 cleanup() {
     local status=$?
+    local cleanup_script="$MAGENTO_ROOT/ci-module/.github/scripts/cleanup-macos-ci-services.sh"
     trap - EXIT
     collect_diagnostics
-    if [[ "$CI_PLATFORM" == macos ]]; then
-        stop_pid "$MARIADB_PID"
-        stop_pid "$OPENSEARCH_PID"
+    if [[ "$CI_PLATFORM" == macos \
+        && "${CI_DEFER_MACOS_SERVICE_CLEANUP:-0}" != 1 \
+    ]]; then
+        if [[ ! -f "$cleanup_script" \
+            && -f "$MODULE_SOURCE_DIR/.github/scripts/cleanup-macos-ci-services.sh" \
+        ]]; then
+            cleanup_script="$MODULE_SOURCE_DIR/.github/scripts/cleanup-macos-ci-services.sh"
+        fi
+        if [[ -f "$cleanup_script" ]]; then
+            bash "$cleanup_script" || status=1
+        else
+            echo 'macOS CI service cleanup script is unavailable.' >&2
+            status=1
+        fi
     fi
-    collect_diagnostics
     if [[ "$status" -ne 0 ]]; then
         fail_with_tail "$LOG_DIR/integration.log"
     fi
@@ -505,7 +501,7 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         --tmpdir="$CI_ROOT/mysql-tmp" \
         --auth-root-authentication-method=normal \
         --skip-test-db
-    "$MARIADB_SERVER" --no-defaults \
+    nohup "$MARIADB_SERVER" --no-defaults \
         --user="$(id -un)" \
         "${MARIADB_BASEDIR_ARGS[@]}" \
         --datadir="$MYSQL_DATA" \
@@ -515,8 +511,9 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         --socket="$MYSQL_SOCKET" \
         --pid-file="$CI_ROOT/mariadb.pid" \
         --log-error="$MYSQL_LOG" \
-        >"$LOG_DIR/mariadb-stdout.log" 2>&1 &
+        >"$LOG_DIR/mariadb-stdout.log" 2>&1 </dev/null &
     MARIADB_PID=$!
+    printf '%s\n' "$MARIADB_PID" > "$MARIADB_LAUNCHER_PID_FILE"
     wait_for_tcp "$DB_HOST" "$DB_PORT" 120 || {
         echo 'MariaDB did not accept TCP connections.' >&2
         fail_with_tail "$MYSQL_LOG"
@@ -633,13 +630,13 @@ if [[ "$CI_PLATFORM" == macos ]]; then
         cd "$OPENSEARCH_HOME"
         export JAVA_HOME OPENSEARCH_PORT OPENSEARCH_JAVA_HOME
         export OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m'
-        ./bin/opensearch \
+        nohup ./bin/opensearch \
             -Ediscovery.type=single-node \
             -Ehttp.host="$OPENSEARCH_HOST" \
             -Ehttp.port="$OPENSEARCH_PORT" \
             -Etransport.port=9300 \
             -Epath.data="$OPENSEARCH_DATA" \
-            >"$OPENSEARCH_LOG" 2>&1 &
+            >"$OPENSEARCH_LOG" 2>&1 </dev/null &
         echo "$!" > "$CI_ROOT/opensearch.pid"
     )
     OPENSEARCH_PID=$(tr -d '\r\n' < "$CI_ROOT/opensearch.pid")
